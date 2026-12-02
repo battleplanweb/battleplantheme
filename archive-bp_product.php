@@ -1,4 +1,4 @@
-<?php /* The template for displaying the store archive and product category pages */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying the store archive and product category pages */
 
 bp_inline_minified_css( get_template_directory() . '/style-posts.css' );
 

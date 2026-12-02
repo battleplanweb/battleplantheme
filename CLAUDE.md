@@ -358,6 +358,24 @@ When a client wants their store to work differently (extra product fields, a sec
 
 ---
 
+## Site Pulse waitlists (Store + Booking)
+One shared waitlist (`includes/includes-site-pulse-waitlist.php`, table `{prefix}site_pulse_waitlist`, 2026-12-01), switched on per item:
+- **Store:** product editor "Offer a waitlist when sold out" (post meta `_sp_store_waitlist`). Per option: someone waiting on a sold-out Medium is told only when Medium is back. The product page shows `.store-waitlist` (name + email) when the chosen option is sold out.
+- **Booking:** offering editor "Offer a waitlist when full" (the `waitlist` rule, stored in the offering's options, presettable on a template). A full date's button becomes "Join Waitlist"; an all-dates offering is waitlisted as a whole (`series`), each date separately otherwise (`session`).
+- **Notify:** anything that can free stock or seats calls `sp_waitlist_check( kind, id )` / `sp_waitlist_check_session( id )`. Today that's `sp_store_adjust_stock` (restock), `sp_store_release_stock`, `sp_store_save_variant`, `sp_book_release` and the date seat-count change. At shutdown, if the item is really available, EVERYONE waiting is emailed once (first come, first served) and marked `notified`. Add the call to any new code path that frees stock or seats.
+- **Join:** `sp_waitlist_join` is nopriv and nonce-free like the cart (cached pages); it only accepts items with a waitlist that are really unavailable, with a honeypot and 10/hour per IP. Staff see and prune the list in each editor's Waitlist section (`spWaitlistPanel()`), gated on `manage_products` / `manage_booking_services`.
+
+## Site Pulse purchase agreements (Store + Booking)
+Written once in Settings → E-Commerce (Extras switch `feature_agreements`), attached per item: a product's Extras (meta rows `_sp_store_agreement`), or a booking offering's editor (class/event; `agreements` ids in the service meta, `sp_book_service_opts()['agreements']`). The record is always a SNAPSHOT row in `{store}order_agreements` (text as shown, typed name, time, IP).
+- **Paid seat:** booking cart lines carry `service_id`, so `sp_store_agreements_for_lines()` asks at checkout with the products' ones; the row is on the order.
+- **Free seat:** never reaches checkout. `sp_book_public_session()['agreements']` puts them in the booking dialog above the Book button; `bp_book_reserve` re-checks with `sp_store_agreements_verify()` and records against the booking (`order_id 0`, `booking_id`, store DB 1.11).
+- The booking window shows both (`sp_book_booking_agreements_display()`: own rows, a series lead's, or the paying order's).
+
+## Site Pulse checkout questions (Store + paid bookings)
+`includes/includes-site-pulse-store-questions.php`, Extras switch `feature_questions` (2026-12-01). Questions live in the store setting `questions` (label, type text/textarea/select/checkbox, options, required, ask all/booking/product), edited in the "Checkout Questions" card. Checkout shows them as "Additional information" before Order notes; `sp_store_place_order` re-checks with `sp_store_questions_check()` and stores a snapshot `[ {q, a} ]` in `orders.customer_answers` (store DB 1.12). Shown on the order (Site Pulse facts, wp-admin table) and in emails via `{answers_block}`, auto-inserted into a saved staff alert that lacks it. Free bookings never reach checkout, so they don't ask.
+
+---
+
 ## Site Pulse Website Content (module `content`, off by default)
 Add, edit and delete the site's pages and posts from Site Pulse (`includes/includes-site-pulse-content.php`). wp-admin keeps working, and WordPress revisions are kept as usual.
 - **Content types:** posts and pages by default. A site adds others in `functions-site.php` with `add_filter( 'sp_content_types', fn( $t ) => $t + [ 'testimonials' => true, 'artists' => 'Artists' ] );`. `true` uses the post type's own label.
@@ -378,6 +396,14 @@ Any Site Pulse input that falls back to a default when left blank must show that
 
 ## Site Pulse ⓘ help (use it, don't add visible hint text)
 Explanations live behind an ⓘ button that opens a short panel under the label (Glendon, 2026-11-21) — so hints can be real instructions without cluttering screens. New code builds the pair with `spInfoPair(text)` → `[buttonHTML, panelHTML]` (button inside the `<label>`/heading, panel right after it). Existing screens convert automatically in `markUniqueSpans()` → `spInfoize()`: a `.sp-form-group > .sp-help-text` and a `.sp-settings-card > h3 + .sp-help-text` become ⓘ. Opt out with `.sp-help-text--keep` (status/warnings that must be seen); hints with an `id` (JS-updated) and empty ones are skipped. Styles: `.sp-info`, `.sp-info__text` in style-site-pulse.css. The button is the same filled "?" disc as `.sp-help` (2026-11-22), so every hint looks alike.
+
+---
+
+## Site Pulse — screens that write website content use ONE shared set
+Any Site Pulse screen that creates something shown on the website (Events, Store products, Website pages & posts today) uses the same pieces. Never build another editor or image field.
+- **Description editor** (`script-site-pulse.js`): `spRteHTML(id)` / `spRteBarHTML()` markup, `spRteFill(el, html)` to load (after `markUniqueSpans`), `spRteValue(el)` / `spRteFromEditor(el)` to read, `spRteCommand(el, cmd)` for the buttons (B, I, Heading, lists, Link, + Single Image, + Side By Side Images, Clear). `[side-by-side]` shows as thumbnails in the editor and saves as the shortcode.
+- **Image fields:** `spImageFieldHTML(id, label, hint)` + `spImageField(root, id, initial, { add, upload })` → `{ value, uploading }`. Thumbnail Image = the featured image. Header Image = a `[parallax name="header-image"]` block written INTO Page Top (`bp_set_header_image()` → `bp_header_image_sync_page_top()`), so it shows and can be edited in wp-admin; changing the image swaps only image / img-w / img-h, keeping wp-admin edits. Defaults per site via the `bp_header_image_parallax_atts` filter. Meta `_bp_header_image`; not on pages (they use Page Top). An upload action that should allow 1920px is added to `bp_upload_max_side()`. Uploads are marked pending (`bp_media_mark_pending( $aid, $post_id )`) and the save calls `bp_media_settle_uploads()`: the replaced image and the other tries leave the media library unless something else uses them; unsaved ones go after 2 days (Chron B). A new image field must do both.
+- **Server:** load with `sp_markup_for_editor( $content )`; save with `sp_markup_clean_for_save( $new, $old )` (`includes-site-pulse-markup.php`) — built-in tidy, then Claude sets h2/h3 for SEO and fixes obvious typos, falling back to the built-in result if the AI fails or changes too much. Block-editor content and framework layout pages are never rewritten.
 
 ---
 

@@ -245,11 +245,19 @@ function sp_store_admin_order_detail( array $order ): void {
 			$o['download_count'] ? 'Used ' . (int) $o['download_count'] . ' time' . ( $o['download_count'] === 1 ? '' : 's' ) : 'Not used yet' );
 	}
 
+	if ( ! empty( $o['answers'] ) ) {
+		echo '<h3>Additional information</h3><table class="widefat striped" style="max-width:720px"><tbody>';
+		foreach ( $o['answers'] as $an ) {
+			printf( '<tr><th style="width:40%%">%s</th><td>%s</td></tr>', esc_html( $an['q'] ), nl2br( esc_html( $an['a'] ) ) );
+		}
+		echo '</tbody></table>';
+	}
+
 	if ( ! empty( $o['agreements'] ) ) {
 		echo '<h3>Agreements accepted</h3>';
 		foreach ( $o['agreements'] as $ag ) {
-			printf( '<details style="margin:0 0 8px"><summary><strong>%s</strong>%s &middot; %s &middot; IP %s</summary><div style="white-space:pre-wrap;max-height:260px;overflow:auto;padding:8px;background:#fff;border:1px solid #dcdcde;margin-top:6px">%s</div></details>',
-				esc_html( $ag['title'] ), $ag['name'] !== '' ? ' &middot; signed &ldquo;' . esc_html( $ag['name'] ) . '&rdquo;' : '', esc_html( $ag['when'] ), esc_html( $ag['ip'] ), esc_html( $ag['body'] ) );
+			printf( '<details style="margin:0 0 8px"><summary><strong>%s</strong>%s &middot; %s &middot; IP %s</summary><div style="max-height:260px;overflow:auto;padding:8px;background:#fff;border:1px solid #dcdcde;margin-top:6px">%s</div></details>',
+				esc_html( $ag['title'] ), $ag['name'] !== '' ? ' &middot; signed &ldquo;' . esc_html( $ag['name'] ) . '&rdquo;' : '', esc_html( $ag['when'] ), esc_html( $ag['ip'] ), $ag['html'] ?? esc_html( $ag['body'] ) );
 		}
 	}
 

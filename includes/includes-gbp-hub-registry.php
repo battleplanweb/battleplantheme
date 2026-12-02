@@ -409,7 +409,7 @@ function bpgbp_registry_render_page(): void {
 	echo '<input type="hidden" name="action" value="bpgbp_save_client">';
 	echo '<input type="hidden" name="id" value="' . $e_id . '">';
 	echo '<table class="form-table"><tbody>';
-	echo '<tr><th><label>Site key</label></th><td><input name="site_key" class="regular-text" value="' . $e_key . '" placeholder="e.g. 1callheatandair" required>' . ( $editing ? '' : '<p class="description">A short unique slug; the client uses this as its BPGBP_SITE_KEY.</p>' ) . '</td></tr>';
+	echo '<tr><th><label>Site key</label></th><td><input name="site_key" class="regular-text" value="' . $e_key . '" placeholder="e.g. 1callheatandair" required>' . ( $editing ? '' : '<p class="description">A short unique slug; the client uses this as its BPGBP_SITE_KEY.</p>' ) . '<p class="description">Site option: <code>bpgbp_site_key</code></p></td></tr>';
 	echo '<tr><th><label>Label</label></th><td><input name="label" class="regular-text" value="' . $e_lbl . '" placeholder="1 Call Heat &amp; Air"></td></tr>';
 	echo '<tr><th><label>Site URL</label></th><td><input name="site_url" class="regular-text" value="' . $e_url . '" placeholder="https://1callheatandair.com"></td></tr>';
 	// A dropdown of the hub's actual GBP locations — pick instead of paste. (Cached hourly.)

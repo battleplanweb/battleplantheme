@@ -264,7 +264,7 @@ function spFormModal() {
 	closeFormModal();
 	const backdrop = document.createElement('div');
 	backdrop.id = 'sp-form-modal';
-	backdrop.className = 'sp-modal-backdrop sp-form-modal-backdrop';
+	backdrop.className = 'sp-modal__backdrop sp-modal__backdrop--form';
 	document.body.appendChild(backdrop);
 	backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeFormModal(); });
 	return backdrop;
@@ -277,12 +277,12 @@ function closeFormModal() { document.getElementById('sp-form-modal')?.remove(); 
 function spChoiceDialog({ title, message, options }) {
 	return new Promise(resolve => {
 		const back = document.createElement('div');
-		back.className = 'sp-modal-backdrop sp-form-modal-backdrop';
+		back.className = 'sp-modal__backdrop sp-modal__backdrop--form';
 		back.style.zIndex = '10000';
 		let html = '<div class="sp-card sp-report-form-wrap sp-choice-dialog">';
-		if (title) html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${esc(title)}</h3></div>`;
+		if (title) html += `<div class="sp-card__head sp-card__head--band"><h3>${esc(title)}</h3></div>`;
 		if (message) html += `<p class="sp-choice-msg">${esc(message)}</p>`;
-		html += '<div class="sp-choice-actions">';
+		html += '<div class="sp-stack sp-stack--sm sp-stack-choice">';
 		(options || []).forEach((o, i) => {
 			html += `<button type="button" class="unique sp-btn ${o.class || 'sp-btn-secondary'}" data-i="${i}">${esc(o.label)}</button>`;
 		});
@@ -292,7 +292,7 @@ function spChoiceDialog({ title, message, options }) {
 		markUniqueSpans(back);
 		const done = (val) => { back.remove(); resolve(val); };
 		back.addEventListener('click', (e) => { if (e.target === back) done(null); });
-		$$('.sp-choice-actions .sp-btn', back).forEach(b => b.addEventListener('click', () => done((options[parseInt(b.dataset.i, 10)] || {}).value ?? null)));
+		$$('.sp-stack-choice .sp-btn', back).forEach(b => b.addEventListener('click', () => done((options[parseInt(b.dataset.i, 10)] || {}).value ?? null)));
 	});
 }
 
@@ -345,12 +345,6 @@ function spSyncPageHeads() {
 			if (!eb) { eb = document.createElement('div'); eb.className = 'sp-page-head__eyebrow'; head.prepend(eb); }
 			if (eb.textContent !== group) eb.textContent = group;
 		} else if (eb) eb.remove();
-	});
-	// Older screens' headers (Settings and the like): the same two words in their crumb.
-	$$('.sp-panel-header .sp-crumb', panel).forEach(c => {
-		const p = $('.sp-crumb-parent', c), cur = $('.sp-crumb-current', c);
-		if (p && group && p.textContent !== group) p.textContent = group;
-		if (cur && cur.textContent !== item) cur.textContent = item;
 	});
 	spUpdateMobileTitle();
 }
@@ -409,34 +403,17 @@ function spTagClickables(root) {
 	const els = root.querySelectorAll('*');
 	for (let i = 0; i < els.length; i++) spTagClickable(els[i]);
 }
-/* Tag every direct <div> child of a .sp-card-body as .sp-card-item (skips the transient loading
-   spinner). Handles both a card-body inside the scanned subtree and a div added directly into one. */
-function spTagCardItems(root) {
-	if (!root || root.nodeType !== 1) return;
-	const tagChildren = (body) => {
-		for (let i = 0; i < body.children.length; i++) {
-			const c = body.children[i];
-			if (c.tagName === 'DIV' && !c.classList.contains('sp-loading') && !c.classList.contains('sp-card')) c.classList.add('sp-card-item');
-		}
-	};
-	if (root.matches && root.matches('.sp-card-body')) tagChildren(root);
-	if (root.querySelectorAll) root.querySelectorAll('.sp-card-body').forEach(tagChildren);
-	if (root.tagName === 'DIV' && !root.classList.contains('sp-loading') && !root.classList.contains('sp-card') &&
-		root.parentElement && root.parentElement.matches && root.parentElement.matches('.sp-card-body')) {
-		root.classList.add('sp-card-item');
-	}
-}
 /* The report/action-item/message forms reuse .sp-report-form-wrap both as a modal box (inside a
-   .sp-form-modal-backdrop) and inline (the Reports panel). Tag ONLY the modal ones with .sp-modal so
+   .sp-modal__backdrop--form) and inline (the Reports panel). Tag ONLY the modal ones with .sp-modal so
    they get the standard modal-box styling; the inline form (not in a backdrop) is left alone. */
 function spTagModalBoxes(root) {
 	if (!root || root.nodeType !== 1) return;
-	const tag = (el) => { if (el.closest('.sp-form-modal-backdrop')) el.classList.add('sp-modal'); };
+	const tag = (el) => { if (el.closest('.sp-modal__backdrop--form')) el.classList.add('sp-modal'); };
 	if (root.matches && root.matches('.sp-report-form-wrap')) tag(root);
 	if (root.querySelectorAll) root.querySelectorAll('.sp-report-form-wrap').forEach(tag);
 }
 /* Add .checkbox-label / .radio-label to any <label> that directly contains a checkbox/radio, so one
-   shared style can lay out the control + text. Covers .sp-msg-contact-pick, etc. */
+   shared style can lay out the control + text. Covers .sp-check-row-contact, etc. */
 function spTagCheckboxLabels(root) {
 	if (!root || root.nodeType !== 1) return;
 	const tag = (input, cls) => { const p = input.parentElement; if (p && p.tagName === 'LABEL') p.classList.add(cls); };
@@ -454,7 +431,7 @@ function spScheduleTag(node) {
 	_spTagScheduled = true;
 	requestAnimationFrame(() => {
 		const q = _spTagQueue; _spTagQueue = []; _spTagScheduled = false;
-		q.forEach(n => { spTagClickables(n); spTagCardItems(n); spTagModalBoxes(n); spTagCheckboxLabels(n); spTidyActionRows(n); spTidyAddButtons(n); });
+		q.forEach(n => { spTagClickables(n); spTagModalBoxes(n); spTagCheckboxLabels(n); spTidyActionRows(n); spTidyAddButtons(n); });
 		spSyncPageHeads();   // new heads (a report opened, a form) take the menu's words
 	});
 }
@@ -464,7 +441,7 @@ function spScheduleTag(node) {
    at the far right, on the same line. Runs on everything rendered (with the clickable tagging), so a
    screen can write its Delete however it likes — text, the old icon button — and still comes out the
    same. A confirm dialog whose main button IS the delete is left alone (it has no other primary). */
-const SP_ACTION_ROWS = '.sp-modal-actions, .sp-report-form-actions, .sp-actions, .sp-sheet__foot, .sp-form-actions';
+const SP_ACTION_ROWS = '.sp-modal__actions, .sp-actions, .sp-sheet__foot';
 const SP_DELETE_BTN = '.sp-icon-delete, .sp-btn-delete, [data-sp-sheet-delete], .sp-btn--danger.sp-btn--icon';
 function spTidyActionRows(root) {
 	if (!root || !root.querySelectorAll) return;
@@ -515,7 +492,6 @@ function spTidyAddButtons(root) {
 
 function initClickableTagging() {
 	spTagClickables(document.body);
-	spTagCardItems(document.body);
 	spTagModalBoxes(document.body); spTagCheckboxLabels(document.body); spTidyActionRows(document.body); spTidyAddButtons(document.body);
 	const obs = new MutationObserver(muts => {
 		for (const m of muts) {
@@ -768,7 +744,7 @@ function spInitMobileHeaderScroll() {
 	const update = () => {
 		ticking = false;
 		const y = window.scrollY || document.documentElement.scrollTop || 0;
-		header.classList.toggle('sp-scrolled', y > 40);
+		header.classList.toggle('is-scrolled', y > 40);
 	};
 	window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
 	update();
@@ -780,13 +756,9 @@ function spUpdateMobileTitle() {
 	if (!el) return;
 	const panel = document.querySelector('.sp-panel.active');
 	if (!panel) return;
-	// New screens: the page head's short name (data-sp-title) or its title. Older screens: the header crumb/h2.
+	// The page head's short name (data-sp-title) or its title.
 	const head = panel.querySelector('.sp-page-head');
-	if (head) { el.textContent = head.dataset.spTitle || (head.querySelector('.sp-page-head__title')?.textContent || '').trim(); return; }
-	const header = panel.querySelector('.sp-panel-header');
-	if (!header) return;
-	const t = (header.querySelector('.sp-crumb-current') || header.querySelector('h2'));
-	if (t && t.textContent.trim()) el.textContent = t.textContent.trim();
+	if (head) el.textContent = head.dataset.spTitle || (head.querySelector('.sp-page-head__title')?.textContent || '').trim();
 }
 
 function activatePanel(panelId) {
@@ -964,7 +936,6 @@ function activatePanel(panelId) {
 
 /* ---- Per-page Grant/Restrict bar (God + System Admin only) — edits the same access-role caps + overrides ---- */
 
-let _spPaOpen = true;  // the pickers open expanded (they now live in a sheet opened from More)
 let _spPaBar = null;  // the pickers for the current page, kept out of the page until More → Page permissions
 
 function spUpdatePageAccessBar(panelId) {
@@ -973,14 +944,14 @@ function spUpdatePageAccessBar(panelId) {
 	if (!bar) {
 		bar = _spPaBar = document.createElement('div');
 		bar.id = 'sp-page-access-bar';
-		bar.className = 'sp-page-access-bar';
+		bar.className = 'sp-stack sp-stack-access';
 		bar.hidden = true;
 		// Click anywhere outside a picker closes any open picker panel (bound once, document-level so a
 		// background click reaches it; the toggle button stops propagation so its own click doesn't close it).
 		document.addEventListener('click', (e) => {
-			if (e.target.closest('.sp-pa-picker')) return;
-			$$('.sp-pa-panel').forEach(p => p.hidden = true);
-			$$('.sp-pa-toggle').forEach(t => t.classList.remove('is-active'));
+			if (e.target.closest('.sp-picker')) return;
+			$$('.sp-picker__panel').forEach(p => p.hidden = true);
+			$$('.sp-picker__toggle').forEach(t => t.classList.remove('is-active'));
 		});
 	}
 	bar.dataset.page = panelId;
@@ -1016,47 +987,26 @@ function spRenderPageAccessBar(bar, panelId, d) {
 			(!!b.has - !!a.has) || (a.label || a.name || '').localeCompare(b.label || b.name || '')
 		);
 		const rows = sorted.map(i =>
-			`<label class="sp-check-row sp-pa-row"><input type="checkbox" class="sp-pa-cb" data-kind="${kind}" data-cap="${esc(cap)}" value="${i[valKey]}"${i.has ? ' checked' : ''}><span class="sp-pa-name">${esc(i.label || i.name)}</span></label>`
+			`<label class="sp-check-row sp-picker__row"><input type="checkbox" class="sp-picker__cb" data-kind="${kind}" data-cap="${esc(cap)}" value="${i[valKey]}"${i.has ? ' checked' : ''}><span class="sp-picker__name">${esc(i.label || i.name)}</span></label>`
 		).join('');
-		return '<div class="sp-pa-picker">'
-			+ `<button type="button" class="unique sp-select sp-pa-toggle">${esc(label)}${nOn ? ` · ${nOn}` : ''}</button>`
-			+ '<div class="sp-pa-panel" hidden>'
-			+ `<input type="text" class="sp-input sp-pa-search" placeholder="Search…">`
-			+ `<div class="sp-pa-list">${rows}</div>`
+		return '<div class="sp-picker sp-picker-access">'
+			+ `<button type="button" class="unique sp-select sp-picker__toggle">${esc(label)}${nOn ? ` · ${nOn}` : ''}</button>`
+			+ '<div class="sp-picker__panel" hidden>'
+			+ `<input type="text" class="sp-input sp-picker__search" placeholder="Search…">`
+			+ `<div class="sp-picker__list">${rows}</div>`
 			+ '</div></div>';
 	};
 
 	let rowsHtml = '';
 	(d.permissions || []).forEach(p => {
-		rowsHtml += '<div class="sp-toolbar sp-pa-inner">';
-		rowsHtml += `<span class="sp-pa-label">${esc(p.cap_label)}</span>`;
+		rowsHtml += '<div class="sp-section sp-section-access">';
+		rowsHtml += `<div class="sp-section__title">${esc(p.cap_label)}</div>`;
 		rowsHtml += pickerHtml('role', 'Roles', p.roles, 'id', p.cap);
 		rowsHtml += pickerHtml('user', 'People', p.users, 'user_id', p.cap);
 		rowsHtml += '</div>';
 	});
 
-	// Collapse the whole bar behind one "Grant Permissions" button — it's God/System-Admin only and was
-	// obnoxious always-open, especially on mobile. _spPaOpen (module-level) remembers the open/closed
-	// choice across panel navigation so it doesn't re-collapse mid-task.
-	const caret = '<svg class="sp-pa-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
-	const nPerm = (d.permissions || []).length;
-	bar.innerHTML =
-		`<button type="button" class="unique sp-btn sp-btn--sm sp-pa-master-toggle${_spPaOpen ? ' open' : ''}" aria-expanded="${_spPaOpen ? 'true' : 'false'}">`
-		+ `<span class="sp-pa-master-label">Grant Permissions${nPerm ? ` · ${nPerm}` : ''}</span>`
-		+ caret
-		+ '</button>'
-		+ `<div class="sp-card sp-card--tint sp-card--inset sp-pa-body"${_spPaOpen ? '' : ' hidden'}>${rowsHtml}</div>`;
-
-	const master = $('.sp-pa-master-toggle', bar);
-	const body = $('.sp-pa-body', bar);
-	master?.addEventListener('click', (e) => {
-		e.stopPropagation();
-		_spPaOpen = !_spPaOpen;
-		if (body) body.hidden = !_spPaOpen;
-		master.classList.toggle('open', _spPaOpen);
-		master.setAttribute('aria-expanded', _spPaOpen ? 'true' : 'false');
-		if (!_spPaOpen) $$('.sp-pa-panel', bar).forEach(p => p.hidden = true); // collapsing also closes any open picker
-	});
+	bar.innerHTML = rowsHtml;
 
 	const setAccess = async (kind, cap, id, grant) => {
 		try {
@@ -1067,16 +1017,16 @@ function spRenderPageAccessBar(bar, panelId, d) {
 	};
 
 	// Each picker: toggle its panel (opening one closes the others), filter by search, grant/restrict live.
-	$$('.sp-pa-picker', bar).forEach(picker => {
-		const toggle = $('.sp-pa-toggle', picker);
-		const panel = $('.sp-pa-panel', picker);
-		const search = $('.sp-pa-search', picker);
+	$$('.sp-picker', bar).forEach(picker => {
+		const toggle = $('.sp-picker__toggle', picker);
+		const panel = $('.sp-picker__panel', picker);
+		const search = $('.sp-picker__search', picker);
 		const baseLabel = (toggle.textContent || '').split(' · ')[0];
 		toggle?.addEventListener('click', (e) => {
 			e.stopPropagation();
 			const wasHidden = panel.hidden;
-			$$('.sp-pa-panel', bar).forEach(p => p.hidden = true);
-			$$('.sp-pa-toggle', bar).forEach(t => t.classList.remove('is-active'));
+			$$('.sp-picker__panel', bar).forEach(p => p.hidden = true);
+			$$('.sp-picker__toggle', bar).forEach(t => t.classList.remove('is-active'));
 			panel.hidden = !wasHidden;
 			toggle.classList.toggle('is-active', !panel.hidden);
 			// In the sheet the list opens in place, so don't pop the phone keyboard over it.
@@ -1084,14 +1034,14 @@ function spRenderPageAccessBar(bar, panelId, d) {
 		});
 		search?.addEventListener('input', () => {
 			const q = search.value.toLowerCase();
-			$$('.sp-pa-row', picker).forEach(l => { l.style.display = (l.textContent || '').toLowerCase().includes(q) ? '' : 'none'; });
+			$$('.sp-picker__row', picker).forEach(l => { l.style.display = (l.textContent || '').toLowerCase().includes(q) ? '' : 'none'; });
 		});
-		$$('.sp-pa-cb', picker).forEach(cb => cb.addEventListener('change', async () => {
+		$$('.sp-picker__cb', picker).forEach(cb => cb.addEventListener('change', async () => {
 			cb.disabled = true;
 			const ok = await setAccess(cb.dataset.kind, cb.dataset.cap, cb.value, cb.checked);
 			cb.disabled = false;
 			if (!ok) { cb.checked = !cb.checked; return; }
-			const n = $$('.sp-pa-cb:checked', picker).length;
+			const n = $$('.sp-picker__cb:checked', picker).length;
 			toggle.textContent = baseLabel + (n ? ` · ${n}` : '');
 		}));
 	});
@@ -1101,7 +1051,7 @@ function spRenderPageAccessBar(bar, panelId, d) {
 // show, and put that child's label in the panel breadcrumb.
 function spSchedulesShowView(view, slug) {
 	if (typeof window.schedulesShowView === 'function') window.schedulesShowView(view);
-	const crumb = $('#sp-panel-schedules .sp-crumb-current'), child = $(`.sp-nav-child[data-nav="${slug}"]`);
+	const crumb = $('#sp-panel-schedules .sp-page-head__title'), child = $(`.sp-nav-child[data-nav="${slug}"]`);
 	if (crumb && child) crumb.textContent = child.textContent.trim();
 }
 
@@ -1224,7 +1174,7 @@ function spCloseTopLayer() {
 
 	// Any modal backdrop (form / directory / mileage / receipt / matrix …) — these are appended
 	// to <body>, so the last one is always the top-most. Removing the node matches how each closes.
-	const backs = document.querySelectorAll('.sp-modal-backdrop');
+	const backs = document.querySelectorAll('.sp-modal__backdrop');
 	if (backs.length) { backs[backs.length - 1].remove(); document.body.style.overflow = ''; return true; }
 
 	// Report / review detail: an inline view that hides the list while open. Scope to the active
@@ -1633,7 +1583,7 @@ function initShell() {
 	document.addEventListener('keydown', (e) => {
 		if (e.key !== 'Escape') return;
 		if (_spSheets.length) { spSheetClose(); return; }
-		const backs = document.querySelectorAll('.sp-modal-backdrop');
+		const backs = document.querySelectorAll('.sp-modal__backdrop');
 		if (backs.length) { backs[backs.length - 1].remove(); document.body.style.overflow = ''; }
 	});
 	spRenderBar(spCurrentPanel() || 'dashboard');
@@ -2640,7 +2590,7 @@ function spSmsAlertsRender(d) {
 
 	let h = '';
 	h += '<div class="sp-sms-optin">Text alerts are on</div>';
-	h += '<div class="sp-sms-body">';
+	h += '<div class="sp-stack sp-stack--sm">';
 	h += `<div class="sp-toolbar">Texting ${esc(spSmsPretty(d.phone))} <button type="button" class="unique sp-btn" id="sp-sms-change">Change number</button></div>`;
 	h += '<div class="sp-help-text">A link back to the app, never message content. Your admin picks which alerts are sent; reply in the app.</div>';
 	const winDefault = d.org_event_window ? spMins(d.org_event_window) : '1 hour';
@@ -2699,14 +2649,14 @@ function spSmsOptinScreen(d, preview = false) {
 	const backdrop = spFormModal();
 	const phone = d.phone ? spSmsPretty(d.phone) : (d.directory_phone || '');
 	let h = '<div class="sp-card sp-report-form-wrap sp-sms-optin-screen">';
-	h += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${esc(d.program)} Text Alerts</h3></div>`;
+	h += `<div class="sp-card__head sp-card__head--band"><h3>${esc(d.program)} Text Alerts</h3></div>`;
 	if (preview) h += '<div class="sp-help-text">Preview: this is the opt-in screen your team sees. Nothing is saved or sent from here.</div>';
 	h += `<p class="sp-sms-optin-lede">Get ${esc(d.program)} alerts by text: reports, approvals, reminders and messages, anything that lands in your notification bell. Each text is a short note with a link back to the app.</p>`;
 	h += `<label class="sp-field sp-field__label">Mobile number<input type="tel" id="sp-sms-optin-phone" class="sp-input" autocomplete="tel" inputmode="tel" value="${esc(phone)}" placeholder="(555) 123-4567"></label>`;
-	h += `<label class="sp-sms-consent"><input type="checkbox" id="sp-sms-consent"><div class="sp-sms-consent-text">${esc(d.consent_text)}</div></label>`;
+	h += `<label class="sp-check-row sp-check-row-consent"><input type="checkbox" id="sp-sms-consent"><div class="sp-sms-consent-text">${esc(d.consent_text)}</div></label>`;
 	h += `<div class="sp-sms-legal"><a href="${esc(d.privacy_url)}" target="_blank" rel="noopener">Privacy Policy</a> · <a href="${esc(d.terms_url)}" target="_blank" rel="noopener">Terms &amp; Conditions</a></div>`;
 	h += '<div class="sp-help-text" id="sp-sms-optin-status" role="status"></div>';
-	h += '<div class="sp-report-form-actions">';
+	h += '<div class="sp-actions sp-actions--form">';
 	h += '<button type="button" class="unique sp-btn" id="sp-sms-optin-cancel">Not now</button>';
 	h += '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-sms-optin-agree" disabled>Turn on text alerts</button>';
 	h += '</div></div>';
@@ -3075,21 +3025,21 @@ function spMsgAttachModal(url, mime, name, msgId) {
 	const isImg = (mime || '').indexOf('image/') === 0;
 	const isPdf = (mime || '') === 'application/pdf' || /\.pdf(\?|$)/i.test(url);
 
-	let html = '<div class="sp-modal sp-modal-wide sp-attach-modal">';
-	html += '<div class="sp-card-header sp-header"><span class="sp-attach-modal-name unique">' + esc(name || 'Attachment') + '</span>'
+	let html = '<div class="sp-modal sp-modal--wide sp-attach-modal">';
+	html += '<div class="sp-card__head sp-card__head--band"><span class="sp-modal__title unique">' + esc(name || 'Attachment') + '</span>'
 		+ '<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-attach-close" aria-label="Close">' + spIcon('x') + '</button></div>';
 	if (isImg) {
-		html += '<div class="sp-attach-modal-body"><img src="' + esc(url) + '" alt="' + esc(name || '') + '" class="sp-attach-modal-img"></div>';
+		html += '<div class="sp-modal__media"><img src="' + esc(url) + '" alt="' + esc(name || '') + '"></div>';
 	} else if (isPdf) {
-		html += '<div class="sp-attach-modal-body"><iframe src="' + esc(url) + '" class="sp-attach-modal-frame" title="' + esc(name || 'PDF') + '"></iframe></div>';
+		html += '<div class="sp-modal__media"><iframe src="' + esc(url) + '" title="' + esc(name || 'PDF') + '"></iframe></div>';
 	} else {
-		html += '<div class="sp-attach-modal-body sp-attach-modal-fileonly"><p>No preview available for this file type.</p></div>';
+		html += '<div class="sp-empty">No preview available for this file type.</div>';
 	}
 	html += '<div class="sp-toolbar sp-toolbar--end sp-attach-modal-actions">';
 	// Rotate controls (images only) — physically rotate the stored file so it sticks for everyone in the chat.
 	if (isImg && msgId) {
-		html += '<button type="button" class="unique sp-btn sp-attach-rotate" data-dir="ccw" title="Rotate left" aria-label="Rotate left">&#8634;</button>';
-		html += '<button type="button" class="unique sp-btn sp-attach-rotate" data-dir="cw" title="Rotate right" aria-label="Rotate right">&#8635;</button>';
+		html += '<button type="button" class="unique sp-btn sp-btn-rotate" data-dir="ccw" title="Rotate left" aria-label="Rotate left">&#8634;</button>';
+		html += '<button type="button" class="unique sp-btn sp-btn-rotate" data-dir="cw" title="Rotate right" aria-label="Rotate right">&#8635;</button>';
 	}
 	html += '<button type="button" class="unique sp-btn sp-attach-close">Close</button>'
 		+ '<a class="unique sp-btn sp-btn--primary" href="' + esc(url) + '" download>Download</a></div>';
@@ -3100,14 +3050,14 @@ function spMsgAttachModal(url, mime, name, msgId) {
 
 	// Rotate 90° either way — persists to the file server-side, then swaps the fresh (cache-busted) URL
 	// into the viewer, the Download link, and the thumbnail in the thread so this client updates too.
-	$$('.sp-attach-rotate', backdrop).forEach(btn => btn.addEventListener('click', async () => {
-		const rotBtns = $$('.sp-attach-rotate', backdrop);
+	$$('.sp-btn-rotate', backdrop).forEach(btn => btn.addEventListener('click', async () => {
+		const rotBtns = $$('.sp-btn-rotate', backdrop);
 		rotBtns.forEach(b => b.disabled = true);
 		try {
 			const res = await spAjax('site_pulse_messages_rotate_attachment', { message_id: msgId, direction: btn.dataset.dir });
 			if (res.success && res.data && res.data.url) {
 				const nu = res.data.url;
-				const img = backdrop.querySelector('.sp-attach-modal-img');
+				const img = backdrop.querySelector('.sp-modal__media > img');
 				if (img) img.src = nu;
 				const dl = backdrop.querySelector('.sp-attach-modal-actions a[download]');
 				if (dl) dl.href = nu;
@@ -3301,7 +3251,7 @@ async function spMsgCreateAction(mid) {
 	try { res = await spAjax('site_pulse_messages_action_suggest', { message_id: mid }); } catch (e) {}
 	if (!res || !res.success) {
 		const why = (res && res.data && res.data.message) ? res.data.message : 'Could not reach the action-item generator. Make sure the latest update is deployed.';
-		backdrop.innerHTML = `<div class="sp-card sp-report-form-wrap"><p>${esc(why)}</p><div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-act-cancel">Close</button></div></div>`;
+		backdrop.innerHTML = `<div class="sp-card sp-report-form-wrap"><p>${esc(why)}</p><div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-act-cancel">Close</button></div></div>`;
 		$('.sp-act-cancel', backdrop)?.addEventListener('click', () => closeFormModal());
 		return;
 	}
@@ -3311,7 +3261,7 @@ async function spMsgCreateAction(mid) {
 	const others = data.others || [];
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Create Action Item</h3><button type="button" class="unique sp-btn sp-act-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Create Action Item</h3><button type="button" class="unique sp-btn sp-act-cancel">Cancel</button></div>';
 	html += data.empty
 		? '<p class="sp-help-text" style="margin:0 0 10px;">The AI didn’t find a clear to-do in these messages — write one below, then choose whose list to add it to.</p>'
 		: '<p class="sp-help-text" style="margin:0 0 10px;">Review what the AI pulled from this message. Edit or uncheck any, then choose whose list to add them to.</p>';
@@ -3338,7 +3288,7 @@ async function spMsgCreateAction(mid) {
 	}
 	html += '</div>';
 
-	html += '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-btn--primary sp-act-create">Create</button><button type="button" class="unique sp-btn sp-act-cancel">Cancel</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary sp-act-create">Create</button><button type="button" class="unique sp-btn sp-act-cancel">Cancel</button></div>';
 	html += '</div>';
 	backdrop.innerHTML = html;
 	markUniqueSpans(backdrop);
@@ -3364,7 +3314,7 @@ async function spMsgCreateAction(mid) {
 				const tb = document.querySelector(`#sp-msg-bubbles .sp-msg-bubble[data-id="${mid}"] .sp-msg-task`);
 				if (tb) { tb.disabled = true; tb.classList.add('is-done'); tb.title = 'Action item already created'; }
 				const n = res.data.created || 0;
-				backdrop.innerHTML = `<div class="sp-card sp-report-form-wrap"><p style="text-align:center;font-weight:600;margin:8px 0 16px;">✓ Added ${n} action item${n === 1 ? '' : 's'}.</p><div class="sp-report-form-actions" style="justify-content:center;"><button type="button" class="unique sp-btn sp-btn--primary sp-act-cancel">Done</button></div></div>`;
+				backdrop.innerHTML = `<div class="sp-card sp-report-form-wrap"><p style="text-align:center;font-weight:600;margin:8px 0 16px;">✓ Added ${n} action item${n === 1 ? '' : 's'}.</p><div class="sp-actions sp-actions--form" style="justify-content:center;"><button type="button" class="unique sp-btn sp-btn--primary sp-act-cancel">Done</button></div></div>`;
 				$('.sp-act-cancel', backdrop)?.addEventListener('click', () => closeFormModal());
 				loadMsgUnread();
 			} else { spAlert(res.data?.message || 'Could not create the action item.'); if (btn) btn.disabled = false; }
@@ -3419,7 +3369,7 @@ async function loadMsgConversations() {
 	let res;
 	try { res = await spAjax('site_pulse_messages_conversations', {}); } catch (e) {}
 	if (!res || !res.success) {
-		list.innerHTML = '<div class="sp-msg-empty">Couldn\'t load your messages. Try again in a moment.</div>';
+		list.innerHTML = '<div class="sp-empty sp-empty-msg">Couldn\'t load your messages. Try again in a moment.</div>';
 		return;
 	}
 	const convos = res.data.conversations || [];
@@ -3454,7 +3404,7 @@ function spMsgFilterList() {
 	$$('.sp-msg-convo', list).forEach(b => { const hit = !q || b.textContent.toLowerCase().includes(q); b.hidden = !hit; if (hit) shown++; });
 	let none = $('[data-sp-msg-none]', list);
 	if (q && !shown) {
-		if (!none) { list.insertAdjacentHTML('beforeend', '<div class="sp-msg-empty" data-sp-msg-none></div>'); none = $('[data-sp-msg-none]', list); }
+		if (!none) { list.insertAdjacentHTML('beforeend', '<div class="sp-empty sp-empty-msg" data-sp-msg-none></div>'); none = $('[data-sp-msg-none]', list); }
 		none.textContent = `No chats match “${input.value.trim()}”.`;
 	} else if (none) none.remove();
 }
@@ -3497,7 +3447,7 @@ async function openMsgConversation(cid) {
 	thread.innerHTML = '<div class="sp-loading"></div>';
 	try {
 		const res = await spAjax('site_pulse_messages_thread', { conversation_id: cid });
-		if (!res.success) { thread.innerHTML = '<div class="sp-msg-empty">Could not load this conversation.</div>'; return; }
+		if (!res.success) { thread.innerHTML = '<div class="sp-empty sp-empty-msg">Could not load this conversation.</div>'; return; }
 		_spMsg.meta = res.data.conversation;
 		spMsgSyncPager(res.data);
 		renderMsgThread(res.data);
@@ -3620,7 +3570,7 @@ function renderMsgThread(data) {
 	const conv = data.conversation || {};
 	const isGroup = !!conv.is_group;
 	// Name + avatar come from the server (the DM "other person" is resolved there, same as the title).
-	let html = '<div class="sp-card-header sp-header sp-msg-thread-header">';
+	let html = '<div class="sp-msg-thread-header">';
 	html += `<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-msg-back" title="Back to messages" aria-label="Back to messages">${spIcon('arrow-l')}</button>`;
 	html += isGroup ? spMsgGroupAvatar(conv.members) : spMsgAvatar(conv.title || 'Conversation', conv.avatar || '');
 	html += '<div class="sp-msg-thread-heading">';
@@ -3643,7 +3593,7 @@ function renderMsgThread(data) {
 	html += '<div class="sp-msg-bubbles" id="sp-msg-bubbles">';
 	html += spMsgBubblesHTML(data, isGroup);
 	html += '</div>';
-	html += '<form class="sp-msg-composer sp-card-footer" id="sp-msg-composer">'
+	html += '<form class="sp-msg-composer" id="sp-msg-composer">'
 		+ '<button type="button" class="sp-btn sp-btn--icon sp-msg-mic-btn unique" id="sp-msg-mic" title="Dictate a message" aria-label="Dictate a message" hidden>' + spIcon('mic') + '</button>'
 		+ '<label class="sp-btn sp-btn--icon sp-msg-attach-btn unique" title="Attach a file" aria-label="Attach a file" role="button" tabindex="0">' + spIcon('clip') + '<input type="file" id="sp-msg-file" hidden></label>'
 		+ '<textarea class="sp-msg-input" id="sp-msg-input" rows="1" placeholder="Type a message…"></textarea>'
@@ -3816,11 +3766,11 @@ function spMsgMarkCurrentHit(el) {
 	const bubbles = $('#sp-msg-bubbles');
 	if (!bubbles) return;
 	bubbles.querySelectorAll('mark.sp-msg-search-hit.current').forEach(m => m.classList.remove('current'));
-	bubbles.querySelectorAll('.sp-msg-bubble.sp-msg-current-hit').forEach(b => b.classList.remove('sp-msg-current-hit'));
+	bubbles.querySelectorAll('.sp-msg-bubble.is-current').forEach(b => b.classList.remove('is-current'));
 	const hit = _spMsgSearch.hits[_spMsgSearch.idx];
 	const bubble = el || (hit ? $(`#sp-msg-bubbles .sp-msg-bubble[data-id="${hit.id}"]`) : null);
 	if (!bubble) return;
-	bubble.classList.add('sp-msg-current-hit');
+	bubble.classList.add('is-current');
 	bubble.querySelector('mark.sp-msg-search-hit')?.classList.add('current');
 }
 
@@ -3836,7 +3786,7 @@ function spMsgSearchUpdateCount(status) {
 // Restore the original text nodes by unwrapping any highlight <mark>s.
 function spMsgClearHighlights(container) {
 	if (!container) return;
-	container.querySelectorAll('.sp-msg-bubble.sp-msg-current-hit').forEach(b => b.classList.remove('sp-msg-current-hit'));
+	container.querySelectorAll('.sp-msg-bubble.is-current').forEach(b => b.classList.remove('is-current'));
 	container.querySelectorAll('mark.sp-msg-search-hit').forEach(m => {
 		const parent = m.parentNode;
 		if (!parent) return;
@@ -3955,7 +3905,7 @@ async function sendMsg() {
 
 function renderMsgThreadEmpty() {
 	const thread = $('#sp-msg-thread');
-	if (thread) thread.innerHTML = '<div class="sp-msg-empty">Select a conversation, or start a new message.</div>';
+	if (thread) thread.innerHTML = '<div class="sp-empty sp-empty-msg">Select a conversation, or start a new message.</div>';
 }
 
 // "New Message" — searchable people picker. One person → DM; two or more → a (named) group.
@@ -3972,16 +3922,16 @@ async function openMsgNew() {
 	const contacts = res.data.contacts || [];
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>New Message</h3><button type="button" class="unique sp-btn sp-msg-new-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>New Message</h3><button type="button" class="unique sp-btn sp-msg-new-cancel">Cancel</button></div>';
 	html += '<p class="sp-help-text" style="margin:0 0 10px;">Pick one person for a direct message, or several for a group.</p>';
 	html += '<input type="text" class="sp-input" id="sp-msg-new-search" placeholder="Search people…" style="margin-bottom:10px;">';
 	html += '<div id="sp-msg-new-grouprow" hidden style="margin-bottom:10px;"><input type="text" class="sp-input" id="sp-msg-new-title" placeholder="Group name (optional)"></div>';
-	html += '<div class="sp-msg-contacts" id="sp-msg-new-list">';
+	html += '<div class="sp-options sp-options-contacts" id="sp-msg-new-list">';
 	contacts.forEach(c => {
-		html += `<label class="sp-msg-contact-pick"><input type="checkbox" class="sp-msg-pick" value="${c.id}" data-name="${esc(c.name)}">${spPickFace(c)}<span class="sp-msg-contact-name">${esc(c.name)}</span></label>`;
+		html += `<label class="sp-check-row sp-check-row-contact"><input type="checkbox" class="sp-msg-pick" value="${c.id}" data-name="${esc(c.name)}">${spPickFace(c)}<strong>${esc(c.name)}</strong></label>`;
 	});
 	html += '</div>';
-	html += '<div class="sp-report-form-actions" style="margin-top:12px;"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-msg-new-start" disabled>Start conversation</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-msg-new-start" disabled>Start conversation</button></div>';
 	html += '</div>';
 	backdrop.innerHTML = html;
 	markUniqueSpans(backdrop);
@@ -3998,7 +3948,7 @@ async function openMsgNew() {
 	$$('.sp-msg-pick', backdrop).forEach(cb => cb.addEventListener('change', sync));
 	search?.addEventListener('input', () => {
 		const q = search.value.toLowerCase();
-		$$('.sp-msg-contact-pick', backdrop).forEach(l => {
+		$$('.sp-check-row-contact', backdrop).forEach(l => {
 			const cb = l.querySelector('.sp-msg-pick');
 			l.style.display = cb && cb.dataset.name.toLowerCase().includes(q) ? '' : 'none';
 		});
@@ -4039,22 +3989,22 @@ async function openGroupManage(conv) {
 	const memberIds = new Set((conv.participants || []).map(p => p.id));
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${esc(conv.title || 'Group')}</h3><button type="button" class="unique sp-btn sp-msg-manage-cancel">Close</button></div>`;
-	html += '<h4 style="margin:0 0 8px;">Members</h4><div class="sp-msg-members">';
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${esc(conv.title || 'Group')}</h3><button type="button" class="unique sp-btn sp-msg-manage-cancel">Close</button></div>`;
+	html += '<div class="sp-section"><div class="sp-section__title">Members</div><div class="sp-list sp-list-members">';
 	(conv.participants || []).forEach(p => {
 		const canRemove = isCreator && p.id !== creatorId;
-		html += `<div class="sp-msg-member"><span>${esc(p.name)}${p.id === creatorId ? ' · creator' : ''}</span>${canRemove ? `<button type="button" class="unique sp-btn sp-msg-remove" data-uid="${p.id}">Remove</button>` : ''}</div>`;
+		html += `<div class="sp-row"><div class="sp-row__main">${esc(p.name)}${p.id === creatorId ? ' · creator' : ''}</div>${canRemove ? `<button type="button" class="unique sp-btn sp-msg-remove" data-uid="${p.id}">Remove</button>` : ''}</div>`;
 	});
-	html += '</div>';
+	html += '</div></div>';
 	if (isCreator) {
 		const addable = allContacts.filter(c => !memberIds.has(c.id));
 		if (addable.length) {
-			html += '<h4 style="margin:14px 0 8px;">Add member</h4><div class="sp-toolbar sp-toolbar--nowrap sp-msg-addrow"><select class="sp-select" id="sp-msg-add-select">';
+			html += '<div class="sp-section"><div class="sp-section__title">Add member</div><div class="sp-toolbar sp-toolbar--nowrap sp-toolbar-member-add"><select class="sp-select" id="sp-msg-add-select">';
 			addable.forEach(c => { html += `<option value="${c.id}">${esc(c.name)}${c.meta ? ' — ' + esc(c.meta) : ''}</option>`; });
-			html += '</select><button type="button" class="unique sp-btn sp-btn--primary" id="sp-msg-add-btn">Add</button></div>';
+			html += '</select><button type="button" class="unique sp-btn sp-btn--primary" id="sp-msg-add-btn">Add</button></div></div>';
 		}
 	}
-	html += '<div class="sp-report-form-actions" style="margin-top:16px;"><button type="button" class="unique sp-btn" id="sp-msg-leave-btn">Leave group</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn" id="sp-msg-leave-btn">Leave group</button></div>';
 	html += '</div>';
 	backdrop.innerHTML = html;
 	markUniqueSpans(backdrop);
@@ -4290,7 +4240,7 @@ async function showReportForm(existingReport = null, chosenTemplateId = null) {
 
 	const panel = $('#sp-panel-reports-my');
 	if (panel) {
-		$$('[data-sp-list-view], .sp-panel-header, .sp-report-filters, .sp-reports-list, .sp-report-detail-wrap', panel).forEach(el => el.classList.add('sp-hidden'));
+		$$('[data-sp-list-view], .sp-toolbar-filters, .sp-reports-list, .sp-report-detail-wrap', panel).forEach(el => el.classList.add('sp-hidden'));
 	}
 	wrap.classList.remove('sp-hidden');
 	wrap.hidden = false;
@@ -4789,7 +4739,7 @@ function hideReportForm() {
 
 	if (wrap) { wrap.classList.add('sp-hidden'); wrap.hidden = true; }
 	if (panel) {
-		$$('[data-sp-list-view], .sp-panel-header, .sp-report-filters, .sp-reports-list', panel).forEach(el => el.classList.remove('sp-hidden'));
+		$$('[data-sp-list-view], .sp-toolbar-filters, .sp-reports-list', panel).forEach(el => el.classList.remove('sp-hidden'));
 	}
 	spUpdateMobileTitle();
 	Promise.resolve(pending).then(loadReports);
@@ -4977,7 +4927,7 @@ async function showReportDetail(reportId, panelPrefix = '') {
 
 	// Hide everything except the detail wrap
 	if (panel) {
-		$$('[data-sp-list-view], .sp-panel-header, .sp-report-filters, .sp-reports-list, .sp-report-form-wrap', panel).forEach(el => el.classList.add('sp-hidden'));
+		$$('[data-sp-list-view], .sp-toolbar-filters, .sp-reports-list, .sp-report-form-wrap', panel).forEach(el => el.classList.add('sp-hidden'));
 	}
 	detailWrap.classList.remove('sp-hidden');
 	detailWrap.hidden = false;
@@ -5081,7 +5031,7 @@ function renderReportDetail(wrap, report, answers, fields, location, author, pan
 		+ '</div>';
 
 	// The answers, in their own card.
-	html += '<div class="sp-card sp-card-body">';
+	html += '<div class="sp-card">';
 
 	// Answers, section by section. Blank questions don't get a block each: a section with no answers at
 	// all is named once at the end ("Not answered: Guests · Facilities"), and the blanks inside a section
@@ -5098,14 +5048,14 @@ function renderReportDetail(wrap, report, answers, fields, location, author, pan
 		if (!filled.length) { unanswered.push(sec.name || 'Other questions'); return; }
 		if (sec.name) html += `<h4 class="sp-form-section-title">${esc(sec.name)}</h4>`;
 		filled.forEach(i => {
-			html += `<div class="sp-answer-group"><div class="sp-answer-label">${esc(i.f.label)}</div><div class="sp-answer-text">${esc(i.text)}</div></div>`;
+			html += `<div class="sp-stack sp-stack--xs sp-stack-answer"><div class="sp-field__label">${esc(i.f.label)}</div><div class="sp-prose">${esc(i.text)}</div></div>`;
 		});
 		const blank = sec.items.filter(i => !i.text).map(i => i.f.label);
-		if (blank.length) html += `<p class="sp-meta sp-answer-blank">Not answered: ${esc(blank.join(' · '))}</p>`;
+		if (blank.length) html += `<p class="sp-meta">Not answered: ${esc(blank.join(' · '))}</p>`;
 	});
-	if (unanswered.length) html += `<p class="sp-meta sp-answer-blank">Not answered: ${esc(unanswered.join(' · '))}</p>`;
+	if (unanswered.length) html += `<p class="sp-meta">Not answered: ${esc(unanswered.join(' · '))}</p>`;
 
-	html += '</div>'; // close .sp-card-body
+	html += '</div>'; // close the answers card
 
 	wrap.innerHTML = html;
 	markUniqueSpans(wrap);
@@ -5166,7 +5116,7 @@ async function spOpenReassign(report, author, location, panelPrefix) {
 	const isSup   = report.template_role === 'supervisor'; // supervisor reports aren't store-bound
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Reassign Report</h3>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Reassign Report</h3>';
 	html += '<button type="button" class="unique sp-btn sp-reassign-cancel">Cancel</button></div>';
 
 	html += '<div class="sp-form-group"><label>Submitted By</label><select class="sp-select" id="sp-reassign-user">';
@@ -5184,7 +5134,7 @@ async function spOpenReassign(report, author, location, panelPrefix) {
 		html += '</select></div>';
 	}
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary sp-reassign-save">Save</button>';
 	html += '<button type="button" class="unique sp-btn sp-reassign-cancel">Cancel</button>';
 	html += '</div></div>';
@@ -5225,7 +5175,7 @@ async function spGodEditReport(report, panelPrefix) {
 		data = detRes.data;
 		opts = (optRes && optRes.success) ? optRes.data : { users: [], locations: [] };
 	} catch (e) {
-		backdrop.innerHTML = '<div class="sp-card sp-report-form-wrap"><p>Could not load the report.</p><div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-ger-cancel">Close</button></div></div>';
+		backdrop.innerHTML = '<div class="sp-card sp-report-form-wrap"><p>Could not load the report.</p><div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-ger-cancel">Close</button></div></div>';
 		$('.sp-ger-cancel', backdrop)?.addEventListener('click', () => closeFormModal());
 		return;
 	}
@@ -5239,7 +5189,7 @@ async function spGodEditReport(report, panelPrefix) {
 	const dateVal = String(rpt.report_period_start || '').split(' ')[0].split('T')[0];
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Edit Report</h3><button type="button" class="unique sp-btn sp-ger-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Edit Report</h3><button type="button" class="unique sp-btn sp-ger-cancel">Cancel</button></div>';
 	html += '<p class="sp-help-text" style="margin:0 0 12px;">Fix the imported report — date, submitter, location, and any field values.</p>';
 
 	// Attribution row: date · submitted by · location.
@@ -5268,7 +5218,7 @@ async function spGodEditReport(report, panelPrefix) {
 		html += '</div>';
 	});
 
-	html += '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-btn--primary sp-ger-save">Save Changes</button><button type="button" class="unique sp-btn sp-ger-cancel">Cancel</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary sp-ger-save">Save Changes</button><button type="button" class="unique sp-btn sp-ger-cancel">Cancel</button></div>';
 	html += '</div>';
 	backdrop.innerHTML = html;
 	markUniqueSpans(backdrop);
@@ -5302,7 +5252,7 @@ function closeReportDetail(panelPrefix) {
 
 	if (detailWrap) detailWrap.classList.add('sp-hidden');
 	if (panel) {
-		$$('[data-sp-list-view], .sp-panel-header, .sp-report-filters, .sp-reports-list', panel).forEach(el => el.classList.remove('sp-hidden'));
+		$$('[data-sp-list-view], .sp-toolbar-filters, .sp-reports-list', panel).forEach(el => el.classList.remove('sp-hidden'));
 	}
 	spRenderBar(spCurrentPanel());   // back to the list: the report's More actions go with it
 }
@@ -5642,8 +5592,8 @@ function renderAiRoles() {
 	const wrap = $('#sp-admin-ai-roles-content');
 	if (!wrap) return;
 	let h = '<div class="sp-card sp-ai-assistant-card">';
-	h += '<div class="sp-card-header"><h3>AI Assistant</h3></div>';
-	h += '<div class="sp-card-body">';
+	h += '<div class="sp-card__head sp-card__head--band"><h3>AI Assistant</h3></div>';
+	h += '<div class="sp-stack sp-stack--sm">';
 	h += '<p class="sp-help-text" style="margin:0 0 14px;">The company-voiced chat employees use. Name it whatever you like and define the roles they can pick.</p>';
 	h += '<label class="sp-field-label">Assistant name (what employees see)</label>';
 	h += `<input type="text" class="sp-input sp-airole-aname" value="${esc(_spAiName)}" placeholder="AI Assistant" maxlength="40">`;
@@ -5651,7 +5601,7 @@ function renderAiRoles() {
 	h += '<div id="sp-airole-list">';
 	_spAiRoles.forEach((r, i) => {
 		h += `<div class="sp-card sp-card--inset sp-airole" data-i="${i}">`;
-		h += `<div class="sp-airole-top"><input type="text" class="sp-input sp-airole-name" value="${esc(r.name || '')}" placeholder="Role name (e.g. Ad Copy Writer)"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-airole-del" data-i="${i}" title="Remove role" aria-label="Remove role">${ICON_DELETE}</button></div>`;
+		h += `<div class="sp-toolbar sp-toolbar--nowrap sp-toolbar-airole"><input type="text" class="sp-input sp-airole-name" value="${esc(r.name || '')}" placeholder="Role name (e.g. Ad Copy Writer)"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-airole-del" data-i="${i}" title="Remove role" aria-label="Remove role">${ICON_DELETE}</button></div>`;
 		h += `<textarea class="sp-input sp-airole-persona" rows="3" placeholder="Persona / guidance for this role (how it should write)…">${esc(r.persona || '')}</textarea>`;
 		h += '</div>';
 	});
@@ -5766,7 +5716,7 @@ const ICON_AI_DONE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none
 function aiVoiceRowHtml(v, i) {
 	const trash = `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-ai-voice-remove" title="Delete" aria-label="Delete">${ICON_DELETE}</button>`;
 	if (v.editing) {
-		return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-voice-row is-editing" data-i="${i}">`
+		return `<div class="sp-card sp-card--inset sp-ai-voice-row is-editing" data-i="${i}">`
 			+ '<div class="sp-form-group"><label>Brand</label>'
 			+ `<input type="text" class="sp-input sp-ai-voice-brand" list="sp-ai-brand-list" value="${esc(v.brand)}" placeholder="Pick or type a brand — leave blank to apply to all" autocomplete="off">`
 			+ '<div class="sp-help-text">Start typing to search your brands/clients. Blank = the default voice for every brand.</div></div>'
@@ -5775,9 +5725,9 @@ function aiVoiceRowHtml(v, i) {
 			+ `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-approve sp-ai-voice-done" title="Done" aria-label="Done">${ICON_AI_DONE}</button>${trash}</div>`
 			+ '</div>';
 	}
-	return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-voice-row" data-i="${i}">`
+	return `<div class="sp-card sp-card--inset sp-ai-voice-row" data-i="${i}">`
 		+ `<div class="sp-row__title">${v.brand ? esc(v.brand) : 'All brands'}</div>`
-		+ `<div class="sp-ai-row-text">${esc(v.voice)}</div>`
+		+ `<div class="sp-prose">${esc(v.voice)}</div>`
 		+ `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-edit sp-ai-voice-edit" title="Edit" aria-label="Edit">${ICON_EDIT}</button>${trash}</div>`
 		+ '</div>';
 }
@@ -5785,7 +5735,7 @@ function aiVoiceRowHtml(v, i) {
 function aiPromptRowHtml(p, i) {
 	const trash = `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-ai-prompt-remove" title="Delete" aria-label="Delete">${ICON_DELETE}</button>`;
 	if (p.editing) {
-		return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-prompt-row is-editing" data-i="${i}">`
+		return `<div class="sp-card sp-card--inset sp-ai-prompt-row is-editing" data-i="${i}">`
 			+ '<div class="sp-aai-row">'
 			+ '<div class="sp-aai-col"><label class="sp-field-label">Keyword / keyphrase</label>'
 			+ `<input type="text" class="sp-input sp-ai-prompt-kw" value="${esc(p.keyword)}" placeholder="e.g. green beans, green bean"></div>`
@@ -5799,9 +5749,9 @@ function aiPromptRowHtml(p, i) {
 			+ '</div>';
 	}
 	const scope = p.brand ? ` <span class="unique sp-ai-row-scope">· ${esc(p.brand)}</span>` : '';
-	return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-prompt-row" data-i="${i}">`
+	return `<div class="sp-card sp-card--inset sp-ai-prompt-row" data-i="${i}">`
 		+ `<div class="sp-row__title">${esc(p.keyword)}${scope}</div>`
-		+ `<div class="sp-ai-row-text">${esc(p.details)}</div>`
+		+ `<div class="sp-prose">${esc(p.details)}</div>`
 		+ `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-edit sp-ai-prompt-edit" title="Edit" aria-label="Edit">${ICON_EDIT}</button>${trash}</div>`
 		+ '</div>';
 }
@@ -5809,7 +5759,7 @@ function aiPromptRowHtml(p, i) {
 function aiCriticalRowHtml(c, i) {
 	const trash = `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-ai-crit-remove" title="Delete" aria-label="Delete">${ICON_DELETE}</button>`;
 	if (c.editing) {
-		return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-crit-row is-editing" data-i="${i}">`
+		return `<div class="sp-card sp-card--inset sp-ai-crit-row is-editing" data-i="${i}">`
 			+ '<div class="sp-form-group"><label>Brand</label>'
 			+ `<input type="text" class="sp-input sp-ai-crit-brand" list="sp-ai-brand-list" value="${esc(c.brand)}" placeholder="Pick or type a brand — leave blank to apply to all" autocomplete="off">`
 			+ '<div class="sp-help-text">Blank = the guidance for every brand. Add a row per brand to differ.</div></div>'
@@ -5818,9 +5768,9 @@ function aiCriticalRowHtml(c, i) {
 			+ `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-approve sp-ai-crit-done" title="Done" aria-label="Done">${ICON_AI_DONE}</button>${trash}</div>`
 			+ '</div>';
 	}
-	return `<div class="sp-card sp-card--inset sp-settings-tile sp-ai-crit-row" data-i="${i}">`
+	return `<div class="sp-card sp-card--inset sp-ai-crit-row" data-i="${i}">`
 		+ `<div class="sp-row__title">${c.brand ? esc(c.brand) : 'All brands'}</div>`
-		+ `<div class="sp-ai-row-text">${esc(c.details)}</div>`
+		+ `<div class="sp-prose">${esc(c.details)}</div>`
 		+ `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-edit sp-ai-crit-edit" title="Edit" aria-label="Edit">${ICON_EDIT}</button>${trash}</div>`
 		+ '</div>';
 }
@@ -5829,34 +5779,36 @@ function renderAiPrompts(wrap) {
 	let html = '';
 	// Shared brand/label suggestions for every Brand picker (searchable + free-text via native datalist).
 	html += '<datalist id="sp-ai-brand-list">' + _spAiBrands.map(b => `<option value="${esc(b)}"></option>`).join('') + '</datalist>';
+	html += '<div class="sp-stack">';
 	// --- Company Voice (own card) ---
-	html += '<div class="sp-card" style="margin-bottom:18px">';
-	html += '<div class="sp-card-header"><h3>Company Voice</h3></div>';
-	html += '<div class="sp-card-body">';
-	html += '<p class="sp-help-text" style="margin:0 0 12px;">The tone &amp; personality the AI writes review replies in. Leave <strong>Brand</strong> blank for one voice across the company, or add a row per brand (matched to the review\'s brand) — e.g. Babe\'s vs Bubba\'s.</p>';
-	html += '<div id="sp-ai-voices-list">' + (_spAiVoices.length ? _spAiVoices.map((v, i) => aiVoiceRowHtml(v, i)).join('') : '<p class="sp-help-text">No voice set yet — replies use a neutral default tone.</p>') + '</div>';
-	html += '<div style="margin-top:12px;"><button type="button" class="unique sp-btn" id="sp-ai-voice-add">+ Add Voice</button></div>';
+	html += '<div class="sp-card">';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Company Voice</h3></div>';
+	html += '<div class="sp-stack">';
+	html += '<p class="sp-help-text">The tone &amp; personality the AI writes review replies in. Leave <strong>Brand</strong> blank for one voice across the company, or add a row per brand (matched to the review\'s brand) — e.g. Babe\'s vs Bubba\'s.</p>';
+	html += '<div class="sp-stack sp-stack--sm" id="sp-ai-voices-list">' + (_spAiVoices.length ? _spAiVoices.map((v, i) => aiVoiceRowHtml(v, i)).join('') : '<p class="sp-help-text">No voice set yet — replies use a neutral default tone.</p>') + '</div>';
+	html += '<div><button type="button" class="unique sp-btn" id="sp-ai-voice-add">+ Add Voice</button></div>';
 	html += '</div>';
 	html += '</div>';
 
 	// --- Review Reply Prompts (own card) ---
-	html += '<div class="sp-card" style="margin-bottom:18px">';
-	html += '<div class="sp-card-header"><h3>Review Reply Prompts</h3></div>';
-	html += '<div class="sp-card-body">';
-	html += '<p class="sp-help-text" style="margin:0 0 12px;">Extra context to weave into a reply — but <strong>only when the review mentions a topic</strong>. Example: keyword <em>green beans</em> + details explaining a recent recipe change; mentioned → factored in, otherwise ignored.</p>';
-	html += '<div id="sp-ai-prompts-list">' + (_spAiPrompts.length ? _spAiPrompts.map((p, i) => aiPromptRowHtml(p, i)).join('') : '<p class="sp-help-text">No prompts yet. Add one below.</p>') + '</div>';
-	html += '<div style="margin-top:12px;"><button type="button" class="unique sp-btn" id="sp-ai-prompt-add">+ Add Prompt</button></div>';
-	html += '<div class="sp-report-form-actions"><span class="sp-help-text" id="sp-ai-prompts-status">Changes save automatically.</span></div>';
+	html += '<div class="sp-card">';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Review Reply Prompts</h3></div>';
+	html += '<div class="sp-stack">';
+	html += '<p class="sp-help-text">Extra context to weave into a reply — but <strong>only when the review mentions a topic</strong>. Example: keyword <em>green beans</em> + details explaining a recent recipe change; mentioned → factored in, otherwise ignored.</p>';
+	html += '<div class="sp-stack sp-stack--sm" id="sp-ai-prompts-list">' + (_spAiPrompts.length ? _spAiPrompts.map((p, i) => aiPromptRowHtml(p, i)).join('') : '<p class="sp-help-text">No prompts yet. Add one below.</p>') + '</div>';
+	html += '<div><button type="button" class="unique sp-btn" id="sp-ai-prompt-add">+ Add Prompt</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><span class="sp-help-text" id="sp-ai-prompts-status">Changes save automatically.</span></div>';
 	html += '</div>';
 	html += '</div>';
 
 	// --- Critical Review Prompt (own card) ---
-	html += '<div class="sp-card" style="margin-bottom:18px">';
-	html += '<div class="sp-card-header"><h3>Critical Review Prompt</h3></div>';
-	html += '<div class="sp-card-body">';
-	html += '<p class="sp-help-text" style="margin:0 0 12px;">Standing guidance woven into <strong>every reply to a 3★-or-lower review</strong> — no keyword needed. Tell the AI how you want bad reviews handled (own the issue, apologize, offer to make it right, point them to a contact…). Leave <strong>Brand</strong> blank to apply to all, or add a row per brand — e.g. Babe\'s vs Bubba\'s.</p>';
-	html += '<div id="sp-ai-crit-list">' + (_spAiCritical.length ? _spAiCritical.map((c, i) => aiCriticalRowHtml(c, i)).join('') : '<p class="sp-help-text">No critical-review guidance yet — low-rated reviews use the default tone.</p>') + '</div>';
-	html += '<div style="margin-top:12px;"><button type="button" class="unique sp-btn" id="sp-ai-crit-add">+ Add Critical Prompt</button></div>';
+	html += '<div class="sp-card">';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Critical Review Prompt</h3></div>';
+	html += '<div class="sp-stack">';
+	html += '<p class="sp-help-text">Standing guidance woven into <strong>every reply to a 3★-or-lower review</strong> — no keyword needed. Tell the AI how you want bad reviews handled (own the issue, apologize, offer to make it right, point them to a contact…). Leave <strong>Brand</strong> blank to apply to all, or add a row per brand — e.g. Babe\'s vs Bubba\'s.</p>';
+	html += '<div class="sp-stack sp-stack--sm" id="sp-ai-crit-list">' + (_spAiCritical.length ? _spAiCritical.map((c, i) => aiCriticalRowHtml(c, i)).join('') : '<p class="sp-help-text">No critical-review guidance yet — low-rated reviews use the default tone.</p>') + '</div>';
+	html += '<div><button type="button" class="unique sp-btn" id="sp-ai-crit-add">+ Add Critical Prompt</button></div>';
+	html += '</div>';
 	html += '</div>';
 	html += '</div>';
 	wrap.innerHTML = html;
@@ -6259,7 +6211,7 @@ function renderUsersRows(wrap) {
 		if (canDelete) {
 			userActions += ' ' + iconBtn('delete', 'sp-god-delete-user', `data-user-id="${u.user_id}" data-user-name="${esc(u.display_name)}" title="Delete user"`);
 		}
-		const chips = (u.status === 'active' ? '' : `<span class="unique sp-status-badge sp-status-draft">${esc(u.status)}</span>`)
+		const chips = (u.status === 'active' ? '' : `<span class="unique sp-chip sp-chip-status sp-chip--warning">${esc(u.status)}</span>`)
 			+ (u.app_installed ? '<span class="sp-chip" title="Has installed the app to a home screen / desktop">App</span>' : '');
 		html += `<span class="sp-row__trail">${chips}${userActions}</span></div>`;
 	});
@@ -6318,7 +6270,7 @@ function spPermGridHtml(roles, roleId, user, applyStored) {
 		const changed = eff !== inRole;
 		const divider = (!sawManagePerm && /^Manage/i.test(spPermCatalog[cap])) ? ' sp-cap-admin-start' : '';
 		if (divider) sawManagePerm = true;
-		h += `<label class="sp-perm-row${changed ? ' sp-perm-changed' : ''}${divider}">`;
+		h += `<label class="sp-perm-row${changed ? ' is-changed' : ''}${divider}">`;
 		h += `<span class="sp-perm-cell"><input type="checkbox" tabindex="-1" disabled${inRole ? ' checked' : ''}></span>`;
 		h += `<span class="sp-perm-cell"><input type="checkbox" class="sp-perm-user-cb" data-cap="${cap}" data-default="${inRole ? '1' : '0'}"${eff ? ' checked' : ''}></span>`;
 		h += `<span class="sp-perm-label">${esc(spPermCatalog[cap])}</span>`;
@@ -6346,7 +6298,7 @@ async function showLinkUserForm(roles, locations) {
 	}
 
 	let html = '<div class="sp-card sp-report-form-wrap" style="margin-top:20px;">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Link Existing WP User</h3>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Link Existing WP User</h3>';
 	html += '<div class="sp-toolbar"><button type="button" class="unique sp-btn sp-user-form-cancel">Cancel</button></div></div>';
 
 	if (!linkable.length) {
@@ -6368,7 +6320,7 @@ async function showLinkUserForm(roles, locations) {
 	html += `<div class="sp-form-group"><label>Role</label><select name="role_id" class="sp-select" required>${roleOpts}</select></div>`;
 	html += `<div class="sp-form-group"><label>Home Base</label><select name="location_id" class="sp-select">${locOpts}</select></div>`;
 	html += '</div>';
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="submit" class="unique sp-btn sp-btn--primary">Link User</button>';
 	html += '<button type="button" class="unique sp-btn sp-user-form-cancel">Cancel</button>';
 	html += '</div></form></div>';
@@ -6416,7 +6368,7 @@ function showUserForm(user, roles, locations, allUsers, mileageLocations = []) {
 	).join('');
 
 	let html = `<div class="sp-card sp-report-form-wrap" style="margin-top:20px;">`;
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${title}</h3>`;
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${title}</h3>`;
 	// A Save next to the top Cancel lets you save without scrolling to the bottom actions. It's
 	// outside <form>, so it submits the form programmatically (see wiring below).
 	html += '<div class="sp-toolbar">';
@@ -6489,7 +6441,7 @@ function showUserForm(user, roles, locations, allUsers, mileageLocations = []) {
 		html += '</div>';
 	}
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += `<button type="submit" class="unique sp-btn sp-btn--primary">${isEdit ? 'Save Changes' : 'Create User'}</button>`;
 	html += '<button type="button" class="unique sp-btn sp-user-form-cancel">Cancel</button>';
 	// Super-admin (battleplanweb) only: manage God membership. The role dropdown has no God option
@@ -6550,14 +6502,14 @@ function showUserForm(user, roles, locations, allUsers, mileageLocations = []) {
 	const bindPermRows = () => {
 		$$('.sp-perm-user-cb', wrap).forEach(cb => cb.addEventListener('change', () => {
 			const row = cb.closest('.sp-perm-row');
-			if (row) row.classList.toggle('sp-perm-changed', cb.checked !== (cb.dataset.default === '1'));
+			if (row) row.classList.toggle('is-changed', cb.checked !== (cb.dataset.default === '1'));
 		}));
 		// Reset: snap every User box back to its role default and clear all override highlights.
 		// (Persists when "Save Changes" is clicked, like the rest of the form.)
 		$('.sp-perm-reset', wrap)?.addEventListener('click', () => {
 			$$('.sp-perm-user-cb', wrap).forEach(cb => {
 				cb.checked = cb.dataset.default === '1';
-				cb.closest('.sp-perm-row')?.classList.remove('sp-perm-changed');
+				cb.closest('.sp-perm-row')?.classList.remove('is-changed');
 			});
 		});
 	};
@@ -6642,7 +6594,7 @@ function renderAdminLocations(wrap, locations) {
 		html += '<thead><tr><th>Name</th><th>Location #</th><th>Brand</th><th>Reports</th><th>City</th><th>State</th><th>Status</th><th></th></tr></thead>';
 		html += '<tbody>';
 		locations.forEach(l => {
-			const statusClass = l.status === 'active' ? 'sp-status-submitted' : 'sp-status-draft';
+			const statusClass = l.status === 'active' ? 'sp-chip--success' : 'sp-chip--warning';
 			html += `<tr data-loc-id="${l.id}">`;
 			html += `<td>${esc(l.name)}</td>`;
 			html += `<td>${esc(l.location_number || '')}</td>`;
@@ -6650,7 +6602,7 @@ function renderAdminLocations(wrap, locations) {
 			html += `<td>${(l.is_store ?? 1) != 0 ? '&#10003;' : '&mdash;'}</td>`;
 			html += `<td>${esc(l.city || '')}</td>`;
 			html += `<td>${esc(l.state || '')}</td>`;
-			html += `<td><span class="unique sp-status-badge ${statusClass}">${l.status}</span></td>`;
+			html += `<td><span class="unique sp-chip sp-chip-status ${statusClass}">${l.status}</span></td>`;
 			let locActions = iconBtn('edit', 'sp-edit-loc-btn', `data-loc-id="${l.id}"`);
 			// GOD only: permanently delete a Home Base (the regular Status field only deactivates it).
 			if (D.isGod) {
@@ -6696,7 +6648,7 @@ function showLocationForm(loc) {
 	const title = isEdit ? 'Edit Location' : 'Add Location';
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${title}</h3>`;
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${title}</h3>`;
 	html += '<button type="button" class="unique sp-btn sp-loc-form-cancel">Cancel</button></div>';
 	html += '<form id="sp-location-form">';
 
@@ -6743,7 +6695,7 @@ function showLocationForm(loc) {
 		html += '</select></div>';
 	}
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += `<button type="submit" class="unique sp-btn sp-btn--primary">${isEdit ? 'Save Changes' : 'Add Location'}</button>`;
 	html += '<button type="button" class="unique sp-btn sp-loc-form-cancel">Cancel</button>';
 	html += '</div></form></div>';
@@ -7119,7 +7071,7 @@ async function spSummarizeActionItems(regenerate) {
 		const why = (res && res.data && res.data.message) || 'The summary couldn’t be generated.';
 		backdrop.innerHTML = '<div class="sp-card sp-report-form-wrap sp-summary-modal">'
 			+ `<p>${esc(why)}</p>`
-			+ '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-sum-close">Close</button></div></div>';
+			+ '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-sum-close">Close</button></div></div>';
 		markUniqueSpans(backdrop);
 		$('.sp-sum-close', backdrop)?.addEventListener('click', () => closeFormModal());
 		return;
@@ -7139,7 +7091,7 @@ function spRenderActionSummary(backdrop, d) {
 		+ '<button type="button" class="unique sp-btn sp-sum-close">Close</button>';
 
 	let html = '<div class="sp-card sp-report-form-wrap sp-summary-modal">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Summary</h3>'
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Summary</h3>'
 		+ `<div class="sp-toolbar sp-toolbar--end">${controls}</div></div>`;
 	html += `<p class="sp-help-text sp-summary-scope"><span class="unique">Across ${parseInt(d.count, 10) || 0} ${esc(scope)}${when ? ' · written ' + esc(when) : ''}</span></p>`;
 	// The list moved after this was written — say so rather than let it quietly mislead.
@@ -7151,7 +7103,7 @@ function spRenderActionSummary(backdrop, d) {
 	(d.groups || []).forEach(g => {
 		html += '<div class="sp-summary-group">';
 		html += `<h4 class="sp-summary-group-title"><span class="unique">${esc(g.title)}</span></h4>`;
-		html += '<ul class="sp-summary-list">';
+		html += '<ul class="sp-list sp-list-summary">';
 		(g.items || []).forEach(row => {
 			const ids = (row.ids || []).join(',');
 			// Clickable only when it maps back to real items — otherwise it's a plain line, not a dead button.
@@ -7161,7 +7113,7 @@ function spRenderActionSummary(backdrop, d) {
 		});
 		html += '</ul></div>';
 	});
-	html += `<div class="sp-report-form-actions">${controls}</div>`;
+	html += `<div class="sp-actions sp-actions--form">${controls}</div>`;
 	html += '</div>';
 
 	backdrop.innerHTML = html;
@@ -7233,16 +7185,16 @@ function spLabelOptions(current, opts) {
 function spLabelFieldHtml(current, opts) {
 	const selected = spParseLabels(current);
 	const isOn = (l) => selected.some(s => s.toLowerCase() === l.toLowerCase());
-	let html = '<div class="sp-cat-multi">';
+	let html = '<div class="sp-options sp-options-labels">';
 	spLabelOptions(current, opts).forEach(l => {
-		html += `<label class="checkbox-label sp-cat-check"><input type="checkbox" class="sp-cat-cb" value="${esc(l)}"${isOn(l) ? ' checked' : ''}><span class="unique">${esc(l)}</span></label>`;
+		html += `<label class="sp-check-row"><input type="checkbox" class="sp-cat-cb" value="${esc(l)}"${isOn(l) ? ' checked' : ''}><span class="unique">${esc(l)}</span></label>`;
 	});
 	html += '</div>';
 	html += '<input class="sp-input sp-cat-custom" maxlength="50" placeholder="+ Add a new label, then press Enter" autocomplete="off">';
 	return html;
 }
 function spWireLabelField(scope) {
-	const box = $('.sp-cat-multi', scope), custom = $('.sp-cat-custom', scope);
+	const box = $('.sp-options-labels', scope), custom = $('.sp-cat-custom', scope);
 	if (!box || !custom) return;
 	// Enter or comma turns the typed text into a new checked label chip.
 	const addTyped = () => {
@@ -7250,7 +7202,7 @@ function spWireLabelField(scope) {
 			const existing = [...box.querySelectorAll('.sp-cat-cb')].find(cb => cb.value.toLowerCase() === val.toLowerCase());
 			if (existing) { existing.checked = true; return; }
 			const lbl = document.createElement('label');
-			lbl.className = 'checkbox-label sp-cat-check';
+			lbl.className = 'sp-check-row';
 			lbl.innerHTML = `<input type="checkbox" class="sp-cat-cb" value="${esc(val)}" checked><span class="unique">${esc(val)}</span>`;
 			box.appendChild(lbl);
 			if (typeof markUniqueSpans === 'function') markUniqueSpans(lbl);
@@ -7371,7 +7323,7 @@ async function spAddActionItem() {
 	const dueDaysForPriority = { high: 3, medium: 7, low: 14 };
 	const due = spDatePlusDays(dueDaysForPriority.medium);
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Add Action Item</h3><button type="button" class="unique sp-btn sp-aai-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Add Action Item</h3><button type="button" class="unique sp-btn sp-aai-cancel">Cancel</button></div>';
 	html += '<label class="sp-field-label">To-do</label>';
 	html += '<textarea class="sp-input sp-aai-desc" rows="2" placeholder="What needs to get done?"></textarea>';
 
@@ -7383,11 +7335,11 @@ async function spAddActionItem() {
 	if (hasPeople) {
 		const picks = spPeoplePicks(contacts, [], false);
 		const peopleField = '<div><label class="sp-field-label">Also assign to</label>'
-			+ '<div class="sp-aai-people" id="sp-aai-people">'
-			+ '<button type="button" class="unique sp-select sp-aai-people-toggle" id="sp-aai-people-toggle">Just me</button>'
-			+ '<div class="sp-aai-people-panel" id="sp-aai-people-panel" hidden>'
-			+ '<input type="text" class="sp-input sp-aai-people-search" placeholder="Search people…">'
-			+ '<div class="sp-msg-contacts sp-aai-people-list">' + picks + '</div>'
+			+ '<div class="sp-picker sp-picker-people" id="sp-aai-people">'
+			+ '<button type="button" class="unique sp-select sp-picker__toggle" id="sp-aai-people-toggle">Just me</button>'
+			+ '<div class="sp-picker__panel" id="sp-aai-people-panel" hidden>'
+			+ '<input type="text" class="sp-input sp-picker__search" placeholder="Search people…">'
+			+ '<div class="sp-picker__list sp-aai-people-list">' + picks + '</div>'
 			+ '</div></div></div>';
 		html += '<div class="sp-grid sp-grid--wide">' + labelField + peopleField + urgencyField + dueField + '</div>';
 	} else {
@@ -7396,7 +7348,7 @@ async function spAddActionItem() {
 		html += '<div class="sp-grid sp-grid--wide">' + urgencyField + dueField + '</div>';
 	}
 	html += spActionPhotoSectionHtml();
-	html += '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-btn--primary sp-aai-save">Add</button><button type="button" class="unique sp-btn sp-aai-cancel">Cancel</button></div>';
+	html += '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary sp-aai-save">Add</button><button type="button" class="unique sp-btn sp-aai-cancel">Cancel</button></div>';
 	html += '</div>';
 	backdrop.innerHTML = html;
 	markUniqueSpans(backdrop);
@@ -7406,7 +7358,7 @@ async function spAddActionItem() {
 	// People picker (mirrors New Message): toggle the panel, filter by search, show a live count.
 	const ppToggle = $('#sp-aai-people-toggle', backdrop);
 	const ppPanel  = $('#sp-aai-people-panel', backdrop);
-	const ppSearch = $('.sp-aai-people-search', backdrop);
+	const ppSearch = $('.sp-picker__search', backdrop);
 	const syncPeople = () => {
 		const n = $$('.sp-aai-people-pick:checked', backdrop).length;
 		if (ppToggle) ppToggle.textContent = n ? `Me + ${n} ${n === 1 ? 'person' : 'people'}` : 'Just me';
@@ -7418,7 +7370,7 @@ async function spAddActionItem() {
 	$$('.sp-aai-people-pick', backdrop).forEach(cb => cb.addEventListener('change', syncPeople));
 	ppSearch?.addEventListener('input', () => {
 		const q = ppSearch.value.toLowerCase();
-		$$('.sp-aai-people-list .sp-msg-contact-pick', backdrop).forEach(l => {
+		$$('.sp-aai-people-list .sp-check-row-contact', backdrop).forEach(l => {
 			const cb = l.querySelector('.sp-aai-people-pick');
 			l.style.display = cb && cb.dataset.name.toLowerCase().includes(q) ? '' : 'none';
 		});
@@ -7467,7 +7419,7 @@ async function spEditActionItem(item) {
 	const opt = p => `<option value="${p}"${p === prio ? ' selected' : ''}>${p.charAt(0).toUpperCase() + p.slice(1)}</option>`;
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Edit Action Item</h3><button type="button" class="unique sp-btn sp-aae-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Edit Action Item</h3><button type="button" class="unique sp-btn sp-aae-cancel">Cancel</button></div>';
 	html += '<label class="sp-field-label">To-do</label>';
 	html += `<textarea class="sp-input sp-aae-desc" rows="2" placeholder="What needs to get done?">${esc(item.description || '')}</textarea>`;
 
@@ -7480,11 +7432,11 @@ async function spEditActionItem(item) {
 		const onIt = (item.visible_to || []).map(p => p.id).filter(id => String(id) !== String(D.userId));
 		const picks = spPeoplePicks(contacts, onIt, true);
 		const peopleField = '<div><label class="sp-field-label">Also assign to</label>'
-			+ '<div class="sp-aai-people" id="sp-aai-people">'
-			+ '<button type="button" class="unique sp-select sp-aai-people-toggle" id="sp-aai-people-toggle">Just me</button>'
-			+ '<div class="sp-aai-people-panel" id="sp-aai-people-panel" hidden>'
-			+ '<input type="text" class="sp-input sp-aai-people-search" placeholder="Search people…">'
-			+ '<div class="sp-msg-contacts sp-aai-people-list">' + picks + '</div>'
+			+ '<div class="sp-picker sp-picker-people" id="sp-aai-people">'
+			+ '<button type="button" class="unique sp-select sp-picker__toggle" id="sp-aai-people-toggle">Just me</button>'
+			+ '<div class="sp-picker__panel" id="sp-aai-people-panel" hidden>'
+			+ '<input type="text" class="sp-input sp-picker__search" placeholder="Search people…">'
+			+ '<div class="sp-picker__list sp-aai-people-list">' + picks + '</div>'
 			+ '</div></div></div>';
 		html += '<div class="sp-grid sp-grid--wide">' + labelField + peopleField + urgencyField + dueField + '</div>';
 	} else {
@@ -7492,7 +7444,7 @@ async function spEditActionItem(item) {
 		html += '<div class="sp-grid sp-grid--wide">' + urgencyField + dueField + '</div>';
 	}
 	html += spActionPhotoSectionHtml();
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary sp-aae-save">Save</button>';
 	html += '<button type="button" class="unique sp-btn sp-aae-cancel">Cancel</button>';
 	html += `<button type="button" class="unique sp-btn sp-btn--danger sp-btn--icon sp-aae-delete" aria-label="Delete" title="Delete">${spIcon('trash')}</button>`;
@@ -7510,7 +7462,7 @@ async function spEditActionItem(item) {
 	// People picker (mirrors Add / New Message): toggle the panel, filter by search, show a live count.
 	const ppToggle = $('#sp-aai-people-toggle', backdrop);
 	const ppPanel  = $('#sp-aai-people-panel', backdrop);
-	const ppSearch = $('.sp-aai-people-search', backdrop);
+	const ppSearch = $('.sp-picker__search', backdrop);
 	const syncPeople = () => {
 		const n = $$('.sp-aai-people-pick:checked', backdrop).length;
 		if (ppToggle) ppToggle.textContent = n ? `Me + ${n} ${n === 1 ? 'person' : 'people'}` : 'Just me';
@@ -7523,7 +7475,7 @@ async function spEditActionItem(item) {
 	syncPeople();   // the toggle counts whoever is already on the item
 	ppSearch?.addEventListener('input', () => {
 		const q = ppSearch.value.toLowerCase();
-		$$('.sp-aai-people-list .sp-msg-contact-pick', backdrop).forEach(l => {
+		$$('.sp-aai-people-list .sp-check-row-contact', backdrop).forEach(l => {
 			const cb = l.querySelector('.sp-aai-people-pick');
 			l.style.display = cb && cb.dataset.name.toLowerCase().includes(q) ? '' : 'none';
 		});
@@ -7749,7 +7701,7 @@ function spPeoplePicks(contacts, sharedIds, locked) {
 	const off = contacts.filter(c => !shared.has(String(c.id))).sort(byName);
 	return on.concat(off).map(c => {
 		const isOn = shared.has(String(c.id));
-		return `<label class="sp-msg-contact-pick"><input type="checkbox" class="sp-msg-pick sp-aai-people-pick" value="${c.id}" data-name="${esc(c.name)}"${isOn ? ' checked' : ''}${isOn && locked ? ' disabled title="Already on this item"' : ''}>${spPickFace(c)}<span class="sp-msg-contact-name">${esc(c.name)}</span></label>`;
+		return `<label class="sp-check-row sp-check-row-contact"><input type="checkbox" class="sp-msg-pick sp-aai-people-pick" value="${c.id}" data-name="${esc(c.name)}"${isOn ? ' checked' : ''}${isOn && locked ? ' disabled title="Already on this item"' : ''}>${spPickFace(c)}<strong>${esc(c.name)}</strong></label>`;
 	}).join('');
 }
 
@@ -8272,32 +8224,32 @@ function initActionItemDragDrop(wrap, opts = {}) {
 
 		item.addEventListener('dragstart', (e) => {
 			dragItem = item;
-			item.classList.add('sp-dragging');
+			item.classList.add('is-dragging');
 			e.dataTransfer.effectAllowed = 'move';
 		});
 
 		item.addEventListener('dragend', () => {
-			item.classList.remove('sp-dragging');
+			item.classList.remove('is-dragging');
 			item.draggable = false; // re-lock so the text is selectable again
 			dragItem = null;
-			$$(itemSel, wrap).forEach(el => el.classList.remove('sp-drag-over'));
+			$$(itemSel, wrap).forEach(el => el.classList.remove('is-drag-over'));
 		});
 
 		item.addEventListener('dragover', (e) => {
 			e.preventDefault();
 			e.dataTransfer.dropEffect = 'move';
 			if (dragItem && item !== dragItem) {
-				item.classList.add('sp-drag-over');
+				item.classList.add('is-drag-over');
 			}
 		});
 
 		item.addEventListener('dragleave', () => {
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 		});
 
 		item.addEventListener('drop', async (e) => {
 			e.preventDefault();
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 			// wrap may hold more than one list (the two-column view): a row only moves within its own.
 			if (!dragItem || item === dragItem || item.parentNode !== dragItem.parentNode) return;
 
@@ -8577,7 +8529,7 @@ async function spOpenNote(id) {
 	const st = { note, id: note ? note.id : 0, version: note ? note.version : 0, dirty: false, saving: null, resolving: false, timer: null, closing: false, peopleDirty: false };
 
 	let html = '<div class="sp-card sp-report-form-wrap sp-note-editor">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3 class="sp-ne-heading">${note ? 'Note' : 'New Note'}</h3><button type="button" class="unique sp-btn sp-ne-close">Close</button></div>`;
+	html += `<div class="sp-card__head sp-card__head--band"><h3 class="sp-ne-heading">${note ? 'Note' : 'New Note'}</h3><button type="button" class="unique sp-btn sp-ne-close">Close</button></div>`;
 	html += `<input type="text" class="sp-input sp-ne-title" maxlength="200" placeholder="Title" value="${esc(note ? note.title : '')}">`;
 	html += `<textarea class="sp-input sp-ne-body" rows="14" placeholder="Start typing…">${esc(note ? note.body : '')}</textarea>`;
 	html += '<div class="sp-savestate sp-ne-status" aria-live="polite"></div>';
@@ -8587,11 +8539,11 @@ async function spOpenNote(id) {
 	if (isOwner && contacts.length) {
 		const picks = spPeoplePicks(contacts, memberIds, false);
 		peopleField = '<div><label class="sp-field-label">Share with</label>'
-			+ '<div class="sp-aai-people" id="sp-aai-people">'
-			+ '<button type="button" class="unique sp-select sp-aai-people-toggle" id="sp-aai-people-toggle">Just me</button>'
-			+ '<div class="sp-aai-people-panel" id="sp-aai-people-panel" hidden>'
-			+ '<input type="text" class="sp-input sp-aai-people-search" placeholder="Search people…">'
-			+ '<div class="sp-msg-contacts sp-aai-people-list">' + picks + '</div>'
+			+ '<div class="sp-picker sp-picker-people" id="sp-aai-people">'
+			+ '<button type="button" class="unique sp-select sp-picker__toggle" id="sp-aai-people-toggle">Just me</button>'
+			+ '<div class="sp-picker__panel" id="sp-aai-people-panel" hidden>'
+			+ '<input type="text" class="sp-input sp-picker__search" placeholder="Search people…">'
+			+ '<div class="sp-picker__list sp-aai-people-list">' + picks + '</div>'
 			+ '</div></div></div>';
 	} else if (!isOwner) {
 		peopleField = `<div><label class="sp-field-label">Shared by</label><p class="sp-meta sp-ne-shared-by"><span>${spPersonHTML(note.owner_name || '', ((note.members || []).find(p => String(p.id) === String(note.owner_id)) || {}).photo || '')}</span></p></div>`;
@@ -8605,7 +8557,7 @@ async function spOpenNote(id) {
 	html += '<button type="button" class="unique sp-btn sp-ne-entry-save">Add to Log</button></div>';
 	html += '<div class="sp-ne-entries"></div></div>';
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary sp-ne-done">Done</button>';
 	html += `<button type="button" class="unique sp-btn sp-btn--danger sp-btn--icon sp-ne-delete" aria-label="Delete" title="Delete">${spIcon('trash')}</button>`;
 	html += '</div></div>';
@@ -8700,7 +8652,7 @@ async function spOpenNote(id) {
 
 	titleEl.addEventListener('input', markDirty);
 	bodyEl.addEventListener('input', markDirty);
-	backdrop.addEventListener('change', (e) => { if (e.target.closest('.sp-cat-multi')) markDirty(); });
+	backdrop.addEventListener('change', (e) => { if (e.target.closest('.sp-options-labels')) markDirty(); });
 	const customLabel = $('.sp-cat-custom', backdrop);
 	customLabel?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') setTimeout(markDirty, 0); });
 	customLabel?.addEventListener('blur', () => setTimeout(markDirty, 0));
@@ -8719,7 +8671,7 @@ async function spOpenNote(id) {
 	/* ---- Sharing (owner) ---- */
 	const ppToggle = $('#sp-aai-people-toggle', backdrop);
 	const ppPanel  = $('#sp-aai-people-panel', backdrop);
-	const ppSearch = $('.sp-aai-people-search', backdrop);
+	const ppSearch = $('.sp-picker__search', backdrop);
 	const syncPeople = () => {
 		const n = pickedMembers().length;
 		if (ppToggle) ppToggle.textContent = n ? `Me + ${n} ${n === 1 ? 'person' : 'people'}` : 'Just me';
@@ -8747,7 +8699,7 @@ async function spOpenNote(id) {
 	}));
 	ppSearch?.addEventListener('input', () => {
 		const q = ppSearch.value.toLowerCase();
-		$$('.sp-aai-people-list .sp-msg-contact-pick', backdrop).forEach(l => {
+		$$('.sp-aai-people-list .sp-check-row-contact', backdrop).forEach(l => {
 			const cb = l.querySelector('.sp-aai-people-pick');
 			l.style.display = cb && cb.dataset.name.toLowerCase().includes(q) ? '' : 'none';
 		});
@@ -8759,7 +8711,7 @@ async function spOpenNote(id) {
 		const ents = st.note ? (st.note.entries || []) : [];
 		if (!ents.length) { box.innerHTML = '<p class="sp-meta">No log entries yet.</p>'; return; }
 		box.innerHTML = '<ul class="sp-stack sp-stack--sm sp-ne-entry-list">' + ents.map(e =>
-			`<li class="sp-card sp-card--well sp-ne-entry" data-entry-id="${e.id}"><div class="sp-ne-entry-body">${esc(e.body)}</div>`
+			`<li class="sp-card sp-card--well sp-ne-entry" data-entry-id="${e.id}"><div class="sp-prose sp-prose-note">${esc(e.body)}</div>`
 			+ `<div class="sp-ne-entry-meta"><span class="unique">${esc(e.name)} · ${esc(spNoteWhen(e.ts))}${e.edited ? ' · edited' : ''}</span>`
 			+ (e.can_edit ? iconBtn('edit', 'sp-ne-entry-edit', `data-entry-id="${e.id}"`) + iconBtn('delete', 'sp-ne-entry-del', `data-entry-id="${e.id}"`) : '')
 			+ '</div></li>').join('') + '</ul>';
@@ -8778,7 +8730,7 @@ async function spOpenNote(id) {
 			const li = b.closest('.sp-ne-entry');
 			const entry = (st.note.entries || []).find(x => String(x.id) === String(b.dataset.entryId));
 			if (!li || !entry || li.querySelector('.sp-ne-entry-editor')) return;
-			const bodyDiv = li.querySelector('.sp-ne-entry-body');
+			const bodyDiv = li.querySelector('.sp-prose-note');
 			const ed = document.createElement('div');
 			ed.className = 'sp-ne-entry-editor';
 			ed.innerHTML = `<textarea class="sp-input" rows="2">${esc(entry.body)}</textarea>`
@@ -9009,9 +8961,9 @@ function spProbeBlock() {
 // One result row: a status chip, the combination that produced it, and the raw body.
 function spProbeRow(r) {
 	const st  = parseInt(r.status, 10) || 0;
-	const cls = (st >= 200 && st < 300) ? 'sp-status-submitted' : (st === 0 ? 'sp-status-draft' : 'sp-status-pending');
+	const cls = (st >= 200 && st < 300) ? 'sp-chip--success' : (st === 0 ? 'sp-chip--warning' : 'sp-chip--warning');
 	return '<div class="sp-card" style="margin-top:10px;padding:10px;">' +
-		`<div><span class="unique sp-status-badge ${cls}">${st || 'ERR'}</span> <strong>${esc(r.combo || '')}</strong></div>` +
+		`<div><span class="unique sp-chip sp-chip-status ${cls}">${st || 'ERR'}</span> <strong>${esc(r.combo || '')}</strong></div>` +
 		`<div class="sp-help-text" style="margin:4px 0;word-break:break-all;">${esc(r.url || '')}${r.type ? ' — ' + esc(r.type) : ''}</div>` +
 		`<pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:240px;overflow:auto;">${esc(r.body || '')}</pre>` +
 	'</div>';
@@ -9028,7 +8980,7 @@ function renderApiKeys(wrap, data) {
 		h += `<label>${esc(o.label)}</label>`;
 		h += '<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;">';
 		if (o.set) {
-			h += `<div><span class="unique sp-status-badge sp-status-submitted">Active</span> <span class="unique" style="color:var(--sp-text-light);font-size:13px;">${esc(o.masked || '')}</span></div>`;
+			h += `<div><span class="unique sp-chip sp-chip-status sp-chip--success">Active</span> <span class="unique" style="color:var(--sp-text-light);font-size:13px;">${esc(o.masked || '')}</span></div>`;
 			h += `<button type="button" class="unique sp-btn sp-btn--danger sp-btn-delete sp-forget-setting-key" data-key="${o.settingKey}" data-label="${esc(o.label)}">Forget Key</button>`;
 		} else {
 			h += `<input type="text" id="${o.inputId}" class="sp-input" placeholder="${esc(o.placeholder)}">`;
@@ -9350,10 +9302,10 @@ function renderColorScheme(wrap, data) {
 	html += '<div class="sp-card sp-settings-card">';
 	html += '<h3>Color Scheme</h3>';
 	html += '<p class="sp-help-text">Pick a preset, or enter your company colors and the closest preset is tuned to match them. Bright logo colors are toned down so the app stays easy on the eyes, and every combination is checked for readability. The preview updates instantly; click Save to keep it.</p>';
-	html += '<div class="sp-swatch-grid" id="sp-preset-grid"></div>';
+	html += '<div class="sp-grid sp-grid-swatch" id="sp-preset-grid"></div>';
 	html += '<h4 class="sp-ai-colors-title">Your company colors</h4>';
 	html += '<p class="sp-help-text">Up to three colors from your logo, used by "Match my company colors". Click a swatch for the color wheel, or type a hex code. Leave a slot blank if you have fewer.</p>';
-	html += '<div class="sp-brand-rows" id="sp-brand-rows"></div>';
+	html += '<div class="sp-stack sp-stack--sm" id="sp-brand-rows"></div>';
 	html += '<p class="sp-help-text" id="sp-color-result"></p>';
 	html += '<div class="sp-toolbar">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-color-save" disabled>Save</button>';
@@ -9688,6 +9640,7 @@ async function loadStoreAdmin(part = 'store') {
 		loadStoreNotify();
 		loadStoreMemberPlans();
 		loadStoreAgreements();
+		loadStoreQuestions();
 		loadStoreDistance();
 	} catch (err) {
 		wrap.innerHTML = '<div class="sp-card">' + spWidgetEmpty(spErrorText(err, 'Couldn\'t load the store settings.')) + '</div>';
@@ -9776,6 +9729,7 @@ function renderStoreAdmin(wrap, data, part = 'store') {
 	if (ecom) {
 		html += '<div id="sp-store-plans"></div>';
 		html += '<div id="sp-store-agreements"></div>';
+		html += '<div id="sp-store-questions"></div>';
 		html += '<div id="sp-store-emails"></div>';
 	} else if (!data.stripe_ready) {
 		// The look screen still says when nobody can buy, and where that's fixed.
@@ -9799,7 +9753,7 @@ function spStoreFieldHtml(f) {
 		const isOv = !!f.value;
 		// data-override carries the SAVED override, so a row nobody touches still
 		// saves what it already had rather than quietly reverting to inherited.
-		html += '<div class="sp-store-color-row" data-key="' + esc(f.key) + '" data-inherited="' + esc(f.inherited || '') + '"'
+		html += '<div class="sp-toolbar sp-toolbar--nowrap sp-toolbar-store-color" data-key="' + esc(f.key) + '" data-inherited="' + esc(f.inherited || '') + '"'
 			+ ' data-override="' + esc(f.value || '') + '"'
 			+ '>';
 		html += '<input type="color" class="sp-store-swatch" value="' + esc(eff || '#000000') + '"'
@@ -9847,7 +9801,7 @@ function spStoreBindSettings(wrap) {
 	// Touching a swatch is what turns an inherited colour into an override — there is no
 	// separate switch to find. Reset puts the row back to the inherited colour and marks
 	// it to be cleared on save.
-	$$('.sp-store-color-row', wrap).forEach(row => {
+	$$('.sp-toolbar-store-color', wrap).forEach(row => {
 		const swatch = $('.sp-store-swatch', row);
 		const hex    = $('.sp-store-hex', row);
 		const reset  = $('.sp-store-color-reset', row);
@@ -9876,7 +9830,7 @@ function spStoreBindSettings(wrap) {
 			const key = el.dataset.key;
 			// Colour rows are a wrapper, not an input — their value is the override
 			// recorded on the row, which is '' when the colour is inherited.
-			if (el.classList.contains('sp-store-color-row')) settings[key] = el.dataset.override || '';
+			if (el.classList.contains('sp-toolbar-store-color')) settings[key] = el.dataset.override || '';
 			else if (el.type === 'radio') { if (el.checked) settings[key] = el.value; }
 			else if (el.type === 'checkbox') settings[key] = el.checked ? '1' : '';
 			else settings[key] = el.value;
@@ -9892,7 +9846,7 @@ function spStoreBindSettings(wrap) {
 			const res = await spAjax('site_pulse_store_save_settings', { settings, keys });
 			if (note) note.textContent = res.success ? 'Saved.' : 'Could not save.';
 			// An Extras switch changes which cards and emails exist, so redraw those two.
-			if (res.success) { loadStoreMemberPlans(); loadStoreAgreements(); loadStoreNotify(); loadStoreDistance(); loadStoreShipping(); }
+			if (res.success) { loadStoreMemberPlans(); loadStoreAgreements(); loadStoreQuestions(); loadStoreNotify(); loadStoreDistance(); loadStoreShipping(); }
 		} catch (err) {
 			if (note) note.textContent = 'Could not save.';
 		}
@@ -9912,39 +9866,47 @@ async function loadStoreAgreements() {
 		const res = await spAjax('site_pulse_store_agreements', {});
 		if (!res.success || !res.data.on) { box.innerHTML = ''; return; }
 
+		let agSeq = 0;
 		const block = (a) => `<div class="sp-card sp-card--inset sp-book-template sp-agreement-row" data-aid="${parseInt(a.id, 10) || 0}">
 			<div class="sp-toolbar sp-book-template-head">
 				<input type="text" class="sp-input sp-ag-title" value="${esc(a.title || '')}" placeholder="e.g. Purchase Terms &amp; Limited Warranty">
 				<label class="sp-check-row"><input type="checkbox" class="sp-ag-sign"${a.signature ? ' checked' : ''}> Ask for a typed signature</label>
-				${a.products ? `<span class="sp-field__hint sp-book-template-when">On ${a.products} product${a.products === 1 ? '' : 's'}</span>` : ''}
+				${a.products || a.bookings ? `<span class="sp-field__hint sp-book-template-when">On ${[a.products ? `${a.products} product${a.products === 1 ? '' : 's'}` : '', a.bookings ? `${a.bookings} booking${a.bookings === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')}</span>` : ''}
 				<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-icon-delete sp-ag-del" title="Remove this agreement" aria-label="Remove this agreement">${spIcon('trash')}</button>
 			</div>
-			<textarea class="sp-textarea sp-ag-body" rows="8" placeholder="The full text the customer reads and accepts.">${esc(a.body || '')}</textarea>
+			${spRteHTML('sp-ag-body-' + (++agSeq), false)}
 		</div>`;
+		// Each block's editor gets its text after it's on the page (spRteFill wires the toolbar too).
+		const fill = (root, list) => $$('.sp-agreement-row', root).forEach((row, i) => {
+			const ed = $('.sp-store-rte', row);
+			if (ed && !ed._spRte) spRteFill(ed, list ? (list[i]?.body || '') : '');
+		});
 
 		let html = '<div class="sp-card sp-settings-card">';
 		html += '<h3>Purchase Agreements</h3>';
-		html += '<p class="sp-help-text">Terms a customer must accept at checkout before buying certain products. Tick which ones a product needs in its Extras. '
+		html += '<p class="sp-help-text">Terms a customer must accept before buying certain products or booking certain classes and events. Tick which ones a product needs in its Extras, or a booking under Agreements in its editor. '
 			+ 'Each order keeps a copy of exactly what its customer agreed to, with the name they typed, the time and their IP address, so editing the wording here never changes a past order.</p>';
-		html += '<div class="sp-book-templates" id="sp-ag-list">' + (res.data.agreements || []).map(block).join('') + '</div>';
+		html += '<div class="sp-stack" id="sp-ag-list">' + (res.data.agreements || []).map(block).join('') + '</div>';
 		html += `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--sm" id="sp-ag-add">${spIcon('plus')} Add agreement</button></div>`;
 		html += '<div class="sp-actions sp-store-save-row"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-ag-save">Save Agreements</button>'
 			+ '<span id="sp-ag-saved" class="sp-help-text"></span></div>';
 		html += '</div>';
 		box.innerHTML = html;
 		markUniqueSpans(box);
+		fill(box, res.data.agreements || []);
 
 		const list = $('#sp-ag-list', box);
 		list.addEventListener('click', async (e) => {
 			const del = e.target.closest('.sp-ag-del');
 			if (!del) return;
 			const row = del.closest('.sp-agreement-row');
-			if (row.querySelector('.sp-book-template-when') && !await spConfirm('Remove this agreement? Products using it will stop asking for it. Past orders keep their copy.')) return;
+			if (row.querySelector('.sp-book-template-when') && !await spConfirm('Remove this agreement? Products and bookings using it will stop asking for it. Past orders and bookings keep their copy.')) return;
 			row.remove();
 		});
 		$('#sp-ag-add', box).addEventListener('click', () => {
 			list.insertAdjacentHTML('beforeend', block({ id: 0, title: '', body: '', signature: true }));
 			markUniqueSpans(list);
+			fill(list, null);
 			$$('.sp-ag-title', list).pop()?.focus();
 		});
 		$('#sp-ag-save', box).addEventListener('click', async (e) => {
@@ -9953,7 +9915,7 @@ async function loadStoreAgreements() {
 			const agreements = $$('.sp-agreement-row', box).map(r => ({
 				id: parseInt(r.dataset.aid, 10) || 0,
 				title: $('.sp-ag-title', r).value,
-				body: $('.sp-ag-body', r).value,
+				body: spRteValue($('.sp-store-rte', r)),
 				signature: $('.sp-ag-sign', r).checked ? 1 : 0,
 			}));
 			btn.disabled = true;
@@ -9962,6 +9924,86 @@ async function loadStoreAgreements() {
 				const r = await spAjax('site_pulse_store_save_agreements', { agreements: JSON.stringify(agreements) });
 				note.textContent = r.success ? 'Saved.' : (r.data?.message || 'Could not save.');
 				if (r.success) loadStoreAgreements();   // new rows pick up their real ids
+			} catch (err) { note.textContent = 'Could not save.'; }
+			btn.disabled = false;
+		});
+	} catch (e) {
+		box.innerHTML = '';
+	}
+}
+
+
+/* ---- Store checkout questions (only while that Extras switch is on) ---- */
+
+// Edited as a set and saved together, like the agreements. Each past order keeps its answers with
+// the question as it was worded, so renaming or removing one here never changes an old order.
+async function loadStoreQuestions() {
+	const box = $('#sp-store-questions');
+	if (!box) return;
+	try {
+		const res = await spAjax('site_pulse_store_questions', {});
+		if (!res.success || !res.data.on) { box.innerHTML = ''; return; }
+		const types = res.data.types || {}, asks = res.data.asks || {};
+		const pick = (cls, map, cur) => `<select class="sp-select ${cls}">${Object.entries(map).map(([k, v]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+
+		const block = (q) => `<div class="sp-card sp-card--inset sp-book-template sp-question-row" data-qid="${parseInt(q.id, 10) || 0}">
+			<div class="sp-toolbar sp-book-template-head">
+				<input type="text" class="sp-input sp-q-label" value="${esc(q.label || '')}" placeholder="e.g. T-shirt size, Any allergies?">
+				<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-icon-delete sp-q-del" title="Remove this question" aria-label="Remove this question">${spIcon('trash')}</button>
+			</div>
+			<div class="sp-toolbar">
+				${pick('sp-q-type', types, q.type || 'text')}
+				${pick('sp-q-ask', asks, q.ask || 'all')}
+				<label class="sp-check-row"><input type="checkbox" class="sp-q-req"${q.required ? ' checked' : ''}> Required</label>
+			</div>
+			<input type="text" class="sp-input sp-q-opts" value="${esc((q.options || []).join(', '))}" placeholder="Dropdown choices, separated with commas: Small, Medium, Large"${q.type === 'select' ? '' : ' hidden'}>
+		</div>`;
+
+		let html = '<div class="sp-card sp-settings-card">';
+		html += '<h3>Checkout Questions</h3>';
+		html += '<p class="sp-help-text">Extra things to ask whoever checks out. They appear under <strong>Additional information</strong>, above the order notes. The answers are kept on the order and included in your New order email.</p>';
+		html += '<div class="sp-stack" id="sp-q-list">' + (res.data.questions || []).map(block).join('') + '</div>';
+		html += `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--sm" id="sp-q-add">${spIcon('plus')} Add question</button></div>`;
+		html += '<div class="sp-actions sp-store-save-row"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-q-save">Save Questions</button>'
+			+ '<span id="sp-q-saved" class="sp-help-text"></span></div>';
+		html += '</div>';
+		box.innerHTML = html;
+		markUniqueSpans(box);
+
+		const list = $('#sp-q-list', box);
+		list.addEventListener('click', (e) => {
+			const del = e.target.closest('.sp-q-del');
+			if (del) del.closest('.sp-question-row').remove();
+		});
+		// Dropdown choices only for a dropdown.
+		list.addEventListener('change', (e) => {
+			if (!e.target.classList.contains('sp-q-type')) return;
+			const opts = $('.sp-q-opts', e.target.closest('.sp-question-row'));
+			opts.hidden = e.target.value !== 'select';
+			if (!opts.hidden) opts.focus();
+		});
+		$('#sp-q-add', box).addEventListener('click', () => {
+			list.insertAdjacentHTML('beforeend', block({ id: 0, label: '', type: 'text', ask: 'all', required: false, options: [] }));
+			markUniqueSpans(list);
+			$$('.sp-q-label', list).pop()?.focus();
+		});
+		$('#sp-q-save', box).addEventListener('click', async (e) => {
+			const btn = e.currentTarget;
+			const note = $('#sp-q-saved', box);
+			const questions = $$('.sp-question-row', box).map(r => ({
+				id: parseInt(r.dataset.qid, 10) || 0,
+				label: $('.sp-q-label', r).value,
+				type: $('.sp-q-type', r).value,
+				ask: $('.sp-q-ask', r).value,
+				required: $('.sp-q-req', r).checked ? 1 : 0,
+				options: $('.sp-q-opts', r).value,
+			}));
+			btn.disabled = true;
+			note.textContent = 'Saving…';
+			try {
+				const r = await spAjax('site_pulse_store_save_questions', { questions: JSON.stringify(questions) });
+				note.textContent = r.success ? 'Saved.' : (r.data?.message || 'Could not save.');
+				if (r.success) loadStoreQuestions();   // new rows pick up their real ids
 			} catch (err) { note.textContent = 'Could not save.'; }
 			btn.disabled = false;
 		});
@@ -10099,7 +10141,7 @@ function spShippingRow(r) {
 	// Two lines per rate: what it is (name, type, estimate, on/off, remove), then what it costs and
 	// which orders it applies to. Every input keeps its data-f, which is all the save reads.
 	const field = (label, input) => `<label class="sp-field"><span class="sp-field__label">${label}</span>${input}</label>`;
-	return '<div class="sp-ship-row" data-id="' + (parseInt(r.id, 10) || 0) + '">'
+	return '<div class="sp-stack sp-stack-ship" data-id="' + (parseInt(r.id, 10) || 0) + '">'
 		+ '<div class="sp-ship-line sp-ship-line--about">'
 		+   field('Name', '<input type="text" class="sp-input" data-f="name" value="' + v('name') + '" placeholder="Standard Shipping">')
 		+   field('Type', '<select class="sp-select" data-f="method">'
@@ -10127,7 +10169,7 @@ function renderStoreShipping(wrap, rates) {
 		+ 'Leave <em>Order $ from</em> and <em>to</em> blank to let a rate apply to any order; set <em>from</em> to 75 on a Free rate to get free shipping over $75. '
 		+ 'The first matching rate is not special &mdash; the customer sees every rate that matches and picks one.'
 		+ '</p>';
-	html += '<div class="sp-ship-rows" id="sp-ship-body">';
+	html += '<div class="sp-list sp-list-ship" id="sp-ship-body">';
 	rates.forEach(r => { html += spShippingRow(r); });
 	html += '</div>';
 	html += `<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--sm" id="sp-ship-add">${spIcon('plus')} Add rate</button></div>`;
@@ -10146,7 +10188,7 @@ function renderStoreShipping(wrap, rates) {
 	// from the server.
 	body.addEventListener('click', e => {
 		const del = e.target.closest('.sp-ship-del');
-		if (del) del.closest('.sp-ship-row').remove();
+		if (del) del.closest('.sp-stack-ship').remove();
 	});
 
 	$('#sp-ship-add', wrap).addEventListener('click', () => {
@@ -10156,7 +10198,7 @@ function renderStoreShipping(wrap, rates) {
 	const saveBtn = $('#sp-ship-save', wrap);
 	saveBtn.addEventListener('click', async () => {
 		const rates = [];
-		$$('.sp-ship-row', wrap).forEach(rowEl => {
+		$$('.sp-stack-ship', wrap).forEach(rowEl => {
 			const row = { id: parseInt(rowEl.dataset.id, 10) || 0 };
 			$$('[data-f]', rowEl).forEach(el => {
 				row[el.dataset.f] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value;
@@ -10215,7 +10257,7 @@ function renderStoreNotify(box, d) {
 
 	html += `<div class="sp-help-text sp-book-tokens">Fill-ins: ${(d.tokens || []).map(t => `<code>${esc(t)}</code>`).join(' ')}</div>`;
 
-	html += '<div class="sp-book-templates">';
+	html += '<div class="sp-stack">';
 	(d.templates || []).forEach(t => {
 		html += `<div class="sp-card sp-card--inset sp-book-template" data-tpl="${esc(t.key)}">
 			<div class="sp-toolbar sp-book-template-head">
@@ -10302,10 +10344,10 @@ function spStoreFact(label, value) {
 // A Store pop-up form's title, and its one action row: the main action, Cancel, then (editing) the
 // round trash at the far right. The booking forms repeat Save/Cancel in the header; these don't.
 function spStoreHead(title) {
-	return `<div class="sp-card-header"><h3>${esc(title)}</h3></div>`;
+	return `<div class="sp-card__head sp-card__head--band"><h3>${esc(title)}</h3></div>`;
 }
 function spStoreFoot(saveLabel, saveCls, disabled, del = '', dup = '') {
-	return `<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-btn--primary ${saveCls}"${disabled ? ' disabled' : ''}>${esc(saveLabel)}</button>`
+	return `<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary ${saveCls}"${disabled ? ' disabled' : ''}>${esc(saveLabel)}</button>`
 		+ '<button type="button" class="unique sp-btn sp-book-cancel">Cancel</button>'
 		+ (dup ? `<button type="button" class="unique sp-btn" data-act="duplicate" title="Start a new product from this one">${esc(dup)}</button>` : '')
 		+ (del ? `<button type="button" class="unique sp-btn sp-btn--danger sp-btn-delete" data-act="trash">${esc(del)}</button>` : '')
@@ -10610,6 +10652,7 @@ async function spStoreOrderDetail(id, number) {
 				: 'No tracking number';
 			facts.push(spStoreFact(`Shipped${o.shipped_at ? ' ' + o.shipped_at : ''}`, `${o.carrier_label && o.carrier_label !== 'Other' ? esc(o.carrier_label) + ' · ' : ''}${track}`));
 		}
+		(o.answers || []).forEach(a => facts.push(spStoreFact(a.q, esc(a.a))));   // checkout questions, as asked
 		if (o.customer_note) facts.push(spStoreFact('Note from the customer', esc(o.customer_note)));
 		if ((o.downloads || []).length) {
 			facts.push(spStoreFact(`Downloads (${o.download_count ? `used ${o.download_count} time${o.download_count === 1 ? '' : 's'}` : 'not used yet'})`, o.downloads.map(esc).join('<br>')));
@@ -10617,7 +10660,7 @@ async function spStoreOrderDetail(id, number) {
 		// What the customer agreed to, exactly as they saw it: the snapshot, not today's wording.
 		(o.agreements || []).forEach(a => facts.push(spStoreFact('Agreement accepted',
 			`<details class="sp-store-agreement-rec"><summary><strong>${esc(a.title)}</strong>${a.name ? ` · signed “${esc(a.name)}”` : ''} · ${esc(a.when)}</summary>`
-			+ `<span class="sp-meta"><span>From IP ${esc(a.ip)}</span></span><div class="sp-card sp-card--well sp-store-agreement-body">${esc(a.body)}</div></details>`)));
+			+ `<span class="sp-meta"><span>From IP ${esc(a.ip)}</span></span><div class="sp-card sp-card--well sp-store-agreement-body">${a.html}</div></details>`)));
 		if (o.cancel_reason && o.status === 'cancelled') facts.push(spStoreFact('Why it was cancelled', esc(o.cancel_reason)));
 		if (!canManage && o.staff_notes) facts.push(spStoreFact('Staff note', esc(o.staff_notes)));
 		if (facts.length) h += `<div class="sp-card sp-card--flush"><div class="sp-list">${facts.join('')}</div></div>`;
@@ -10641,8 +10684,8 @@ async function spStoreOrderDetail(id, number) {
 					+ `<span class="sp-row__title">${esc(r.label)}</span>`
 					+ `<span class="sp-meta"><span>${esc(r.id)}</span></span>`
 					+ '</span><span class="sp-row__trail">'
-					+ `<button type="button" class="unique sp-btn sp-btn--ghost sp-icon-btn" data-copy-ref="${esc(r.id)}" title="Copy" aria-label="Copy">${spIcon('copy')}</button>`
-					+ (r.url ? `<a class="unique sp-btn sp-btn--ghost sp-icon-btn" href="${esc(r.url)}" target="_blank" rel="noopener" title="Open in ${esc(pr.name)}" aria-label="Open in ${esc(pr.name)}">${spIcon('external')}</a>` : '')
+					+ `<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm" data-copy-ref="${esc(r.id)}" title="Copy" aria-label="Copy">${spIcon('copy')}</button>`
+					+ (r.url ? `<a class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm" href="${esc(r.url)}" target="_blank" rel="noopener" title="Open in ${esc(pr.name)}" aria-label="Open in ${esc(pr.name)}">${spIcon('external')}</a>` : '')
 					+ '</span></div>').join('')
 				+ '</div></div></div>';
 		}
@@ -10983,7 +11026,7 @@ async function spStoreProductEditor(id) {
 	try { res = await spAjax('site_pulse_store_product_get', { id }); } catch (e) {}
 	if (!res || !res.success) {
 		backdrop.innerHTML = `<div class="sp-card sp-report-form-wrap"><p>${esc(res?.data?.message || `Could not load that ${spTerm('product', false, true)}.`)}</p>`
-			+ '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-book-cancel">Close</button></div></div>';
+			+ '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-book-cancel">Close</button></div></div>';
 		$$('.sp-book-cancel', backdrop).forEach(b => b.addEventListener('click', () => closeFormModal()));
 		return;
 	}
@@ -11053,6 +11096,7 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 		gallery: (src.gallery || []).slice(),
 		ships: !!src.ships,
 		kind: src.kind || 'product',
+		waitlist: !!src.waitlist,
 		seo_title: src.seo_title || '',
 		seo_desc: src.seo_desc || '',
 		optionCount: 0,
@@ -11117,15 +11161,7 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 			+ (src.wp_edit_url ? `<a href="${esc(src.wp_edit_url)}" target="_blank" rel="noopener">Edit it in WordPress</a> instead, or ` : '')
 			+ '</span><button type="button" class="unique sp-btn sp-btn--sm" data-act="unlock-desc">Edit here anyway</button></div>';
 	}
-	html += '<div class="sp-toolbar sp-store-rte-bar" role="toolbar" aria-label="Formatting">'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="bold" title="Bold"><strong>B</strong></button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="italic" title="Italic"><em>I</em></button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="h3" title="Heading">Heading</button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="insertUnorderedList" title="Bulleted list">&bull; List</button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="insertOrderedList" title="Numbered list">1. List</button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="link" title="Link">Link</button>'
-		+ '<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="removeFormat" title="Clear formatting">Clear</button>'
-		+ '</div>';
+	html += spRteBarHTML();   // the shared formatting bar
 	html += `<div id="sp-pe-desc" class="sp-store-rte sp-input" contenteditable="${blocksLocked ? 'false' : 'true'}" role="textbox" aria-multiline="true"></div>`;
 	html += '</div>';
 
@@ -11138,10 +11174,14 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 	html += '<div class="sp-options">';
 	html += `<label class="sp-check-row"><input type="checkbox" id="sp-pe-ships"${P.ships ? ' checked' : ''}> Ships to the customer</label>`;
 	html += `<label class="sp-check-row"><input type="checkbox" id="sp-pe-has-options"${usesVariations ? ' checked' : ''}> Does this ${esc(spTerm('product', false, true))} come in various sizes, colors, etc.?</label>`;
+	html += `<label class="sp-check-row"><input type="checkbox" id="sp-pe-waitlist-on"${P.waitlist ? ' checked' : ''}> Offer a waitlist when sold out</label>`;
 	html += '</div>';
 	html += `<div id="sp-pe-options"${usesVariations ? '' : ' hidden'}></div>`;
 	html += '<div id="sp-pe-variants"></div>';
 	html += '</div>';
+
+	// ---- Waitlist: who is waiting for a sold-out option (shown while the waitlist is on)
+	if (P.id) html += `<div class="sp-section sp-section-store" id="sp-pe-waitlist-section"${P.waitlist ? '' : ' hidden'}><h4 class="sp-section__title">Waitlist</h4><div id="sp-pe-waitlist" class="sp-stack"></div></div>`;
 
 	// ---- Categories
 	html += `<div class="sp-section sp-section-store"${hid('categories')}><h4 class="sp-section__title">Categories</h4>`
@@ -11207,7 +11247,8 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 
 	const root = $('.sp-store-editor', backdrop);
 	const desc = $('#sp-pe-desc', backdrop);
-	desc.innerHTML = P.content || '';
+	desc.innerHTML = spRteToEditor(P.content || '');   // [side-by-side] shows as thumbnails
+	spRteHydrate(desc);
 
 	const showWarnings = (list) => {
 		const box = $('#sp-pe-warnings', backdrop);
@@ -11398,6 +11439,7 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 	drawVariants();
 	drawCats();
 	drawTags();
+	spWaitlistPanel($('#sp-pe-waitlist', backdrop), 'product', P.id);
 
 	// ---- Downloads (Extras). Uploaded and removed immediately against the saved product.
 	let files = (ex.downloads && ex.downloads.files) ? ex.downloads.files.slice() : [];
@@ -11449,6 +11491,11 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 		const t = e.target;
 		if (t.name === 'sp-pe-status') P.status = t.value;
 		if (t.id === 'sp-pe-ships') { P.ships = t.checked; drawVariants(); }
+		if (t.id === 'sp-pe-waitlist-on') {
+			P.waitlist = t.checked;
+			const sec = $('#sp-pe-waitlist-section', backdrop);
+			if (sec) sec.hidden = !t.checked;
+		}
 		// The type sets Ships to its usual answer; the box can still be changed by hand
 		// (a tangible product picked up in store, say).
 		if (t.name === 'sp-pe-kind') {
@@ -11502,17 +11549,7 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 	$('.sp-store-rte-bar', backdrop).addEventListener('click', (e) => {
 		const b = e.target.closest('[data-cmd]');
 		if (!b || desc.getAttribute('contenteditable') !== 'true') return;
-		desc.focus();
-		const cmd = b.dataset.cmd;
-		if (cmd === 'h3') {
-			const inHeading = document.queryCommandValue('formatBlock').toLowerCase() === 'h3';
-			document.execCommand('formatBlock', false, inHeading ? 'p' : 'h3');
-		} else if (cmd === 'link') {
-			const url = prompt('Link to (web address):', 'https://');
-			if (url && url !== 'https://') document.execCommand('createLink', false, url);
-		} else {
-			document.execCommand(cmd, false, null);
-		}
+		spRteCommand(desc, b.dataset.cmd);
 	});
 	// Paste as plain text: formatting pasted from Word or a web page is the usual way a
 	// description ends up in someone else's font.
@@ -11643,11 +11680,12 @@ function spStoreProductEditorOpen(backdrop, src, cats, warnings, tags) {
 				title: P.title,
 				status: P.status,
 				// A hidden description box (site setup) keeps whatever text was saved.
-				content: (blocksLocked || hide.has('description')) ? (src.content || '') : desc.innerHTML,
+				content: (blocksLocked || hide.has('description')) ? (src.content || '') : spRteFromEditor(desc),
 				menu_order: P.menu_order,
 				seo_title: P.seo_title,
 				seo_desc: P.seo_desc,
 				ships: P.ships ? 1 : 0,
+				waitlist: P.waitlist ? 1 : 0,
 				kind: P.kind,
 				// Sent only while the Extras field is on screen; absent means "leave it alone".
 				...($('#sp-pe-plan', backdrop) ? { grants_plan: $('#sp-pe-plan', backdrop).value } : {}),
@@ -12592,15 +12630,15 @@ async function loadAdminTiers() {
 function tierGridHtml(caps) {
 	const groups = spTierData.grouped || [];
 	if (!groups.length) return '';
-	let html = '<div class="sp-arole-grid">';
+	let html = '<div class="sp-grid sp-grid--wide">';
 	groups.forEach(g => {
-		html += `<div class="sp-card sp-card--inset sp-arole-modgroup" data-module="${esc(g.key)}">`;
-		html += `<div class="sp-arole-modhead"><span class="sp-card__eyebrow">${esc(g.label)}</span>`;
+		html += `<div class="sp-card sp-card--inset sp-card-role-group" data-module="${esc(g.key)}">`;
+		html += `<div class="sp-card__head sp-card__head-role-group"><span class="sp-card__eyebrow">${esc(g.label)}</span>`;
 		html += '<span class="sp-toolbar"><button type="button" class="unique sp-btn sp-btn--sm sp-arole-all">All</button><button type="button" class="unique sp-btn sp-btn--sm sp-arole-none">None</button></span></div>';
-		html += '<div class="sp-arole-modcaps">';
+		html += '<div class="sp-options sp-options-role">';
 		g.caps.forEach(c => {
 			const checked = caps.includes(c.cap) ? ' checked' : '';
-			html += `<label class="sp-tier-cap${c.admin ? ' sp-cap-admin' : ''}"><input type="checkbox" value="${esc(c.cap)}"${checked}> ${esc(c.label)}</label>`;
+			html += `<label class="sp-check-row${c.admin ? ' is-admin' : ''}"><input type="checkbox" value="${esc(c.cap)}"${checked}> ${esc(c.label)}</label>`;
 		});
 		html += '</div></div>';
 	});
@@ -12641,23 +12679,23 @@ function renderAdminTiers(wrap) {
 			const n = counts[r.id] || 0;
 			let caps = [];
 			try { caps = JSON.parse(r.capabilities || '[]') || []; } catch (e) {}
-			html += `<div class="sp-card sp-tier-card sp-arole-card" data-id="${r.id}">`;
-			html += '<div class="sp-arole-head">';
+			html += `<div class="sp-card sp-card-role" data-id="${r.id}">`;
+			html += '<div class="sp-card__head sp-card__head-role">';
 			html += `<span class="unique sp-chip sp-chip--mark">${tiers[r.id]}</span>`;
 			html += `<input type="text" class="sp-input sp-tier-name" value="${esc(r.label)}" aria-label="Role name">`;
-			html += `<span class="sp-tier-count">${n} member${n === 1 ? '' : 's'}</span>`;
-			html += `<button type="button" class="unique sp-btn sp-tier-up" title="Move up"${idx === 0 ? ' disabled' : ''}>&uarr;</button>`;
-			html += `<button type="button" class="unique sp-btn sp-tier-down" title="Move down"${idx === roles.length - 1 ? ' disabled' : ''}>&darr;</button>`;
+			html += `<span class="sp-meta">${n} member${n === 1 ? '' : 's'}</span>`;
+			html += `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-tier-up" title="Move up"${idx === 0 ? ' disabled' : ''}>&uarr;</button>`;
+			html += `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-tier-down" title="Move down"${idx === roles.length - 1 ? ' disabled' : ''}>&darr;</button>`;
 			html += `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete sp-tier-delete"${n ? ' disabled title="Reassign members first"' : ' title="Delete" aria-label="Delete"'}>${ICON_DELETE}</button>`;
 			html += '</div>';
-			html += `<div class="sp-arole-body">${tierGridHtml(caps)}</div>`;
+			html += tierGridHtml(caps);
 			html += '</div>';
 		});
 		html += '</div>';
 	}
 
 	// Fine-tune one individual on top of their role default.
-	html += '<div class="sp-roles-user-picker" id="sp-roles-user-picker" hidden><label for="sp-roles-user-select">Customize an individual user’s permissions <span class="unique sp-text-secondary" style="font-weight:400;">(overrides their role — the role itself stays intact)</span></label>';
+	html += '<div class="sp-section sp-section-user-picker" id="sp-roles-user-picker" hidden><label for="sp-roles-user-select">Customize an individual user’s permissions <span class="unique sp-text-secondary" style="font-weight:400;">(overrides their role — the role itself stays intact)</span></label>';
 	html += '<select class="sp-select" id="sp-roles-user-select"><option value="">Select a user…</option></select></div>';
 
 	wrap.innerHTML = html;
@@ -12665,14 +12703,14 @@ function renderAdminTiers(wrap) {
 
 	$('#sp-add-tier-btn')?.addEventListener('click', () => showTierForm());
 
-	$$('.sp-tier-card', wrap).forEach(card => {
+	$$('.sp-card-role', wrap).forEach(card => {
 		const id = card.dataset.id;
 		$('.sp-tier-name', card)?.addEventListener('change', () => saveTier(id, card));
 		$('.sp-tier-delete', card)?.addEventListener('click', () => deleteTier(id, card));
 		$('.sp-tier-up', card)?.addEventListener('click', () => moveTier(id, -1));
 		$('.sp-tier-down', card)?.addEventListener('click', () => moveTier(id, 1));
-		$$('.sp-arole-grid input[type="checkbox"]', card).forEach(cb => cb.addEventListener('change', () => saveTier(id, card)));
-		$$('.sp-arole-modgroup', card).forEach(grp => {
+		$$('.sp-options-role input[type="checkbox"]', card).forEach(cb => cb.addEventListener('change', () => saveTier(id, card)));
+		$$('.sp-card-role-group', card).forEach(grp => {
 			$('.sp-arole-all', grp)?.addEventListener('click', () => { $$('input[type="checkbox"]', grp).forEach(cb => cb.checked = true); saveTier(id, card); });
 			$('.sp-arole-none', grp)?.addEventListener('click', () => { $$('input[type="checkbox"]', grp).forEach(cb => cb.checked = false); saveTier(id, card); });
 		});
@@ -12732,7 +12770,7 @@ function showTierForm() {
 	html += '<div class="sp-form-group"><label>Role Name</label>';
 	html += '<input type="text" id="sp-new-tier-name" class="sp-input" placeholder="e.g. Shift Lead"></div>';
 	html += '<p class="sp-help-text" style="margin:0 0 12px;">Tick its permissions afterward on the role card.</p>';
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-create-tier-btn">Create Role</button>';
 	html += '<button type="button" class="unique sp-btn" id="sp-cancel-tier-btn">Cancel</button>';
 	html += '</div></div>';
@@ -12755,7 +12793,7 @@ function showTierForm() {
 async function saveTier(id, card) {
 	const label = $('.sp-tier-name', card)?.value?.trim();
 	if (!label) { spFlash('Role name required'); return; }
-	const caps = $$('.sp-arole-grid input[type="checkbox"]:checked', card).map(c => c.value);
+	const caps = $$('.sp-options-role input[type="checkbox"]:checked', card).map(c => c.value);
 	try {
 		const res = await spAjax('site_pulse_admin_save_role', { id, label, capabilities: caps });
 		if (res.success) {
@@ -12839,8 +12877,8 @@ function renderReviewSettings() {
 	const wrap = $('#sp-review-settings-content');
 	if (!wrap) return;
 	let html = '<div class="sp-card" style="max-width:760px">';
-	html += '<div class="sp-card-header"><h3>Review Categories</h3></div>';
-	html += '<div class="sp-card-body">';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Review Categories</h3></div>';
+	html += '<div class="sp-stack sp-stack--sm">';
 	html += '<p class="sp-help-text" style="margin:0 0 14px">The “super categories” reviews are ranked into. Each can have sub-categories that guide the AI (e.g. <em>Quality</em> → Food, Ingredients, Presentation). Saving re-analyzes all reviews under the new categories.</p>';
 	html += '<div id="sp-rc-list">';
 	_spReviewCats.forEach((c, ci) => {
@@ -12867,8 +12905,8 @@ function renderReviewSettings() {
 
 	// Reply signature — appended server-side to every reply, so it can't be forgotten on a rushed one.
 	html += '<div class="sp-card" style="max-width:760px">';
-	html += '<div class="sp-card-header"><h3>Reply Signature</h3></div>';
-	html += '<div class="sp-card-body">';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Reply Signature</h3></div>';
+	html += '<div class="sp-stack sp-stack--sm">';
 	html += '<p class="sp-help-text" style="margin:0 0 14px">Signs off every review reply automatically — e.g. <em>-Melissa, Customer Service Rep</em>. It is added when the reply is posted (after a blank line), so you never type it yourself. Leave blank for no signature.</p>';
 	html += `<textarea class="sp-input sp-rs-sig" rows="2" placeholder="-Melissa, Customer Service Rep">${esc(_spReplySig)}</textarea>`;
 	html += '<span class="sp-help-text sp-rs-status" style="margin-left:2px"></span>';
@@ -12976,8 +13014,8 @@ function spReportScheduleCardHtml() {
 			`<div class="sp-form-group" style="margin:0"><label>First due date</label><input type="date" class="sp-input sp-rsched-anchor" data-key="${key}" value="${esc(anchor || '')}"></div>` +
 		'</div>';
 	return '<div class="sp-card" id="sp-report-schedule" style="margin-bottom:20px">' +
-		'<div class="sp-card-header"><h3>Report Frequency</h3></div>' +
-		'<div class="sp-card-body">' +
+		'<div class="sp-card__head sp-card__head--band"><h3>Report Frequency</h3></div>' +
+		'<div class="sp-stack sp-stack--sm">' +
 			'<p class="sp-help-text" style="margin:0 0 12px">How often each report is required and its first due date — this sets the cadence shown across the app. To get a “report due today” alert on each due date, enable it in <strong>Settings → Notifications</strong>.</p>' +
 			row('gm', 'GM report', s.gm_frequency, s.gm_anchor) +
 			row('supervisor', 'Supervisor report', s.supervisor_frequency, s.supervisor_anchor) +
@@ -13022,16 +13060,16 @@ function renderAdminTemplates(wrap, templates) {
 	} else {
 		html += '<div class="sp-template-list">';
 		templates.forEach(t => {
-			const statusClass = t.is_active == 1 ? 'sp-status-submitted' : 'sp-status-draft';
+			const statusClass = t.is_active == 1 ? 'sp-chip--success' : 'sp-chip--warning';
 			const statusLabel = t.is_active == 1 ? 'active' : 'inactive';
 			const fieldCount = (t.fields || []).length;
 			const isOpen = spExpandedTemplates.has(String(t.id));
 
-			html += `<div class="sp-card sp-template-card${isOpen ? ' sp-open' : ''}" data-template-id="${t.id}" draggable="true">`;
-			html += '<div class="sp-header-grid sp-template-card-header">';
+			html += `<div class="sp-card sp-template-card${isOpen ? ' is-open' : ''}" data-template-id="${t.id}" draggable="true">`;
+			html += '<div class="sp-card__head sp-card__head-template">';
 			html += '<div class="sp-template-head-main">';
 			html += '<span class="sp-template-drag" title="Drag to reorder" aria-label="Drag to reorder">&#9776;</span>';
-			html += `<span class="sp-template-title"><strong>${esc(t.name)}</strong> <span class="unique sp-status-badge ${statusClass}">${statusLabel}</span></span>`;
+			html += `<span class="sp-template-title"><strong>${esc(t.name)}</strong> <span class="unique sp-chip sp-chip-status ${statusClass}">${statusLabel}</span></span>`;
 			html += '</div>';
 			html += `<div class="sp-toolbar sp-toolbar--nowrap">`;
 			html += `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-template-collapse-btn" data-id="${t.id}" aria-expanded="${isOpen ? 'true' : 'false'}" title="${isOpen ? 'Collapse' : 'Expand'}" aria-label="Expand or collapse report">${chevronSvg}</button>`;
@@ -13039,7 +13077,7 @@ function renderAdminTemplates(wrap, templates) {
 			html += '</div></div>';
 
 			// Collapsible body: everything below the header collapses to just the title + buttons.
-			html += '<div class="sp-template-body">';
+			html += '<div class="sp-stack sp-template-body">';
 			const freqLabel = ({ daily: 'Daily', weekly: 'Weekly', biweekly: 'Bi-Weekly', monthly: 'Monthly', quarterly: 'Quarterly' })[t.frequency] || t.frequency;
 			const dueTxt    = t.report_anchor ? ' &middot; first due ' + esc(formatDate(t.report_anchor)) : '';
 			const remindTxt = (t.send_reminders == 1) ? ' &middot; 🔔 reminders' : '';
@@ -13083,7 +13121,7 @@ function renderAdminTemplates(wrap, templates) {
 			const card = btn.closest('.sp-template-card');
 			if (!card) return;
 			const id = String(card.dataset.templateId);
-			const open = card.classList.toggle('sp-open');
+			const open = card.classList.toggle('is-open');
 			btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 			btn.title = open ? 'Collapse' : 'Expand';
 			if (open) spExpandedTemplates.add(id); else spExpandedTemplates.delete(id);
@@ -13137,23 +13175,23 @@ function initTemplateDragDrop(wrap, templates) {
 	$$('.sp-template-card[draggable]', list).forEach(item => {
 		item.addEventListener('dragstart', (e) => {
 			dragItem = item;
-			item.classList.add('sp-dragging');
+			item.classList.add('is-dragging');
 			e.dataTransfer.effectAllowed = 'move';
 		});
 		item.addEventListener('dragend', () => {
-			item.classList.remove('sp-dragging');
+			item.classList.remove('is-dragging');
 			dragItem = null;
-			$$('.sp-template-card', list).forEach(el => el.classList.remove('sp-drag-over'));
+			$$('.sp-template-card', list).forEach(el => el.classList.remove('is-drag-over'));
 		});
 		item.addEventListener('dragover', (e) => {
 			e.preventDefault();
 			e.dataTransfer.dropEffect = 'move';
-			if (dragItem && item !== dragItem) item.classList.add('sp-drag-over');
+			if (dragItem && item !== dragItem) item.classList.add('is-drag-over');
 		});
-		item.addEventListener('dragleave', () => item.classList.remove('sp-drag-over'));
+		item.addEventListener('dragleave', () => item.classList.remove('is-drag-over'));
 		item.addEventListener('drop', async (e) => {
 			e.preventDefault();
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 			if (!dragItem || item === dragItem) return;
 
 			const items = [...list.children];
@@ -13183,31 +13221,31 @@ function initFieldDragDrop(wrap) {
 	$$('.sp-field-item[draggable]', wrap).forEach(item => {
 		item.addEventListener('dragstart', (e) => {
 			dragItem = item;
-			item.classList.add('sp-dragging');
+			item.classList.add('is-dragging');
 			e.dataTransfer.effectAllowed = 'move';
 		});
 
 		item.addEventListener('dragend', () => {
-			item.classList.remove('sp-dragging');
+			item.classList.remove('is-dragging');
 			dragItem = null;
-			$$('.sp-field-item', wrap).forEach(el => el.classList.remove('sp-drag-over'));
+			$$('.sp-field-item', wrap).forEach(el => el.classList.remove('is-drag-over'));
 		});
 
 		item.addEventListener('dragover', (e) => {
 			e.preventDefault();
 			e.dataTransfer.dropEffect = 'move';
 			if (dragItem && item !== dragItem) {
-				item.classList.add('sp-drag-over');
+				item.classList.add('is-drag-over');
 			}
 		});
 
 		item.addEventListener('dragleave', () => {
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 		});
 
 		item.addEventListener('drop', async (e) => {
 			e.preventDefault();
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 			if (!dragItem || item === dragItem) return;
 
 			const list = item.closest('.sp-field-list');
@@ -13239,7 +13277,7 @@ function spParseIds(csv) {
 	return String(csv == null ? '' : csv).split(',').map(s => s.trim()).filter(Boolean);
 }
 
-// A checkbox multi-picker matching the report screen's Grant bar (.sp-pa-* markup/CSS: a toggle with a
+// A checkbox multi-picker (the shared .sp-picker: a toggle with a
 // live count, a search box, and a checkbox list). Used for BOTH the Roles and People columns of "Who
 // Submits / Who Views". Checked values are mirrored into a hidden CSV field the form serializer posts.
 //   label   – "Roles" or "People"
@@ -13254,13 +13292,13 @@ function spGrantPicker(label, items, valKey, checked, field) {
 		((set.has(String(b[valKey])) ? 1 : 0) - (set.has(String(a[valKey])) ? 1 : 0)) ||
 		String(a.label || a.name || '').localeCompare(String(b.label || b.name || '')));
 	const rows = sorted.map(i =>
-		`<label class="sp-check-row sp-pa-row"><input type="checkbox" class="sp-pa-cb" value="${esc(String(i[valKey]))}"${set.has(String(i[valKey])) ? ' checked' : ''}><span class="sp-pa-name">${esc(i.label || i.name || '')}</span></label>`
+		`<label class="sp-check-row sp-picker__row"><input type="checkbox" class="sp-picker__cb" value="${esc(String(i[valKey]))}"${set.has(String(i[valKey])) ? ' checked' : ''}><span class="sp-picker__name">${esc(i.label || i.name || '')}</span></label>`
 	).join('');
-	return '<div class="sp-pa-picker sp-report-grant">'
-		+ `<button type="button" class="sp-select sp-pa-toggle">${esc(label)}${nOn ? ` · ${nOn}` : ''}</button>`
-		+ '<div class="sp-pa-panel" hidden>'
-		+ '<input type="text" class="sp-input sp-pa-search" placeholder="Search…">'
-		+ `<div class="sp-pa-list">${rows}</div>`
+	return '<div class="sp-picker sp-picker-report">'
+		+ `<button type="button" class="sp-select sp-picker__toggle">${esc(label)}${nOn ? ` · ${nOn}` : ''}</button>`
+		+ '<div class="sp-picker__panel" hidden>'
+		+ '<input type="text" class="sp-input sp-picker__search" placeholder="Search…">'
+		+ `<div class="sp-picker__list">${rows}</div>`
 		+ '</div>'
 		+ `<input type="hidden" name="${esc(field)}" value="${esc([...set].join(','))}">`
 		+ '</div>';
@@ -13269,23 +13307,23 @@ function spGrantPicker(label, items, valKey, checked, field) {
 // Wire the report form's grant pickers: toggle the panel (opening one closes the others), filter by
 // search, and mirror the checked boxes into the hidden CSV field + the toggle's count.
 function spWireReportGrantPickers(wrap) {
-	$$('.sp-report-grant', wrap).forEach(picker => {
-		const toggle = picker.querySelector('.sp-pa-toggle');
-		const panel  = picker.querySelector('.sp-pa-panel');
-		const search = picker.querySelector('.sp-pa-search');
+	$$('.sp-picker-report', wrap).forEach(picker => {
+		const toggle = picker.querySelector('.sp-picker__toggle');
+		const panel  = picker.querySelector('.sp-picker__panel');
+		const search = picker.querySelector('.sp-picker__search');
 		const hidden = picker.querySelector('input[type="hidden"]');
 		const base   = (toggle?.textContent || '').split(' · ')[0];
 		toggle?.addEventListener('click', () => {
-			$$('.sp-report-grant .sp-pa-panel', wrap).forEach(p => { if (p !== panel) p.hidden = true; });
+			$$('.sp-picker-report .sp-picker__panel', wrap).forEach(p => { if (p !== panel) p.hidden = true; });
 			panel.hidden = !panel.hidden;
 			if (!panel.hidden && search) search.focus();
 		});
 		search?.addEventListener('input', () => {
 			const q = search.value.toLowerCase();
-			$$('.sp-pa-row', panel).forEach(row => { row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+			$$('.sp-picker__row', panel).forEach(row => { row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none'; });
 		});
-		$$('.sp-pa-cb', panel).forEach(cb => cb.addEventListener('change', () => {
-			const vals = $$('.sp-pa-cb:checked', panel).map(c => c.value);
+		$$('.sp-picker__cb', panel).forEach(cb => cb.addEventListener('change', () => {
+			const vals = $$('.sp-picker__cb:checked', panel).map(c => c.value);
 			if (hidden) hidden.value = vals.join(',');
 			if (toggle) toggle.textContent = base + (vals.length ? ` · ${vals.length}` : '');
 		}));
@@ -13299,7 +13337,7 @@ function showTemplateForm(tpl) {
 	const title = isEdit ? 'Edit Report' : 'Add Report';
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${title}</h3>`;
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${title}</h3>`;
 	html += '<button type="button" class="unique sp-btn sp-tpl-form-cancel">Cancel</button></div>';
 	html += '<form id="sp-template-form">';
 	if (isEdit) html += `<input type="hidden" name="id" value="${tpl.id}">`;
@@ -13360,11 +13398,11 @@ function showTemplateForm(tpl) {
 
 	// Which header items the report shows (all ticked for a new report, or one that never chose).
 	const hOn = spReportHeaderOn(tpl || null);
-	html += '<div class="sp-form-group"><label class="sp-field-label">Show in the report header</label><div class="sp-cat-multi">'
-		+ spReportHeaderChoices().map(c => `<label class="sp-cat-check"><input type="checkbox" name="hdr_item" value="${esc(c.key)}"${hOn(c.key) ? ' checked' : ''}><span>${esc(c.label)}</span></label>`).join('')
+	html += '<div class="sp-form-group"><label class="sp-field-label">Show in the report header</label><div class="sp-options sp-options-labels">'
+		+ spReportHeaderChoices().map(c => `<label class="sp-check-row"><input type="checkbox" name="hdr_item" value="${esc(c.key)}"${hOn(c.key) ? ' checked' : ''}><span>${esc(c.label)}</span></label>`).join('')
 		+ '</div></div>';
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += `<button type="submit" class="unique sp-btn sp-btn--primary">${isEdit ? 'Save Changes' : 'Create Report'}</button>`;
 	html += '<button type="button" class="unique sp-btn sp-tpl-form-cancel">Cancel</button>';
 	// Delete lives in here, not on the list row, so it's never one stray tap away.
@@ -13416,7 +13454,7 @@ function showFieldForm(field, templateId) {
 	const title = isEdit ? 'Edit Field' : 'Add Field';
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${title}</h3>`;
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${title}</h3>`;
 	html += '<button type="button" class="unique sp-btn sp-field-form-cancel">Cancel</button></div>';
 	html += '<form id="sp-field-form">';
 	if (isEdit) html += `<input type="hidden" name="id" value="${field.id}">`;
@@ -13508,7 +13546,7 @@ function showFieldForm(field, templateId) {
 	html += '<div class="sp-form-group"><label>Help Text</label>';
 	html += `<input type="text" name="help_text" class="sp-input" value="${esc(field?.help_text || '')}"></div>`;
 
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += `<button type="submit" class="unique sp-btn sp-btn--primary">${isEdit ? 'Save Changes' : 'Add Field'}</button>`;
 	html += '<button type="button" class="unique sp-btn sp-field-form-cancel">Cancel</button>';
 	html += '</div></form></div>';
@@ -13723,8 +13761,8 @@ async function loadCcCustomers() {
 
 function ccCustCard(c) {
 	const sub = c.subscribed
-		? '<span class="unique sp-status-badge sp-status-reviewed">Subscribed</span>'
-		: '<span class="unique sp-status-badge sp-status-draft">No app</span>';
+		? '<span class="unique sp-chip sp-chip-status sp-chip--success">Subscribed</span>'
+		: '<span class="unique sp-chip sp-chip-status sp-chip--warning">No app</span>';
 	const meta = [c.contact ? esc(c.contact) : '', c.location ? esc(c.location) : '', c.equipment ? `${c.equipment} unit${c.equipment === 1 ? '' : 's'}` : ''].filter(Boolean);
 	return '<div class="sp-row"><span class="sp-row__main">'
 		+ `<span class="sp-row__title">${esc(c.name)}</span>`
@@ -13819,7 +13857,7 @@ async function loadCcSchedule() {
 
 function ccSchedCard(r) {
 	const when = [r.preferred_date, r.preferred_window].filter(Boolean).join(' ') || 'No preference';
-	const badge = r.status === 'new' ? 'sp-status-pending' : (r.status === 'dismissed' ? 'sp-status-draft' : 'sp-status-reviewed');
+	const badge = r.status === 'new' ? 'sp-chip--warning' : (r.status === 'dismissed' ? 'sp-chip--warning' : 'sp-chip--success');
 	const actions = _spCcSchedCanManage
 		? `<div class="sp-cc-sched-actions">
 			<button type="button" class="unique sp-btn" data-sched="scheduled" data-id="${r.id}">Scheduled</button>
@@ -13827,10 +13865,10 @@ function ccSchedCard(r) {
 			<button type="button" class="unique sp-btn" data-sched="dismissed" data-id="${r.id}">Dismiss</button>
 		</div>` : '';
 	return `<div class="sp-card sp-cc-sched-card" data-id="${r.id}">
-		<div class="sp-card-body">
+		<div class="sp-stack sp-stack--sm">
 			<div class="sp-cc-sched-head">
 				<span class="unique sp-cc-sched-name">${esc(r.customer)}</span>
-				<span class="unique sp-status-badge ${badge}">${esc(r.status)}</span>
+				<span class="unique sp-chip sp-chip-status ${badge}">${esc(r.status)}</span>
 			</div>
 			${r.contact ? `<div class="unique sp-cc-sched-contact">${esc(r.contact)}</div>` : ''}
 			<div class="sp-cc-sched-meta">${esc(r.type || 'Service')} &middot; ${esc(when)}${r.urgency && r.urgency !== 'normal' ? ' &middot; ' + esc(r.urgency) : ''}</div>
@@ -13879,7 +13917,7 @@ function dirContactsHtml(e) {
 	if (e.email)      items.push(`<a class="unique sp-btn sp-btn--sm sp-dir-cbtn sp-dir-email-btn" href="mailto:${esc(e.email)}">${dirIcon('email')}<span>${esc(e.email)}</span></a>`);
 	if (e.cell_phone) items.push(`<a class="unique sp-btn sp-btn--sm sp-dir-cbtn" href="tel:${esc(e.cell_phone)}" title="Cell">${dirIcon('phone-cell')}<span>${esc(e.cell_phone)}</span></a>`);
 	if (e.sec_phone)  items.push(`<a class="unique sp-btn sp-btn--sm sp-dir-cbtn" href="tel:${esc(e.sec_phone)}" title="Work">${dirIcon('phone')}<span>${esc(e.sec_phone)}</span></a>`);
-	return items.length ? `<div class="sp-dir-contact-btns">${items.join('')}</div>` : '';
+	return items.length ? `<div class="sp-stack sp-stack--sm sp-stack--center">${items.join('')}</div>` : '';
 }
 
 function initDirectory() {
@@ -13970,7 +14008,7 @@ function dirCard(e) {
 	const meta = [dirLabel('positions', e.position), dirLabel('brands', e.brand), dirLabel('locations', e.location)].filter(Boolean);
 	const phone = e.cell_phone || e.sec_phone;
 	const inactive = e.status === 'inactive';
-	return `<div class="sp-row${inactive ? ' sp-dir-inactive' : ''}" data-sp-open data-sp-dir="${e.id}">`
+	return `<div class="sp-row${inactive ? ' is-inactive' : ''}" data-sp-open data-sp-dir="${e.id}">`
 		+ `<span class="sp-row__lead">${dirAvatar(e)}</span>`
 		+ `<span class="sp-row__main"><span class="sp-row__title">${esc(name)}</span>${meta.length ? `<span class="sp-meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</span>` : ''}</span>`
 		+ '<span class="sp-row__trail">'
@@ -14027,7 +14065,7 @@ function openDirDetail(e) {
 	// Their picture, large and centered at the top (the same circle as the edit form), then who they are.
 	const photo = (e.face_url || e.photo_url)
 		? `<div class="sp-dir-photo" style="background-image:url('${esc(e.face_url || e.photo_url)}')"></div>`
-		: `<div class="sp-dir-photo sp-dir-photo-empty">${esc(dirInitials(e))}</div>`;
+		: `<div class="sp-dir-photo is-empty">${esc(dirInitials(e))}</div>`;
 	// Position · brand · store (and Inactive) sit left-aligned right under the name, in the sheet header.
 	const sub = (meta.length || e.status === 'inactive')
 		? `<p class="sp-meta sp-meta--lg">${meta.map(m => `<span>${esc(m)}</span>`).join('')}${e.status === 'inactive' ? '<span class="sp-chip">Inactive</span>' : ''}</p>`
@@ -14074,19 +14112,19 @@ function openDirForm(emp) {
 	const isEdit = !!emp;
 	const name = [e.first_name, e.last_name].filter(Boolean).join(' ') || 'this employee';
 	const daysSet = new Set((e.days_off || '').split(',').map(s => s.trim()).filter(Boolean));
-	const dayChecks = DIR_DAYS.map(d => `<label class="sp-dir-day"><input type="checkbox" value="${d}"${daysSet.has(d) ? ' checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
+	const dayChecks = DIR_DAYS.map(d => `<label class="sp-check-row"><input type="checkbox" value="${d}"${daysSet.has(d) ? ' checked' : ''}> ${d.slice(0, 3)}</label>`).join('');
 	const photoBox = e.photo_url
 		? `<div class="sp-dir-photo" id="sp-dirf-preview" style="background-image:url('${esc(e.photo_url)}')"></div>`
-		: `<div class="sp-dir-photo sp-dir-photo-empty" id="sp-dirf-preview">${esc(dirInitials(e))}</div>`;
+		: `<div class="sp-dir-photo is-empty" id="sp-dirf-preview">${esc(dirInitials(e))}</div>`;
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-dir-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal sp-dir-form">
 			<h3>${isEdit ? 'Edit Employee' : 'Add Employee'}</h3>
 			<div class="sp-dir-form-top">
-				<div class="sp-dir-photo-edit">
+				<div class="sp-stack sp-stack--sm sp-stack--center">
 					${photoBox}
 					<input type="file" id="sp-dirf-photo-input" accept="image/*" hidden>
 					<button type="button" class="unique sp-btn" id="sp-dirf-photo-btn">Photo</button>
@@ -14122,7 +14160,7 @@ function openDirForm(emp) {
 			</div>
 
 			<div class="sp-form-row">
-				<div class="sp-form-group sp-grow2"><label>Home address</label><input type="text" id="sp-dirf-addr" class="sp-input" value="${esc(e.home_address || '')}"></div>
+				<div class="sp-form-group sp-form-group--grow"><label>Home address</label><input type="text" id="sp-dirf-addr" class="sp-input" value="${esc(e.home_address || '')}"></div>
 				<div class="sp-form-group"><label>City</label><input type="text" id="sp-dirf-city" class="sp-input" value="${esc(e.address_city || '')}"></div>
 				<div class="sp-form-group"><label>Zip</label><input type="text" id="sp-dirf-zip" class="sp-input" value="${esc(e.address_zip || '')}"></div>
 			</div>
@@ -14133,10 +14171,10 @@ function openDirForm(emp) {
 				<div class="sp-form-group"><label>Hobbies</label><input type="text" id="sp-dirf-hobbies" class="sp-input" value="${esc(e.hobbies || '')}"></div>
 			</div>
 
-			<div class="sp-form-group"><label>Days off</label><div class="sp-dir-days">${dayChecks}</div></div>
+			<div class="sp-form-group"><label>Days off</label><div class="sp-options sp-options--inline sp-options-days">${dayChecks}</div></div>
 			<div class="sp-form-group"><label>Other info</label><textarea id="sp-dirf-other" class="sp-textarea" rows="2">${esc(e.other_info || '')}</textarea></div>
 
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-dirf-save">${isEdit ? 'Save' : 'Add'}</button>
 				<button type="button" class="unique sp-btn" id="sp-dirf-cancel">Cancel</button>
 				${isEdit ? `<button type="button" class="unique sp-btn sp-btn--danger sp-btn--icon" id="sp-dirf-delete" title="Delete" aria-label="Delete">${spIcon('trash')}</button>` : ''}
@@ -14160,7 +14198,7 @@ function openDirForm(emp) {
 		if (url) {
 			modal.querySelector('#sp-dirf-photo-url').value = url;
 			const prev = modal.querySelector('#sp-dirf-preview');
-			prev.classList.remove('sp-dir-photo-empty');
+			prev.classList.remove('is-empty');
 			prev.textContent = '';
 			prev.style.backgroundImage = `url('${url}')`;
 		}
@@ -14170,7 +14208,7 @@ function openDirForm(emp) {
 		const first = modal.querySelector('#sp-dirf-first').value.trim();
 		const last  = modal.querySelector('#sp-dirf-last').value.trim();
 		if (!first && !last) { spAlert('Please enter a first or last name.'); return; }
-		const days = [...modal.querySelectorAll('.sp-dir-days input:checked')].map(c => c.value);
+		const days = [...modal.querySelectorAll('.sp-options-days input:checked')].map(c => c.value);
 		const sbtn = modal.querySelector('#sp-dirf-save');
 		sbtn.disabled = true; sbtn.textContent = 'Saving…';
 		const r = await spAjax('site_pulse_directory_save', {
@@ -14386,21 +14424,21 @@ async function openJobForm(id) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-job-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal sp-job-form">
 			<h3>${isEdit ? 'Edit Jobsite' : 'Add Jobsite'}</h3>
 			${isEdit && j.status !== 'publish' ? `<p class="sp-help-text">${j.duplicate_of ? 'Held as a draft — it looked like a repeat of a job added in the 48 hours before it.' : 'This jobsite is a draft (not on the website).'}</p>` : ''}
 			<div class="sp-form-row">
-				<div class="sp-form-group sp-grow2"><label>Customer name</label><input type="text" id="sp-jobf-customer" class="sp-input" value="${esc(j.customer || '')}"></div>
+				<div class="sp-form-group sp-form-group--grow"><label>Customer name</label><input type="text" id="sp-jobf-customer" class="sp-input" value="${esc(j.customer || '')}"></div>
 				<div class="sp-form-group"><label>Job date</label><input type="date" id="sp-jobf-date" class="sp-input" value="${esc(j.job_date || defs.date || '')}"></div>
 			</div>
 			<div class="sp-form-row">
-				<div class="sp-form-group sp-grow2"><label>Street address</label><input type="text" id="sp-jobf-address" class="sp-input" value="${esc(j.address || '')}"></div>
+				<div class="sp-form-group sp-form-group--grow"><label>Street address</label><input type="text" id="sp-jobf-address" class="sp-input" value="${esc(j.address || '')}"></div>
 				${_spJobMeta.can_locate ? '<div class="sp-form-group sp-job-locate"><label>&nbsp;</label><button type="button" class="unique sp-btn" id="sp-jobf-locate">Use my location</button></div>' : ''}
 			</div>
 			<div class="sp-form-row">
-				<div class="sp-form-group sp-grow2"><label>City</label><input type="text" id="sp-jobf-city" class="sp-input" value="${esc(j.city || '')}"></div>
+				<div class="sp-form-group sp-form-group--grow"><label>City</label><input type="text" id="sp-jobf-city" class="sp-input" value="${esc(j.city || '')}"></div>
 				<div class="sp-form-group"><label>State</label><input type="text" id="sp-jobf-state" class="sp-input" maxlength="2" value="${esc(j.state || defs.state || '')}"></div>
 				<div class="sp-form-group"><label>Zip</label><input type="text" id="sp-jobf-zip" class="sp-input" value="${esc(j.zip || '')}"></div>
 			</div>
@@ -14417,12 +14455,12 @@ async function openJobForm(id) {
 					<label>Photos <span class="unique sp-help-text">(up to 4 — drag to reorder; the first is the main photo; leave a caption blank and AI writes one)</span></label>
 					<button type="button" class="unique sp-btn" id="sp-jobf-ai-caps">AI Rewrite</button>
 				</div>
-				<div class="sp-job-photos" id="sp-jobf-photos"></div>
+				<div class="sp-grid sp-grid-photos" id="sp-jobf-photos"></div>
 				<input type="file" id="sp-jobf-file" accept="image/*" hidden>
 			</div>
 			<label class="sp-check-row"><input type="checkbox" id="sp-jobf-priority"${j.priority ? ' checked' : ''}> High-priority job (shown first on its pages)</label>
 			${isEdit && j.status !== 'publish' && (_spJobMeta.can_manage || !j.duplicate_of) ? '<label class="sp-check-row"><input type="checkbox" id="sp-jobf-publish"> Publish it to the website</label>' : ''}
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-jobf-save">${isEdit ? 'Save' : 'Add Jobsite'}</button>
 				<button type="button" class="unique sp-btn" id="sp-jobf-cancel">Cancel</button>
 				${isEdit ? `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete" id="sp-jobf-delete" title="Delete" aria-label="Delete" style="margin-left:auto;">${ICON_DELETE}</button>` : ''}
@@ -14446,23 +14484,23 @@ async function openJobForm(id) {
 	let pickSlot = 0;
 	const drawPhotos = () => {
 		photosEl.innerHTML = slots.map((s, i) => s
-			? `<div class="sp-job-photo" data-i="${i}">
-				<div class="sp-job-photo-img" style="background-image:url('${esc(s.url)}')"><button type="button" class="unique sp-thumb-x sp-job-photo-x" data-i="${i}" aria-label="Remove photo">&times;</button></div>
+			? `<div class="sp-photo" data-i="${i}">
+				<div class="sp-photo__img" style="background-image:url('${esc(s.url)}')"><button type="button" class="unique sp-thumb-x sp-photo__x" data-i="${i}" aria-label="Remove photo">&times;</button></div>
 				<input type="text" class="sp-input sp-job-cap" data-i="${i}" placeholder="Caption (optional)" value="${esc(s.caption || '')}">
 			</div>`
-			: `<button type="button" class="unique sp-job-photo sp-job-photo-add" data-i="${i}">${s === undefined ? 'Uploading…' : '+ Photo'}</button>`
+			: `<button type="button" class="unique sp-photo sp-photo--add" data-i="${i}">${s === undefined ? 'Uploading…' : '+ Photo'}</button>`
 		).join('');
 		markUniqueSpans(photosEl);
 	};
 	drawPhotos();
 	photosEl.addEventListener('input', (ev) => { const c = ev.target.closest('.sp-job-cap'); if (c && slots[+c.dataset.i]) slots[+c.dataset.i].caption = c.value; });
 	photosEl.addEventListener('click', async (ev) => {
-		const x = ev.target.closest('.sp-job-photo-x');
+		const x = ev.target.closest('.sp-photo__x');
 		if (x) {
 			if (!await spConfirm('Delete this photo?\n\nWhen you save, it will be permanently deleted from this job and the photos after it will move up a slot.')) return;
 			slots[+x.dataset.i] = null; drawPhotos(); return;
 		}
-		const add = ev.target.closest('.sp-job-photo-add');
+		const add = ev.target.closest('.sp-photo--add');
 		if (add && slots[+add.dataset.i] !== undefined) { pickSlot = +add.dataset.i; fileInput.click(); }
 	});
 	fileInput.addEventListener('change', async () => {
@@ -14479,12 +14517,12 @@ async function openJobForm(id) {
 	// ── Drag a photo onto another slot to swap them (captions travel with their photo) — slot 1 is the
 	// featured image. Pointer events, so it works the same with a mouse or a finger. ──
 	let drag = null;
-	const tileAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && photosEl.contains(el) ? el.closest('.sp-job-photo') : null; };
+	const tileAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && photosEl.contains(el) ? el.closest('.sp-photo') : null; };
 	const clearDrop = () => photosEl.querySelectorAll('.is-drop').forEach(t => t.classList.remove('is-drop'));
 	photosEl.addEventListener('pointerdown', (ev) => {
-		const img = ev.target.closest('.sp-job-photo-img');
-		if (!img || ev.target.closest('.sp-job-photo-x')) return;
-		const tile = img.closest('.sp-job-photo');
+		const img = ev.target.closest('.sp-photo__img');
+		if (!img || ev.target.closest('.sp-photo__x')) return;
+		const tile = img.closest('.sp-photo');
 		drag = { from: +tile.dataset.i, tile, x: ev.clientX, y: ev.clientY, moved: false };
 		ev.preventDefault();
 	});
@@ -14756,11 +14794,12 @@ async function contentTrash(it) {
 	} catch (e) { spAlert('Something went wrong — check your connection and try again.'); }
 }
 
-async function contentUploadPhoto(file, type) {
+async function contentUploadPhoto(file, type, action = 'site_pulse_content_upload', postId = 0) {
 	const fd = new FormData();
-	fd.append('action', 'site_pulse_content_upload');
+	fd.append('action', action);
 	fd.append('nonce', spGetNonce());
 	fd.append('type', type);
+	fd.append('post_id', postId || 0);   // which editor it's for (a save there keeps or deletes it)
 	fd.append('file', file);
 	try {
 		const res  = await fetch(D.ajaxUrl || '/wp-admin/admin-ajax.php', { method: 'POST', credentials: 'same-origin', body: fd });
@@ -14776,7 +14815,6 @@ async function openContentForm(id) {
 	if (!r.success) { spAlert(r.data?.message || 'Could not open that.'); return; }
 	const it = r.data.item;
 	const isEdit = !!id;
-	let photo = it.photo ? { ...it.photo } : null;              // { id, url } | null | undefined (uploading)
 	const single = it.singular || 'Item';
 
 	// Status choices: what this person may do from where the item is now.
@@ -14809,7 +14847,7 @@ async function openContentForm(id) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-wc-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal sp-wc-form">
 			<h3>${isEdit ? 'Edit ' + esc(single) : 'Add ' + esc(single)}</h3>
@@ -14820,20 +14858,12 @@ async function openContentForm(id) {
 				${choices.map(c => `<label class="sp-check-row"><input type="radio" name="sp-wcf-status" value="${c[0]}"${c[0] === cur ? ' checked' : ''}> ${esc(c[1])}</label>`).join('')}
 			</div></div>
 
-			${it.has_photo ? `<div class="sp-form-group"><label>Featured photo</label><div class="sp-evt-photo" id="sp-wcf-photo"></div><input type="file" id="sp-wcf-file" accept="image/*" hidden></div>` : ''}
+			${it.has_photo ? spImageFieldHTML('sp-wcf-photo', 'Thumbnail Image', '(shown in lists and when the page is shared)') : ''}
+			${it.has_header ? spImageFieldHTML('sp-wcf-header', 'Header Image', '(optional: a parallax banner at the top of the page, up to 1920px wide)') : ''}
 
 			<div class="sp-store-section">
 				${anyLayout ? '<p class="sp-help-text">The page design stays exactly as it is. Only the text is editable. The grey tags are buttons, phone numbers and other pieces the site fills in: you can move or delete them, but not change them.</p>' : ''}
-				<div class="sp-toolbar sp-store-rte-bar sp-wc-rte-bar" role="toolbar" aria-label="Formatting">
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="bold" title="Bold"><strong>B</strong></button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="italic" title="Italic"><em>I</em></button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="h2" title="Heading">Heading</button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="h3" title="Subheading">Subheading</button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="insertUnorderedList" title="Bulleted list">&bull; List</button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="insertOrderedList" title="Numbered list">1. List</button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="link" title="Link">Link</button>
-					<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="removeFormat" title="Clear formatting">Clear</button>
-				</div>
+				${spRteBarHTML('sp-wc-rte-bar')}
 				${editorsHtml}
 			</div>
 
@@ -14852,7 +14882,7 @@ async function openContentForm(id) {
 				${it.wp_edit_url ? `<a href="${esc(it.wp_edit_url)}" target="_blank" rel="noopener">Open in WordPress</a>` : ''}
 			</div>
 
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-wcf-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-wcf-cancel">Cancel</button>
 				${it.can_delete ? `<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete" id="sp-wcf-delete" title="Delete" aria-label="Delete" style="margin-left:auto;">${ICON_DELETE}</button>` : ''}
@@ -14867,11 +14897,12 @@ async function openContentForm(id) {
 	const editors = $$('.sp-wc-rte', modal);
 	editors.forEach(el => {
 		const b = it.areas[el.dataset.area].blocks.find(x => String(x.i) === el.dataset.i);
-		el.innerHTML = b ? b.html : '';
-		el.dataset.orig = el.innerHTML;                          // as the browser normalised it: "changed" = differs from this
+		el.innerHTML = spRteToEditor(b ? b.html : '');            // [side-by-side] shows as its images
+		el.dataset.orig = spRteFromEditor(el);                   // as the browser normalised it: "changed" = differs from this
+		spRteHydrate(el);
 	});
 
-	const dirty = () => editors.some(el => el.innerHTML !== el.dataset.orig);
+	const dirty = () => editors.some(el => spRteFromEditor(el) !== el.dataset.orig);
 	const close = async (force) => {
 		if (!force && dirty() && !await spConfirm('Close without saving? Your text changes will be lost.')) return;
 		modal.remove();
@@ -14888,17 +14919,7 @@ async function openContentForm(id) {
 	bar.addEventListener('click', (e) => {
 		const b = e.target.closest('[data-cmd]');
 		if (!b || !active) return;
-		active.focus();
-		const cmd = b.dataset.cmd;
-		if (cmd === 'h2' || cmd === 'h3') {
-			const inIt = document.queryCommandValue('formatBlock').toLowerCase() === cmd;
-			document.execCommand('formatBlock', false, inIt ? 'p' : cmd);
-		} else if (cmd === 'link') {
-			const url = prompt('Link to (web address or /page/):', 'https://');
-			if (url && url !== 'https://') document.execCommand('createLink', false, url);
-		} else {
-			document.execCommand(cmd, false, null);
-		}
+		spRteCommand(active, b.dataset.cmd);
 	});
 	// Paste as plain text: formatting pasted from Word or a web page brings someone else's fonts.
 	editors.forEach(el => el.addEventListener('paste', (e) => {
@@ -14907,28 +14928,9 @@ async function openContentForm(id) {
 		document.execCommand('insertText', false, text);
 	}));
 
-	// ── Featured photo ──
-	const photoEl = q('#sp-wcf-photo'), fileInput = q('#sp-wcf-file');
-	const drawPhoto = () => {
-		if (!photoEl) return;
-		photoEl.innerHTML = photo
-			? `<div class="sp-evt-photo-img" style="background-image:url('${esc(photo.url)}')"><button type="button" class="unique sp-thumb-x sp-job-photo-x" aria-label="Remove photo">&times;</button></div>`
-			: `<button type="button" class="unique sp-job-photo sp-job-photo-add">${photo === undefined ? 'Uploading…' : '+ Photo'}</button>`;
-	};
-	drawPhoto();
-	photoEl?.addEventListener('click', (e) => {
-		if (e.target.closest('.sp-job-photo-x')) { photo = null; drawPhoto(); return; }
-		if (e.target.closest('.sp-job-photo-add') && photo !== undefined) fileInput.click();
-	});
-	fileInput?.addEventListener('change', async () => {
-		const f = fileInput.files && fileInput.files[0];
-		fileInput.value = '';
-		if (!f) return;
-		photo = undefined; drawPhoto();
-		const up = await contentUploadPhoto(f, it.type);
-		photo = up ? { id: up.id, url: up.url } : null;
-		drawPhoto();
-	});
+	// ── Thumbnail (the featured image) + Header image (the full-screen hero; not on pages) ──
+	const thumbField = it.has_photo ? spImageField(modal, 'sp-wcf-photo', it.photo, { add: '+ Thumbnail', upload: (f) => contentUploadPhoto(f, it.type, undefined, it.id) }) : null;
+	const headerField = it.has_header ? spImageField(modal, 'sp-wcf-header', it.header, { add: '+ Header', upload: (f) => contentUploadPhoto(f, it.type, 'site_pulse_content_header_upload', it.id) }) : null;
 
 	q('#sp-wcf-delete')?.addEventListener('click', async () => {
 		if (!await spConfirm(`Delete "${it.title}"?\n\nIt comes off the website. It can still be restored from the WordPress trash.`)) return;
@@ -14941,14 +14943,15 @@ async function openContentForm(id) {
 
 	// ── Save: only the text blocks that changed are sent ──
 	q('#sp-wcf-save').addEventListener('click', async () => {
-		if (photo === undefined) { spAlert('Please wait for the photo to finish uploading.'); return; }
+		if (thumbField?.uploading || headerField?.uploading) { spAlert('Please wait for the image to finish uploading.'); return; }
 		const title = q('#sp-wcf-title').value.trim();
 		if (!title) { spAlert('Give it a title.'); q('#sp-wcf-title').focus(); return; }
 
 		const blocks = {};
 		editors.forEach(el => {
-			if (isEdit && el.innerHTML === el.dataset.orig) return;
-			(blocks[el.dataset.area] = blocks[el.dataset.area] || {})[el.dataset.i] = el.innerHTML;
+			const html = spRteFromEditor(el);                    // thumbnails back to their [side-by-side]
+			if (isEdit && html === el.dataset.orig) return;
+			(blocks[el.dataset.area] = blocks[el.dataset.area] || {})[el.dataset.i] = html;
 		});
 		const data = {
 			id: it.id, type: it.type, title,
@@ -14956,7 +14959,8 @@ async function openContentForm(id) {
 			fingerprint: it.fingerprint,
 			blocks: JSON.stringify(blocks),
 		};
-		if (it.has_photo) data.photo_id = photo ? photo.id : 0;
+		if (thumbField) data.photo_id = thumbField.value ? thumbField.value.id : 0;
+		if (headerField) data.header_id = headerField.value ? headerField.value.id : 0;
 		if (it.has_excerpt) data.excerpt = q('#sp-wcf-excerpt').value;
 		if (it.categories.length) data.cats = JSON.stringify($$('[data-wc-cat]:checked', modal).map(c => parseInt(c.value, 10)));
 		if (it.has_seo) { data.seo_title = q('#sp-wcf-seo-title').value; data.seo_desc = q('#sp-wcf-seo-desc').value; }
@@ -15104,9 +15108,9 @@ async function eventTrash(ev) {
 	} catch (e) { spAlert('Something went wrong — check your connection and try again.'); }
 }
 
-async function eventUploadPhoto(file, postId) {
+async function eventUploadPhoto(file, postId, action = 'site_pulse_events_upload') {
 	const fd = new FormData();
-	fd.append('action', 'site_pulse_events_upload');
+	fd.append('action', action);
 	fd.append('nonce', spGetNonce());
 	fd.append('post_id', postId || 0);
 	fd.append('file', file);
@@ -15132,11 +15136,11 @@ function spEvtBookingHTML(cur, evId) {
 			+ (elsewhere ? ` — linked to “${s.event_title}”` : '');
 		return `<option value="${s.id}"${s.id === cur ? ' selected' : ''}${elsewhere ? ' disabled' : ''}>${esc(label)}</option>`;
 	}).join('');
-	return `<div class="sp-card sp-card--inset sp-evt-book">
+	return `<div class="sp-card sp-card--inset">
 		<div class="sp-form-group">
-			<label for="sp-evtf-booksvc">Booking</label>
-			<select id="sp-evtf-booksvc" class="sp-select"><option value="0">None — nothing to sign up for</option>${opts}</select>
-			<p class="sp-help-text">Let people sign up through an offering from Booking → Offerings (a free RSVP is an offering with no price). The offering sets the dates, seats and price, and this event's dates come from it.${svcs.length ? '' : ' There are no class offerings yet — add one in Booking → Offerings first.'}</p>
+			<label for="sp-evtf-booksvc">Link to a booking</label>
+			<select id="sp-evtf-booksvc" class="sp-select"><option value="0">Not linked: fill in the event below</option>${opts}</select>
+			<p class="sp-help-text">Link a class or event from Booking → ${esc(spTerm('service', true))} so people can sign up (a free RSVP is one with no price). Its name and description fill in here, and its dates, price and seats come from the booking. The description can still be edited.${svcs.length ? '' : ` There are no classes or events to link yet. Add one in Booking → ${esc(spTerm('service', true))} first.`}</p>
 		</div>
 		<div data-sp-evt-bookinfo></div>
 	</div>`;
@@ -15157,6 +15161,7 @@ async function openEventForm(id, copied = false, ctx = {}) {
 	let blocks = (ev.blocks && ev.blocks.length) ? ev.blocks.map(b => ({ ...b })) : [{ s_date: '', e_date: '', s_time: '', e_time: '' }];
 	const rule = Object.assign({ freq: 'weekly', interval: 1, weekdays: [], monthmode: 'weekday', nth: 'first', weekday: 'saturday', monthday: 1, month: 1, start: today, until: '', s_time: '', e_time: '' }, ev.recurrence || {});
 	let photo = ev.photo ? { ...ev.photo } : null;                // { id, url } | null | undefined (uploading)
+	let header = ev.header ? { ...ev.header } : null;             // same shape: the page's full-screen header image
 	const cats = _spEvtMeta.categories || [];
 	const evCats = (ev.categories || []).map(String);
 	const dateType = ['recurring', 'period'].includes(ev.date_type) ? ev.date_type : 'specific';
@@ -15165,15 +15170,16 @@ async function openEventForm(id, copied = false, ctx = {}) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-evt-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal sp-evt-form">
 			<h3>${isEdit ? (canEdit ? 'Edit Event' : 'Event') : 'Add Event'}</h3>
 			${copied ? `<p class="sp-help-text">A copy of the event, saved as a draft so it isn't on the calendar yet. ${ev.book_service ? 'Its booking was copied too (same price and seats, no dates) — give it this run\'s dates under Booking below, then untick draft and save.' : 'Change the dates for this run, then untick draft and save.'}</p>` : ''}
 			${isEdit && ev.status !== 'publish' ? `<p class="sp-help-text">${ev.expired ? 'This event has finished, so it came off the website. Give it a new date and publish it to bring it back.' : 'This event is a draft (not on the website).'}</p>` : ''}
 			<div class="sp-form-group"><label for="sp-evtf-title">Event name</label><input type="text" id="sp-evtf-title" class="sp-input" value="${esc(ev.title || '')}"></div>
+			${_spEvtMeta.booking_on ? spEvtBookingHTML(ev.book_service || 0, id || 0) : ''}
 
-			<p class="sp-help-text" data-sp-evt-booked-dates hidden>The dates come from the booking linked below.</p>
+			<p class="sp-help-text" data-sp-evt-booked-dates hidden>The dates, price and seats come from the linked booking above.</p>
 			<div class="sp-form-group" data-sp-evt-when>
 				<label>When</label>
 				<div class="sp-options">
@@ -15229,24 +15235,19 @@ async function openEventForm(id, copied = false, ctx = {}) {
 			<div class="sp-form-group"><label for="sp-evtf-link">Venue website <span class="unique sp-help-text">(optional)</span></label><input type="url" id="sp-evtf-link" class="sp-input" value="${esc(ev.venue_link || '')}" placeholder="https://"></div>
 
 			<div class="sp-form-group"><label for="sp-evtf-excerpt">Short summary <span class="unique sp-help-text">(shown on event teasers)</span></label><textarea id="sp-evtf-excerpt" class="sp-textarea" rows="2">${esc(ev.excerpt || '')}</textarea></div>
-			<div class="sp-form-group"><label for="sp-evtf-content">Description</label><textarea id="sp-evtf-content" class="sp-textarea" rows="7">${esc(ev.content || '')}</textarea></div>
+			<div class="sp-form-group"><label for="sp-evtf-content">Description</label>${spRteHTML('sp-evtf-content')}</div>
 
-			<div class="sp-form-group">
-				<label>Photo <span class="unique sp-help-text">(shown on the calendar and the event page)</span></label>
-				<div class="sp-evt-photo" id="sp-evtf-photo"></div>
-				<input type="file" id="sp-evtf-file" accept="image/*" hidden>
-			</div>
+			${spImageFieldHTML('sp-evtf-photo', 'Thumbnail Image', '(shown on the calendar and the event page)')}
+			${spImageFieldHTML('sp-evtf-header', 'Header Image', '(optional: a parallax banner at the top of the event page, up to 1920px wide)')}
 
 			${cats.length ? `<div class="sp-form-group"><label>Categories</label><div class="sp-toolbar sp-evt-cats">${cats.map(c => `<label class="sp-check-row"><input type="checkbox" value="${c.id}"${evCats.includes(String(c.id)) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('')}</div></div>` : ''}
-
-			${_spEvtMeta.booking_on ? spEvtBookingHTML(ev.book_service || 0, id || 0) : ''}
 
 			<label class="sp-check-row"><input type="checkbox" id="sp-evtf-featured"${ev.featured ? ' checked' : ''}> Featured (shown in the event teasers on the website)</label>
 			<label class="sp-check-row"><input type="checkbox" id="sp-evtf-draft"${isEdit && ev.status !== 'publish' ? ' checked' : ''}> Keep it as a draft (not on the website yet)</label>
 
 			${isEdit && ev.wp_edit_url ? `<p class="sp-help-text"><a href="${esc(ev.wp_edit_url)}" target="_blank" rel="noopener">Open in WordPress</a> for anything not on this form.</p>` : ''}
 
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				${canEdit ? `<button type="button" class="unique sp-btn sp-btn--primary" id="sp-evtf-save">${isEdit ? 'Save' : 'Add Event'}</button>` : ''}
 				<button type="button" class="unique sp-btn" id="sp-evtf-cancel">${canEdit ? 'Cancel' : 'Close'}</button>
 				${isEdit && canEdit ? '<button type="button" class="unique sp-btn" id="sp-evtf-dup" title="Start a new event from this one">Duplicate</button>' : ''}
@@ -15299,30 +15300,37 @@ async function openEventForm(id, copied = false, ctx = {}) {
 		if (!sid) { box.innerHTML = ''; return; }
 		const svc = (_spEvtMeta.book_services || []).find(s => s.id === sid) || {};
 		const saved = sid === (ev.book_service || 0);
-		let html = '';
+		// Dates, price and seats belong to the booking: shown here, never edited here, so the event
+		// always matches it. They're changed in Booking → Offerings.
+		let html = `<div class="sp-meta"><span><strong>${esc(svc.price || 'Free')}</strong>${svc.series && svc.price && svc.price !== 'Free' ? ' for all dates' : ''}</span>`
+			+ (svc.capacity ? `<span><strong>${svc.capacity}</strong> ${svc.capacity === 1 ? 'spot' : 'spots'}</span>` : '')
+			+ `<span>Change dates, price and seats in Booking → ${esc(spTerm('service', true))}</span></div>`;
 		if (saved) {
 			html += bookDates.length
-				? `<div class="sp-evt-book-dates"><div class="sp-help-text">Upcoming dates</div>${bookDates.map(s => `<div class="sp-evt-book-date"><div>${esc(s.label)} · ${esc(s.time)}</div><div>${s.seats_taken} of ${s.capacity} booked</div></div>`).join('')}</div>`
-				: '<p class="sp-help-text">This booking has no upcoming dates yet.</p>';
+				? `<div class="sp-pairs"><div class="sp-help-text"><strong>Upcoming dates</strong></div>${bookDates.map(s => `<div class="sp-pairs__row"><div>${esc(s.label)} · ${esc(s.time)}</div><div>${s.seats_taken} of ${s.capacity} booked</div></div>`).join('')}</div>`
+				: `<p class="sp-help-text">This booking has no upcoming dates yet. Add them in Booking → ${esc(spTerm('service', true))}.</p>`;
 		} else {
-			html += '<p class="sp-help-text">Its dates show here, and on the calendar, once you save.</p>';
-		}
-		if (_spEvtMeta.book_admin && typeof spBookScheduleForm === 'function') {
-			html += `<div class="sp-toolbar"><button type="button" class="unique sp-btn sp-btn--sm" data-sp-evt-bookdates>${spIcon('calendar')} ${saved && bookDates.length ? 'Edit dates' : 'Add dates'}</button></div>`;
+			html += `<p class="sp-help-text">${svc.upcoming ? `${svc.upcoming} upcoming ${svc.upcoming === 1 ? 'date' : 'dates'}. They` : 'Its dates'} show here, and on the calendar, once you save.</p>`;
 		}
 		box.innerHTML = html;
-		const btn = box.querySelector('[data-sp-evt-bookdates]');
-		if (btn) btn.addEventListener('click', () => spBookScheduleForm(sid, {
-			name: svc.name,
-			onDone: async () => {
-				if (!saved || !id) return;
-				const r = await spAjax('site_pulse_events_get', { id });
-				if (r.success) { bookDates = r.data.event.book_dates || []; drawBookInfo(); }
-			},
-		}));
+		markUniqueSpans(box);
+	};
+	// Picking a booking fills the event in from it: the name (when there isn't one yet) and the
+	// description (asking first if a different one was already written). Both stay editable.
+	const fillFromBooking = async () => {
+		const svc = (_spEvtMeta.book_services || []).find(s => s.id === +(bookSel.value || 0));
+		if (!svc) return;
+		const title = q('#sp-evtf-title');
+		if (!title.value.trim()) title.value = svc.name || '';
+		const desc = q('#sp-evtf-content');
+		if (!svc.description || !desc) return;
+		const mine = spRteValue(desc);
+		if (mine && spRteText(mine) !== spRteText(svc.description)
+			&& !await spConfirm({ title: 'Use the booking’s description?', text: `Replace the description you’ve written with the one from “${svc.name}”? You can still edit it afterwards.`, ok: 'Replace It', cancel: 'Keep Mine' })) return;
+		spRteFill(desc, svc.description);
 	};
 	if (bookSel) {
-		bookSel.addEventListener('change', () => { drawBookInfo(); syncPanes(); });
+		bookSel.addEventListener('change', () => { drawBookInfo(); syncPanes(); fillFromBooking(); });
 		drawBookInfo();
 	}
 	q('#sp-evtf-dup')?.addEventListener('click', async () => {
@@ -15357,39 +15365,21 @@ async function openEventForm(id, copied = false, ctx = {}) {
 	q('#sp-evtf-monthmode').addEventListener('change', syncPanes);
 	syncPanes();
 
-	// ── Photo (one: the featured image) ──
-	const photoEl = q('#sp-evtf-photo'), fileInput = q('#sp-evtf-file');
-	const drawPhoto = () => {
-		photoEl.innerHTML = photo
-			? `<div class="sp-evt-photo-img" style="background-image:url('${esc(photo.url)}')">${canEdit ? '<button type="button" class="unique sp-thumb-x sp-job-photo-x" aria-label="Remove photo">&times;</button>' : ''}</div>`
-			: (canEdit ? `<button type="button" class="unique sp-job-photo sp-job-photo-add">${photo === undefined ? 'Uploading…' : '+ Photo'}</button>` : '<span class="sp-help-text">No photo</span>');
-		markUniqueSpans(photoEl);
-	};
-	drawPhoto();
-	photoEl.addEventListener('click', (e) => {
-		if (e.target.closest('.sp-job-photo-x')) { photo = null; drawPhoto(); return; }
-		if (e.target.closest('.sp-job-photo-add') && photo !== undefined) fileInput.click();
-	});
-	fileInput.addEventListener('change', async () => {
-		const f = fileInput.files && fileInput.files[0];
-		fileInput.value = '';
-		if (!f) return;
-		photo = undefined; drawPhoto();
-		const up = await eventUploadPhoto(f, id);
-		photo = up ? { id: up.id, url: up.url } : null;
-		drawPhoto();
-	});
+	// ── Thumbnail (the featured image) + Header image (the page's full-screen hero, uploaded at up to 1920px) ──
+	const thumbField = spImageField(modal, 'sp-evtf-photo', photo, { add: '+ Thumbnail', none: 'No thumbnail image', canEdit, upload: (f) => eventUploadPhoto(f, id) });
+	const headerField = spImageField(modal, 'sp-evtf-header', header, { add: '+ Header', none: 'No header image', canEdit, upload: (f) => eventUploadPhoto(f, id, 'site_pulse_events_header_upload') });
 
 	if (!canEdit) {
 		modal.querySelectorAll('input, select, textarea').forEach(el => { el.disabled = true; });
 		q('#sp-evtf-add-block').hidden = true;
 		markUniqueSpans(modal);
+		spRteFill(q('#sp-evtf-content'), ev.content, false);   // read-only
 		return;
 	}
 
 	// ── Save ──
 	q('#sp-evtf-save').addEventListener('click', async () => {
-		if (photo === undefined) { spAlert('Please wait for the photo to finish uploading.'); return; }
+		if (thumbField.uploading || headerField.uploading) { spAlert('Please wait for the image to finish uploading.'); return; }
 		const val = (sel) => q(sel).value.trim();
 		const type = modal.querySelector('input[name="sp-evtf-type"]:checked')?.value || 'specific';
 		const title = val('#sp-evtf-title');
@@ -15427,10 +15417,11 @@ async function openEventForm(id, copied = false, ctx = {}) {
 			location: val('#sp-evtf-location'),
 			venue_link: val('#sp-evtf-link'),
 			excerpt: val('#sp-evtf-excerpt'),
-			content: q('#sp-evtf-content').value,
+			content: spRteValue(q('#sp-evtf-content')),
 			featured: q('#sp-evtf-featured').checked ? 1 : 0,
 			status: q('#sp-evtf-draft').checked ? 'draft' : 'publish',
-			photo_id: photo ? photo.id : 0,
+			photo_id: thumbField.value ? thumbField.value.id : 0,
+			header_id: headerField.value ? headerField.value.id : 0,
 		};
 		if (cats.length) data.categories = JSON.stringify([...modal.querySelectorAll('.sp-evt-cats input:checked')].map(c => +c.value));
 		if (bookSel) data.book_service = +(bookSel.value || 0);
@@ -15453,6 +15444,7 @@ async function openEventForm(id, copied = false, ctx = {}) {
 	});
 
 	markUniqueSpans(modal);
+	spRteFill(q('#sp-evtf-content'), ev.content);   // after markUniqueSpans, which would rewrite its spans
 }
 
 
@@ -15723,27 +15715,27 @@ async function loadCmConversations() {
 	if (!list) return;
 	try {
 		const res = await spAjax('site_pulse_cm_conversations', {});
-		if (!res.success) { list.innerHTML = '<div class="sp-msg-empty">Could not load messages.</div>'; return; }
+		if (!res.success) { list.innerHTML = '<div class="sp-empty sp-empty-msg">Could not load messages.</div>'; return; }
 		_spCmManage = !!res.data.can_manage;
 		updateCmBadge(res.data.unread || 0);
 		const convos = res.data.conversations || [];
-		if (!convos.length) { list.innerHTML = '<div class="sp-msg-empty">No customer messages yet.</div>'; return; }
+		if (!convos.length) { list.innerHTML = '<div class="sp-empty sp-empty-msg">No customer messages yet.</div>'; return; }
 		list.innerHTML = convos.map(c => {
 			const plat = c.platform === 'instagram' ? 'Instagram' : 'Facebook';
 			return `<button type="button" class="unique sp-msg-convo${c.id === _spCm.cid ? ' active' : ''}${c.unread ? ' unread' : ''}" data-cid="${c.id}">
 				${spMsgAvatar(c.customer_name, '')}
 				<div class="sp-msg-convo-main">
-					<div class="sp-msg-convo-top"><span class="sp-msg-convo-name">${esc(c.customer_name)}</span><span class="unique sp-cm-tag sp-cm-${c.platform}">${plat}</span>${c.unread ? '<span class="sp-count">New</span>' : ''}</div>
+					<div class="sp-msg-convo-top"><span class="sp-msg-convo-name">${esc(c.customer_name)}</span><span class="unique sp-chip sp-chip-platform" data-platform="${esc(c.platform)}">${plat}</span>${c.unread ? '<span class="sp-count">New</span>' : ''}</div>
 					<div class="sp-msg-convo-preview">${esc((c.last_text || '').slice(0, 60))}</div>
 					${c.page_name ? `<div class="sp-meta"><span>${esc(c.page_name)}</span></div>` : ''}
 				</div>
 			</button>`;
 		}).join('');
 		$$('.sp-msg-convo', list).forEach(b => b.addEventListener('click', () => openCmConversation(parseInt(b.dataset.cid, 10))));
-	} catch (e) { list.innerHTML = '<div class="sp-msg-empty">Error loading messages.</div>'; }
+	} catch (e) { list.innerHTML = '<div class="sp-empty sp-empty-msg">Error loading messages.</div>'; }
 }
 
-function renderCmThreadEmpty() { const t = $('#sp-cm-thread'); if (t) t.innerHTML = '<div class="sp-msg-empty">Select a conversation.</div>'; }
+function renderCmThreadEmpty() { const t = $('#sp-cm-thread'); if (t) t.innerHTML = '<div class="sp-empty sp-empty-msg">Select a conversation.</div>'; }
 
 async function openCmConversation(cid) {
 	_spCm.cid = cid;
@@ -15752,11 +15744,11 @@ async function openCmConversation(cid) {
 	thread.innerHTML = '<div class="sp-loading"></div>';
 	try {
 		const res = await spAjax('site_pulse_cm_thread', { conversation_id: cid });
-		if (!res.success) { thread.innerHTML = '<div class="sp-msg-empty">Could not load.</div>'; return; }
+		if (!res.success) { thread.innerHTML = '<div class="sp-empty sp-empty-msg">Could not load.</div>'; return; }
 		renderCmThread(res.data);
 		$('#sp-cm-messenger')?.classList.add('thread-open');
 		loadCmConversations();
-	} catch (e) { thread.innerHTML = '<div class="sp-msg-empty">Error.</div>'; }
+	} catch (e) { thread.innerHTML = '<div class="sp-empty sp-empty-msg">Error.</div>'; }
 }
 
 async function refreshCmThread(cid) {
@@ -15768,11 +15760,11 @@ function renderCmThread(data) {
 	if (!thread) return;
 	const c = data.conversation || {};
 	const plat = c.platform === 'instagram' ? 'Instagram' : 'Facebook';
-	let html = '<div class="sp-card-header sp-header sp-msg-thread-header">';
+	let html = '<div class="sp-msg-thread-header">';
 	html += `<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-msg-back sp-cm-back" aria-label="Back to messages">${spIcon('arrow-l')}</button>`;
 	html += spMsgAvatar(c.customer_name, '');
 	html += `<div class="sp-msg-thread-heading"><div class="sp-msg-thread-title-wrap"><span class="sp-msg-thread-title">${esc(c.customer_name)}</span></div>`
-		+ `<div class="sp-meta"><span class="unique sp-chip sp-cm-tag sp-cm-${c.platform}">${plat}</span>${c.page_name ? `<span>${esc(c.page_name)}</span>` : ''}</div></div>`;
+		+ `<div class="sp-meta"><span class="unique sp-chip sp-chip-platform" data-platform="${esc(c.platform)}">${plat}</span>${c.page_name ? `<span>${esc(c.page_name)}</span>` : ''}</div></div>`;
 	html += '</div><div class="sp-msg-bubbles" id="sp-cm-bubbles">';
 	(data.messages || []).forEach(m => {
 		const mine = m.direction === 'out';
@@ -15781,8 +15773,8 @@ function renderCmThread(data) {
 	html += '</div>';
 	if (data.can_manage) {
 		html += data.reply_open
-			? '<div class="sp-msg-composer sp-card-footer"><textarea class="unique sp-input sp-msg-input" id="sp-cm-input" rows="1" placeholder="Reply…"></textarea><button type="button" class="unique sp-btn sp-btn--primary" id="sp-cm-send">Send</button></div>'
-			: '<div class="sp-msg-composer sp-card-footer"><span class="sp-meta"><span>The 24-hour reply window has closed. Meta only allows a reply within 24 hours of the customer’s last message.</span></span></div>';
+			? '<div class="sp-msg-composer"><textarea class="unique sp-input sp-msg-input" id="sp-cm-input" rows="1" placeholder="Reply…"></textarea><button type="button" class="unique sp-btn sp-btn--primary" id="sp-cm-send">Send</button></div>'
+			: '<div class="sp-msg-composer"><span class="sp-meta"><span>The 24-hour reply window has closed. Meta only allows a reply within 24 hours of the customer’s last message.</span></span></div>';
 	}
 	thread.innerHTML = html;
 	markUniqueSpans(thread);
@@ -17613,7 +17605,7 @@ function spEditSurvey(s) {
 		`<div><label class="sp-field-label">${label}</label><input type="${type}" class="sp-input ${cls}" value="${esc(val || '')}"></div>`;
 
 	let html = '<div class="sp-card sp-report-form-wrap">';
-	html += '<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Edit Comment Card</h3><button type="button" class="unique sp-btn sp-sve-cancel">Cancel</button></div>';
+	html += '<div class="sp-card__head sp-card__head--band"><h3>Edit Comment Card</h3><button type="button" class="unique sp-btn sp-sve-cancel">Cancel</button></div>';
 	html += '<div class="sp-grid sp-grid--wide">';
 	html += field('Location', 'sp-sve-location', s.location);
 	html += field('Visit date', 'sp-sve-visit', (s.visit_date || '').slice(0, 10), 'date');
@@ -17629,7 +17621,7 @@ function spEditSurvey(s) {
 	html += `<textarea class="sp-input sp-sve-comments" rows="3">${esc(s.comments || '')}</textarea>`;
 	html += '<label class="sp-field-label">Ratings</label>';
 	html += '<div class="sp-pairs sp-pairs--columns">' + dimKeys.map(ratingSel).join('') + '</div>';
-	html += '<div class="sp-report-form-actions">';
+	html += '<div class="sp-actions sp-actions--form">';
 	html += '<button type="button" class="unique sp-btn sp-btn--primary sp-sve-save">Save</button>';
 	html += '<button type="button" class="unique sp-btn sp-sve-cancel">Cancel</button>';
 	html += '</div>';
@@ -17780,10 +17772,10 @@ function spImportFieldLabel(templateId, key) {
 function renderImportRow(row, i) {
 	const tplName = esc(spImportTemplate(row.templateId)?.name || 'Report');
 	if (row.status === 'parsing') {
-		return `<div class="sp-card sp-import-card" data-i="${i}"><div class="sp-import-card-head"><span class="unique sp-import-fname">${esc(row.fileName)}</span><span class="unique sp-import-status">Reading as ${tplName}…</span></div><div class="sp-loading"></div></div>`;
+		return `<div class="sp-card sp-import-card" data-i="${i}"><div class="sp-card__head sp-card__head-import"><span class="unique sp-import-fname">${esc(row.fileName)}</span><span class="unique sp-import-status">Reading as ${tplName}…</span></div><div class="sp-loading"></div></div>`;
 	}
 	if (row.status === 'error') {
-		return `<div class="sp-card sp-import-card sp-import-card-error" data-i="${i}"><div class="sp-import-card-head"><span class="unique sp-import-fname">${esc(row.fileName)}</span><button type="button" class="unique sp-btn sp-import-remove" data-i="${i}">Remove</button></div><div class="sp-import-err">${esc(row.error)}</div></div>`;
+		return `<div class="sp-card sp-import-card is-error" data-i="${i}"><div class="sp-card__head sp-card__head-import"><span class="unique sp-import-fname">${esc(row.fileName)}</span><button type="button" class="unique sp-btn sp-import-remove" data-i="${i}">Remove</button></div><div class="sp-import-err">${esc(row.error)}</div></div>`;
 	}
 
 	const d         = row.data || {};
@@ -17798,11 +17790,11 @@ function renderImportRow(row, i) {
 
 	const ansKeys  = Object.keys(ans);
 	const ansRows  = ansKeys.length
-		? ansKeys.map(k => `<div class="sp-import-ans-row"><span class="unique sp-import-ans-label">${esc(spImportFieldLabel(row.templateId, k))}</span><span class="unique sp-import-ans-val">${esc(Array.isArray(ans[k]) ? ans[k].join(', ') : String(ans[k]))}</span></div>`).join('')
-		: '<div class="sp-import-ans-row">No fields were extracted.</div>';
+		? ansKeys.map(k => `<div class="sp-pairs__row"><span class="unique sp-pairs__label">${esc(spImportFieldLabel(row.templateId, k))}</span><span class="unique sp-pairs__value">${esc(Array.isArray(ans[k]) ? ans[k].join(', ') : String(ans[k]))}</span></div>`).join('')
+		: '<div class="sp-pairs__row">No fields were extracted.</div>';
 
 	return `<div class="sp-card sp-import-card" data-i="${i}">` +
-		'<div class="sp-import-card-head">' +
+		'<div class="sp-card__head sp-card__head-import">' +
 			`<label class="sp-import-inc"><input type="checkbox" class="sp-import-include" data-i="${i}" ${row.include ? 'checked' : ''}> <span class="unique sp-import-fname">${esc(row.fileName)}</span></label>` +
 			warn +
 			`<button type="button" class="unique sp-btn sp-import-remove" data-i="${i}">Remove</button>` +
@@ -17814,7 +17806,7 @@ function renderImportRow(row, i) {
 			`<label class="sp-field sp-field__label"><span>Period start</span><input type="date" class="sp-input sp-import-start" data-i="${i}" value="${esc(row.periodStart)}"></label>` +
 			`<label class="sp-field sp-field__label"><span>Period end</span><input type="date" class="sp-input sp-import-end" data-i="${i}" value="${esc(row.periodEnd)}"></label>` +
 		'</div>' +
-		`<details class="sp-import-details"><summary>Extracted values (${ansKeys.length})</summary><div class="sp-import-ans">${ansRows}</div></details>` +
+		`<details class="sp-import-details"><summary>Extracted values (${ansKeys.length})</summary><div class="sp-pairs sp-pairs-import">${ansRows}</div></details>` +
 	'</div>';
 }
 
@@ -17964,10 +17956,10 @@ function renderCardRows() {
 
 function renderCardRow(row, i) {
 	if (row.status === 'parsing') {
-		return `<div class="sp-card sp-import-card" data-i="${i}"><div class="sp-import-card-head"><span class="unique sp-import-fname">${esc(row.fileName)}</span><span class="unique sp-import-status">Reading…</span></div><div class="sp-loading"></div></div>`;
+		return `<div class="sp-card sp-import-card" data-i="${i}"><div class="sp-card__head sp-card__head-import"><span class="unique sp-import-fname">${esc(row.fileName)}</span><span class="unique sp-import-status">Reading…</span></div><div class="sp-loading"></div></div>`;
 	}
 	if (row.status === 'error') {
-		return `<div class="sp-card sp-import-card sp-import-card-error" data-i="${i}"><div class="sp-import-card-head"><span class="unique sp-import-fname">${esc(row.fileName)}</span><button type="button" class="unique sp-btn sp-card-import-remove" data-i="${i}">Remove</button></div><div class="sp-import-err">${esc(row.error)}</div></div>`;
+		return `<div class="sp-card sp-import-card is-error" data-i="${i}"><div class="sp-card__head sp-card__head-import"><span class="unique sp-import-fname">${esc(row.fileName)}</span><button type="button" class="unique sp-btn sp-card-import-remove" data-i="${i}">Remove</button></div><div class="sp-import-err">${esc(row.error)}</div></div>`;
 	}
 
 	const d          = row.data || {};
@@ -17979,19 +17971,19 @@ function renderCardRow(row, i) {
 	const locOpts = '<option value="">— Select Location —</option>' + locs.map(l => `<option value="${esc(l.name)}"${l.name === row.location ? ' selected' : ''}>${esc(l.name)}</option>`).join('');
 
 	const ratingRows = ratingKeys.length
-		? ratingKeys.map(k => { const n = Math.max(0, Math.min(5, parseInt(ratings[k], 10) || 0)); return `<div class="sp-import-ans-row"><span class="unique sp-import-ans-label">${esc(spCardDimLabel(k))}</span><span class="unique sp-import-ans-val">${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n})</span></div>`; }).join('')
-		: '<div class="sp-import-ans-row">No ratings were read.</div>';
+		? ratingKeys.map(k => { const n = Math.max(0, Math.min(5, parseInt(ratings[k], 10) || 0)); return `<div class="sp-pairs__row"><span class="unique sp-pairs__label">${esc(spCardDimLabel(k))}</span><span class="unique sp-pairs__value">${'★'.repeat(n)}${'☆'.repeat(5 - n)} (${n})</span></div>`; }).join('')
+		: '<div class="sp-pairs__row">No ratings were read.</div>';
 
 	const extra = [
 		d.experience ? `Experience: ${esc(d.experience)}` : '',
 		(d.address || d.city || d.state || d.zip) ? `Address: ${esc([d.address, d.city, d.state, d.zip].filter(Boolean).join(', '))}` : '',
 		d.referral ? `Referral: ${esc(d.referral)}` : '',
-	].filter(Boolean).map(t => `<div class="sp-import-ans-row">${t}</div>`).join('');
+	].filter(Boolean).map(t => `<div class="sp-pairs__row">${t}</div>`).join('');
 
 	const warn = !row.location ? '<span class="unique sp-import-warn">needs location</span>' : '';
 
 	return `<div class="sp-card sp-import-card" data-i="${i}">` +
-		'<div class="sp-import-card-head">' +
+		'<div class="sp-card__head sp-card__head-import">' +
 			`<label class="sp-import-inc"><input type="checkbox" class="sp-card-import-include" data-i="${i}" ${row.include ? 'checked' : ''}> <span class="unique sp-import-fname">${esc(row.fileName)}</span></label>` +
 			warn +
 			(avg !== null ? `<span class="unique sp-import-detected">avg ${avg.toFixed(1)}★</span>` : '') +
@@ -18004,7 +17996,7 @@ function renderCardRow(row, i) {
 			`<label class="sp-field sp-field__label"><span>Phone</span><input type="text" class="sp-input sp-card-phone" data-i="${i}" value="${esc(row.phone)}"></label>` +
 			`<label class="sp-field sp-field__label"><span>Email</span><input type="text" class="sp-input sp-card-email" data-i="${i}" value="${esc(row.email)}"></label>` +
 		'</div>' +
-		`<details class="sp-import-details"><summary>Ratings &amp; comments (${ratingKeys.length})</summary><div class="sp-import-ans">${ratingRows}${extra}${d.comments ? `<div class="sp-import-ans-row sp-card-comments"><em>${esc(d.comments)}</em></div>` : ''}</div></details>` +
+		`<details class="sp-import-details"><summary>Ratings &amp; comments (${ratingKeys.length})</summary><div class="sp-pairs sp-pairs-import">${ratingRows}${extra}${d.comments ? `<div class="sp-pairs__row sp-card-comments"><em>${esc(d.comments)}</em></div>` : ''}</div></details>` +
 	'</div>';
 }
 
@@ -18446,14 +18438,14 @@ function openLegMilesEditor(el) {
 	const reason = el.dataset.reason || '';
 
 	const modal = document.createElement('div');
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal">
 			<h3>Adjust Trip Miles</h3>
 			<p class="sp-text-secondary">Calculated distance for this trip: <strong>${mileageNumFmt(base)} mi</strong>. Enter the actual miles driven — the difference is recorded as an adjustment.</p>
 			<div class="sp-form-group"><label>Actual miles</label><input type="number" step="0.01" min="0" id="sp-leg-miles" class="sp-input" value="${(base + adj).toFixed(2)}"></div>
 			<div class="sp-form-group"><label>Reason for change</label><input type="text" id="sp-leg-reason" class="sp-input" value="${esc(reason)}" placeholder="e.g. detour around road closure"></div>
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-leg-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-leg-cancel">Cancel</button>
 			</div>
@@ -19092,7 +19084,7 @@ function renderMileageStops(stops, autoReturn = true, purposes = [], tolls = [],
 		// Type-to-search location picker: visible input + hidden id (read by readMileageStops).
 		html += '<div class="sp-field"><span class="sp-field__label">Location</span><div class="sp-combo sp-mileage-stop-loc-wrap">';
 		if (isMobile) {
-			html += `<select class="sp-select sp-mileage-stop-loc${stopId ? '' : ' sp-loc-empty'}" aria-label="Stop ${idx + 1} location">${locOptionsHtml(stopId)}</select>`;
+			html += `<select class="sp-select sp-mileage-stop-loc${stopId ? '' : ' is-empty'}" aria-label="Stop ${idx + 1} location">${locOptionsHtml(stopId)}</select>`;
 		} else {
 			html += `<input type="text" class="sp-input sp-combo-input sp-mileage-stop-loc" aria-label="Stop ${idx + 1} location" list="sp-mileage-loc-list" placeholder="Choose a location" autocomplete="off" value="${esc(selLabel)}">`;
 		}
@@ -19101,7 +19093,7 @@ function renderMileageStops(stops, autoReturn = true, purposes = [], tolls = [],
 		// "Charge To": which store this leg's mileage is billed to. Required per leg — an empty one
 		// keeps the day Pending. Greyed like a placeholder until a store is picked.
 		const chargeTo = chargeTos[idx] != null ? String(chargeTos[idx]) : '';
-		html += `<label class="sp-field"><span class="sp-field__label">Charge to</span><select class="sp-select sp-mileage-charge sp-mileage-stop-charge${chargeTo === '' ? ' sp-charge-empty' : ''}">${mileageChargeOptionsHtml(chargeTo)}</select></label>`;
+		html += `<label class="sp-field"><span class="sp-field__label">Charge to</span><select class="sp-select sp-mileage-charge sp-mileage-stop-charge${chargeTo === '' ? ' is-empty' : ''}">${mileageChargeOptionsHtml(chargeTo)}</select></label>`;
 		// Business purpose. (Tolls are no longer flagged here — they're matched from the driver's
 		// uploaded toll CSV in Reconcile Tolls.)
 		html += '<div class="sp-field sp-mileage-stop-purpose-cell"><span class="sp-field__label">Business purpose</span>';
@@ -19152,7 +19144,7 @@ function renderMileageStops(stops, autoReturn = true, purposes = [], tolls = [],
 		html += `<input type="hidden" class="sp-mileage-end-select" value="${endLoc || 0}">`;
 		html += '</div>';
 		// The drive home is also charged to a store — required, same as the stops above.
-		html += `<label class="sp-field"><span class="sp-field__label">Charge the drive home to</span><select class="sp-select sp-mileage-charge sp-mileage-end-charge${endCharge === '' ? ' sp-charge-empty' : ''}">${mileageChargeOptionsHtml(endCharge)}</select></label>`;
+		html += `<label class="sp-field"><span class="sp-field__label">Charge the drive home to</span><select class="sp-select sp-mileage-charge sp-mileage-end-charge${endCharge === '' ? ' is-empty' : ''}">${mileageChargeOptionsHtml(endCharge)}</select></label>`;
 		html += `<div class="sp-step__foot"><label class="sp-mileage-trailer-toggle" title="Check if a trailer was pulled on the drive home — the extra trailer rate per mile is added."><input type="checkbox" class="sp-mileage-end-trailer"${endTrailer ? ' checked' : ''}><span>Pulled a trailer</span></label></div>`;
 		html += '</div></li>';
 	}
@@ -19178,7 +19170,7 @@ function renderMileageStops(stops, autoReturn = true, purposes = [], tolls = [],
 			const hidden = row?.querySelector('.sp-mileage-stop-select');
 			const id = resolveLocId(inp.value);
 			if (hidden) hidden.value = id;
-			if (inp.tagName === 'SELECT') inp.classList.toggle('sp-loc-empty', !id); // mobile required-field cue
+			if (inp.tagName === 'SELECT') inp.classList.toggle('is-empty', !id); // mobile required-field cue
 			// When a destination with pinned purposes is picked, pre-fill the (empty) purpose.
 			const purposeInput = row?.querySelector('.sp-mileage-stop-purpose');
 			if (id && purposeInput && !purposeInput.value.trim()) {
@@ -19262,7 +19254,7 @@ function renderMileageStops(stops, autoReturn = true, purposes = [], tolls = [],
 	// Picking a "Charge To" just needs to persist (doesn't affect totals). Toggle the placeholder
 	// grey when it returns to empty. Covers both the stop rows and the END drive-home row.
 	$$('.sp-mileage-charge', wrap).forEach(sel => sel.addEventListener('change', () => {
-		sel.classList.toggle('sp-charge-empty', sel.value === '');
+		sel.classList.toggle('is-empty', sel.value === '');
 		queueMileageAutoSave();
 	}));
 	// Per-stop notes just need to persist as they're typed.
@@ -19403,9 +19395,9 @@ function startMileageVoice() {
 		if (inp && text) inp.value = inp.value ? `${inp.value}, ${text}` : text;
 	};
 	rec.onerror = () => {};
-	rec.onend = () => mic?.classList.remove('sp-mic-active');
-	mic?.classList.add('sp-mic-active');
-	try { rec.start(); } catch (e) { mic?.classList.remove('sp-mic-active'); }
+	rec.onend = () => mic?.classList.remove('is-listening');
+	mic?.classList.add('is-listening');
+	try { rec.start(); } catch (e) { mic?.classList.remove('is-listening'); }
 }
 
 // Auto-writes a defensible trip summary from the current stops + their purposes,
@@ -19468,7 +19460,7 @@ function showAddLocationModal() {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-mileage-loc-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal">
 			<h3>Add a New Location</h3>
@@ -19482,7 +19474,7 @@ function showAddLocationModal() {
 			<div class="sp-form-group"><label>Business or personal</label><select id="sp-loc-business" class="sp-select"><option value="1">Business</option><option value="0">Personal</option></select></div>
 			<div class="sp-form-group"><label>Notes (optional)</label><textarea id="sp-loc-notes" class="sp-textarea" rows="2"></textarea></div>
 			${globalRow}
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-loc-submit">${actionLabel}</button>
 				<button type="button" class="unique sp-btn" id="sp-loc-cancel">Cancel</button>
 			</div>
@@ -19532,7 +19524,7 @@ function showAdminAddLocationModal(onSaved) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-mileage-admin-addloc-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal">
 			<h3>Add Destination</h3>
@@ -19545,7 +19537,7 @@ function showAdminAddLocationModal(onSaved) {
 			</div>
 			<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="sp-form-group"><label>Business or personal</label><select id="sp-addloc-business" class="sp-select"><option value="1">Business</option><option value="0">Personal</option></select></div><div class="sp-form-group"><label>Charge To / code <span class="unique sp-text-secondary" style="font-weight:400;">(optional)</span></label><input type="text" id="sp-addloc-code" class="sp-input" placeholder="e.g. 1042"></div></div>
 			<div class="sp-form-group"><label>Notes (optional)</label><textarea id="sp-addloc-notes" class="sp-textarea" rows="2"></textarea></div>
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-addloc-submit">Add Destination</button>
 				<button type="button" class="unique sp-btn" id="sp-addloc-cancel">Cancel</button>
 			</div>
@@ -19589,7 +19581,7 @@ function showEditLocationModal(loc, onSaved) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-mileage-editloc-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal">
 			<h3>Edit Location</h3>
@@ -19604,7 +19596,7 @@ function showEditLocationModal(loc, onSaved) {
 				<div class="sp-form-group"><label>Notes</label><textarea id="sp-editloc-notes" class="sp-textarea" rows="2">${esc(loc.notes || '')}</textarea></div>
 			<div class="sp-form-group"><label>Pinned purposes <span class="unique sp-text-secondary" style="font-weight:400;">(one per line — first one pre-fills the purpose when this place is chosen)</span></label><textarea id="sp-editloc-pinned" class="sp-textarea" rows="3" placeholder="Store visit&#10;Manager meeting">${esc(pinned)}</textarea></div>
 			<div class="sp-form-group"><label>Marker image URL <span class="unique sp-text-secondary" style="font-weight:400;">(optional — overrides this location type's default marker on the map; blank = use the default)</span></label><input type="text" id="sp-editloc-marker" class="sp-input" value="${esc(loc.marker_icon || '')}" placeholder="https://rovin.work/wp-content/uploads/brand-logo.png"></div>
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-editloc-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-editloc-cancel">Cancel</button>
 				<button type="button" class="unique sp-btn sp-btn--icon sp-btn--sm sp-icon-delete" id="sp-editloc-delete" title="Delete" aria-label="Delete" style="margin-left:auto;">${ICON_DELETE}</button>
@@ -19774,10 +19766,11 @@ function renderTollDays(data) {
 		status.className = 'sp-notice';
 		if (!days.length) {
 			status.textContent = `Found ${data.total_txns} charge${data.total_txns !== 1 ? 's' : ''}, but none fall on a day you logged a trip — nothing to analyze.`;
-			wrap.innerHTML = '';
+			wrap.innerHTML = tollNoTripHtml(data.no_trip);
+			markUniqueSpans(wrap);
 			return;
 		}
-		const ign = data.ignored_count ? ` ${data.ignored_count} charge${data.ignored_count !== 1 ? 's' : ''} on non-trip days ${data.ignored_count !== 1 ? 'were' : 'was'} ignored.` : '';
+		const ign = data.ignored_count ? ` ${data.ignored_count} charge${data.ignored_count !== 1 ? 's' : ''} on days with no trip ${data.ignored_count !== 1 ? 'were' : 'was'} set aside (listed at the bottom).` : '';
 		const cleaned = (data.skipped_invalid || 0) + (data.skipped_dupes || 0);
 		const cln = cleaned ? ` ${cleaned} invalid or duplicate row${cleaned !== 1 ? 's' : ''} auto-removed.` : '';
 		const allBtnHtml = pending.length ? ` <button type="button" class="unique sp-btn sp-btn-tiny" id="sp-toll-analyze-all">Analyze all</button>` : '';
@@ -19796,6 +19789,7 @@ function renderTollDays(data) {
 		h += `<div class="sp-toll-day-body">${d.applied ? tollDoneBodyHtml(d.total_tolls) : ''}</div>`;
 		h += `</div>`;
 	});
+	h += tollNoTripHtml(data.no_trip);
 	wrap.innerHTML = h;
 	markUniqueSpans(wrap);
 
@@ -19809,6 +19803,29 @@ function renderTollDays(data) {
 		for (const card of $$('.sp-toll-day:not(.sp-toll-day-done)', wrap)) { await reconcileTollDay(card); }
 		allBtn.disabled = false;
 	});
+}
+
+// Read-only list of charges that fell on days with no logged trip. Nothing to act on here —
+// it's so the driver can scan for a day they drove but forgot to enter.
+function tollNoTripHtml(list) {
+	if (!list || !list.length) return '';
+	const rows = list.slice().sort((a, b) => String(a.datetime || '').localeCompare(String(b.datetime || '')));
+	const total = rows.reduce((s, c) => s + Number(c.amount || 0), 0);
+	let h = '<div class="sp-section sp-section-toll-no-trip">';
+	h += `<h3 class="sp-section__title">Charges on days with no trip logged ($${total.toFixed(2)})</h3>`;
+	h += '<p class="sp-help-text sp-help-text--keep">These weren\'t matched to anything. If you drove for work on one of these days, add that trip, then upload the statement again.</p>';
+	h += '<div class="sp-card sp-card--flush"><div class="sp-list">';
+	rows.forEach(c => {
+		const loc = tollSplitLocation(c.road, c.gantry);
+		const when = tollFmtDate(c.date) + (tollFmtTime(c.datetime) ? ' · ' + tollFmtTime(c.datetime) : '');
+		const where = [loc.road, loc.gantry].filter(Boolean).join(' — ');
+		h += '<div class="sp-row"><div class="sp-row__main">';
+		h += `<div class="sp-row__title">${when}</div>`;
+		if (where) h += `<div class="sp-row__text">${esc(where)}</div>`;
+		h += `</div><div class="sp-row__trail"><div class="sp-row__value">$${Number(c.amount).toFixed(2)}</div></div></div>`;
+	});
+	h += '</div></div></div>';
+	return h;
 }
 
 // Send the day's charges to Claude for fresh AI matching.
@@ -19901,7 +19918,7 @@ function renderTollReview(p, card, opts) {
 	// mode it only appears once the driver actually changes a leg assignment (then "Apply Changes").
 	const applyLabel  = mode === 'review' ? 'Apply Changes' : 'Apply to this day';
 	const applyHidden = mode === 'review' ? ' hidden' : '';
-	h += '<div class="sp-toll-apply-row">';
+	h += '<div class="sp-toolbar sp-toolbar--end">';
 	h += '<button type="button" class="unique sp-btn sp-toll-cancel-btn">Cancel</button>';
 	h += `<button type="button" class="unique sp-btn sp-btn--primary sp-toll-apply-btn"${applyHidden}>${applyLabel}</button>`;
 	h += '</div>';
@@ -20259,7 +20276,7 @@ function spShowReceiptThumb(wrap, src) {
 	if (!prev) {
 		prev = document.createElement('div');
 		prev.className = 'sp-toolbar sp-receipt-preview';
-		const row = $('.sp-receipt-row', wrap);
+		const row = $('.sp-toolbar-receipt', wrap);
 		if (row) row.insertAdjacentElement('afterend', prev); else wrap.appendChild(prev);
 	}
 	prev.innerHTML = `<img class="sp-receipt-thumb" alt="Receipt"><button type="button" class="unique sp-btn sp-btn-tiny sp-receipt-remove">Remove</button>`;
@@ -20316,9 +20333,9 @@ function spImgWithRetry(img, src, tries = 3) {
 function spShowReceiptModal(src) {
 	if (!src) return;
 	const back = document.createElement('div');
-	back.className = 'sp-modal-backdrop';
-	back.innerHTML = `<div class="sp-modal sp-modal-wide"><div class="sp-card-header sp-header"><h3>Receipt</h3><button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-receipt-modal-close" aria-label="Close">${spIcon('x')}</button></div>`
-		+ '<div class="sp-attach-modal-body"><img alt="Receipt" class="sp-attach-modal-img"></div></div>';
+	back.className = 'sp-modal__backdrop';
+	back.innerHTML = `<div class="sp-modal sp-modal--wide"><div class="sp-card__head sp-card__head--band"><h3>Receipt</h3><button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-receipt-modal-close" aria-label="Close">${spIcon('x')}</button></div>`
+		+ '<div class="sp-modal__media"><img alt="Receipt"></div></div>';
 	document.body.appendChild(back);
 	markUniqueSpans(back);
 	spImgWithRetry(back.querySelector('img'), src);
@@ -20341,9 +20358,9 @@ function spShowTollModal(txns) {
 		return `<tr><td>${esc(dt)}</td><td>${esc(x.road || '')}</td><td>${esc(x.gantry || '')}</td><td style="text-align:center">${reimb}</td><td class="sp-num">${money(amt)}</td></tr>`;
 	}).join('');
 	const back = document.createElement('div');
-	back.className = 'sp-modal-backdrop';
-	back.innerHTML = `<div class="sp-modal sp-modal-wide">
-		<div class="sp-card-header sp-header"><h3>Toll Statement</h3><button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-toll-modal-close" aria-label="Close">${spIcon('x')}</button></div>
+	back.className = 'sp-modal__backdrop';
+	back.innerHTML = `<div class="sp-modal sp-modal--wide">
+		<div class="sp-card__head sp-card__head--band"><h3>Toll Statement</h3><button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-toll-modal-close" aria-label="Close">${spIcon('x')}</button></div>
 		<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Date / Time</th><th>Road</th><th>Location</th><th>Reimbursed</th><th class="sp-num">Amount</th></tr></thead>
 		<tbody>${rows || '<tr><td colspan="5">No toll transactions for this period.</td></tr>'}</tbody>
 		<tfoot><tr class="sp-vexp-grand"><td colspan="4" class="sp-rep-total-line">Toll Statement Total</td><td class="sp-num">${money(total)}</td></tr></tfoot>
@@ -20739,7 +20756,7 @@ function renderFormSettings(wrap) {
 	let html = '<div class="sp-card sp-settings-card">';
 	html += '<h3 class="unique sp-forms-set-title">Form Repositories</h3>';
 	html += '<p class="sp-help-text sp-forms-set-help">Add, rename, remove, or drag to reorder the repositories that forms are filed under. Add optional <strong>sub-folders</strong> per repository (comma-separated — e.g. “Babe’s, Bubba’s”) to get a third menu level. Renaming keeps the forms inside it; deleting one moves its forms into the first repository. Changes save automatically — the menu reflects the new order/names on the next page reload.</p>';
-	html += '<div class="sp-forms-cat-rows">';
+	html += '<div class="sp-stack sp-stack--sm">';
 	_spFormCats.forEach((c, i) => { html += spFormCatRow(c, i); });
 	html += '</div>';
 	html += '<button type="button" class="unique sp-btn sp-forms-cat-add">+ Add Repository</button>';
@@ -20807,13 +20824,13 @@ function spFormCatRow(c, i) {
 function initFormCatDragDrop(wrap) {
 	let dragItem = null;
 	wrap.querySelectorAll('.sp-forms-cat-row[draggable]').forEach(item => {
-		item.addEventListener('dragstart', (e) => { dragItem = item; item.classList.add('sp-dragging'); e.dataTransfer.effectAllowed = 'move'; });
-		item.addEventListener('dragend', () => { item.classList.remove('sp-dragging'); dragItem = null; wrap.querySelectorAll('.sp-forms-cat-row').forEach(el => el.classList.remove('sp-drag-over')); });
-		item.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragItem && item !== dragItem) item.classList.add('sp-drag-over'); });
-		item.addEventListener('dragleave', () => item.classList.remove('sp-drag-over'));
+		item.addEventListener('dragstart', (e) => { dragItem = item; item.classList.add('is-dragging'); e.dataTransfer.effectAllowed = 'move'; });
+		item.addEventListener('dragend', () => { item.classList.remove('is-dragging'); dragItem = null; wrap.querySelectorAll('.sp-forms-cat-row').forEach(el => el.classList.remove('is-drag-over')); });
+		item.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragItem && item !== dragItem) item.classList.add('is-drag-over'); });
+		item.addEventListener('dragleave', () => item.classList.remove('is-drag-over'));
 		item.addEventListener('drop', (e) => {
 			e.preventDefault();
-			item.classList.remove('sp-drag-over');
+			item.classList.remove('is-drag-over');
 			if (!dragItem || item === dragItem) return;
 			const rows = [...wrap.querySelectorAll('.sp-forms-cat-row')];
 			const from = rows.indexOf(dragItem), to = rows.indexOf(item);
@@ -20837,7 +20854,7 @@ async function spAutoSaveFormCats(refetch) {
 	const wrap = $('#sp-admin-forms-content');
 	if (!wrap) return;
 	const status = wrap.querySelector('.sp-forms-cat-status');
-	const setStatus = (msg, err) => { if (status) { status.textContent = msg; status.classList.toggle('sp-forms-cat-err', !!err); } };
+	const setStatus = (msg, err) => { if (status) { status.textContent = msg; status.classList.toggle('is-error', !!err); } };
 
 	// Guard against accidental data loss: an EXISTING repository can't be blanked out here.
 	if (_spFormCats.some(c => c.key && (c.label || '').trim() === '')) { setStatus('Repository names can’t be empty.', true); return; }
@@ -20884,7 +20901,7 @@ function spShowAiSpinner(label) {
 		document.body.appendChild(o);
 		_spAiSpinnerEl = o;
 		void o.offsetWidth;                 // reflow so the fade-in transition runs
-		o.classList.add('sp-ai-show');
+		o.classList.add('is-visible');
 	}
 	const lbl = $('.sp-ai-overlay-label', _spAiSpinnerEl);
 	if (lbl) lbl.textContent = label || 'Thinking…';
@@ -20894,7 +20911,7 @@ function spHideAiSpinner() {
 	if (_spAiSpinnerCount > 0) return;
 	const o = _spAiSpinnerEl; _spAiSpinnerEl = null;
 	if (!o) return;
-	o.classList.remove('sp-ai-show');
+	o.classList.remove('is-visible');
 	setTimeout(() => { o.remove(); }, 300);
 }
 
@@ -20906,7 +20923,7 @@ function spWireReceiptScan(wrap, section, fill) {
 	const buttons = $$('.sp-receipt-btn', wrap);
 	if (!buttons.length) return;
 	const setBusy = b => buttons.forEach(x => x.disabled = b);
-	const say = (msg, err) => { if (status) { status.hidden = false; status.classList.toggle('sp-receipt-err', !!err); status.textContent = msg; } };
+	const say = (msg, err) => { if (status) { status.hidden = false; status.classList.toggle('is-error', !!err); status.textContent = msg; } };
 
 	const handle = async (input) => {
 		const file = input.files && input.files[0];
@@ -21194,16 +21211,16 @@ function showVexpForm(x) {
 
 	wrap.innerHTML = `
 		<div class="sp-card sp-vexp-form">
-			<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${x ? 'Edit' : 'Add'} Vehicle Expense</h3></div>
-			<div class="sp-card-body">
-			<div class="sp-receipt-row sp-card-item">
+			<div class="sp-card__head sp-card__head--band"><h3>${x ? 'Edit' : 'Add'} Vehicle Expense</h3></div>
+			<div class="sp-stack sp-stack--sm">
+			<div class="sp-toolbar sp-toolbar-receipt">
 				<button type="button" class="unique sp-btn sp-receipt-btn">${ICON_CAMERA} Take Photo</button>
 				<input type="file" accept="image/*" capture="environment" class="sp-receipt-input" hidden>
 				<button type="button" class="unique sp-btn sp-receipt-btn">Upload</button>
 				<input type="file" accept="image/*" class="sp-receipt-input" hidden>
 				<span class="sp-receipt-status sp-help-text" hidden></span>
 			</div>
-			<div class="sp-stack sp-card-item">
+			<div class="sp-stack">
 				<div class="sp-grid">
 					<div class="sp-form-group"><label>Date</label><input type="date" id="sp-vexp-date" class="sp-input" value="${esc(x ? x.expense_date : today)}"></div>
 					<div class="sp-form-group"><label>Category</label><select id="sp-vexp-cat" class="sp-select">${spExpDestOptions(x ? x.section : 'B', x ? x.category : (Object.keys(_spVexp.cats || {})[0] || ''))}</select></div>
@@ -21212,7 +21229,7 @@ function showVexpForm(x) {
 				</div>
 				<div class="sp-form-group"><label>Description</label><input type="text" id="sp-vexp-desc" class="sp-input" value="${esc(x ? (x.description || '') : '')}" placeholder="e.g. Shell — fuel"></div>
 			</div>
-			<div class="sp-toolbar sp-card-item">
+			<div class="sp-toolbar">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-vexp-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-vexp-cancel">Cancel</button>
 			</div>
@@ -21352,16 +21369,16 @@ function showTravForm(x) {
 
 	wrap.innerHTML = `
 		<div class="sp-card sp-vexp-form">
-			<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${x ? 'Edit' : 'Add'} Travel Expense</h3></div>
-			<div class="sp-card-body">
-			<div class="sp-receipt-row sp-card-item">
+			<div class="sp-card__head sp-card__head--band"><h3>${x ? 'Edit' : 'Add'} Travel Expense</h3></div>
+			<div class="sp-stack sp-stack--sm">
+			<div class="sp-toolbar sp-toolbar-receipt">
 				<button type="button" class="unique sp-btn sp-receipt-btn">${ICON_CAMERA} Take Photo</button>
 				<input type="file" accept="image/*" capture="environment" class="sp-receipt-input" hidden>
 				<button type="button" class="unique sp-btn sp-receipt-btn">Upload</button>
 				<input type="file" accept="image/*" class="sp-receipt-input" hidden>
 				<span class="sp-receipt-status sp-help-text" hidden></span>
 			</div>
-			<div class="sp-stack sp-card-item">
+			<div class="sp-stack">
 				<div class="sp-grid">
 					<div class="sp-form-group"><label>Date</label><input type="date" id="sp-trav-date" class="sp-input" value="${esc(x ? x.expense_date : today)}"></div>
 					<div class="sp-form-group"><label>Category</label><select id="sp-trav-cat" class="sp-select">${spExpDestOptions(x ? x.section : 'F', x ? x.category : (Object.keys(_spTrav.cats || {})[0] || ''))}</select></div>
@@ -21369,7 +21386,7 @@ function showTravForm(x) {
 				</div>
 				<div class="sp-form-group"><label>Description</label><input type="text" id="sp-trav-desc" class="sp-input" value="${esc(x ? (x.description || '') : '')}" placeholder="e.g. Delta — DFW to ATL"></div>
 			</div>
-			<div class="sp-toolbar sp-card-item">
+			<div class="sp-toolbar">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-trav-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-trav-cancel">Cancel</button>
 			</div>
@@ -21478,16 +21495,16 @@ function showMealForm(x) {
 
 	wrap.innerHTML = `
 		<div class="sp-card sp-vexp-form">
-			<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${x ? 'Edit' : 'Add'} Business Meal</h3></div>
-			<div class="sp-card-body">
-			<div class="sp-receipt-row sp-card-item">
+			<div class="sp-card__head sp-card__head--band"><h3>${x ? 'Edit' : 'Add'} Business Meal</h3></div>
+			<div class="sp-stack sp-stack--sm">
+			<div class="sp-toolbar sp-toolbar-receipt">
 				<button type="button" class="unique sp-btn sp-receipt-btn">${ICON_CAMERA} Take Photo</button>
 				<input type="file" accept="image/*" capture="environment" class="sp-receipt-input" hidden>
 				<button type="button" class="unique sp-btn sp-receipt-btn">Upload</button>
 				<input type="file" accept="image/*" class="sp-receipt-input" hidden>
 				<span class="sp-receipt-status sp-help-text" hidden></span>
 			</div>
-			<div class="sp-stack sp-card-item">
+			<div class="sp-stack">
 				<div class="sp-grid">
 					<div class="sp-form-group"><label>Date</label><input type="date" id="sp-meal-date" class="sp-input" value="${esc(x ? x.expense_date : today)}"></div>
 					<div class="sp-form-group"><label>Place</label><input type="text" id="sp-meal-place" class="sp-input" value="${esc(x ? (x.place || '') : '')}" placeholder="Restaurant / venue"></div>
@@ -21505,7 +21522,7 @@ function showMealForm(x) {
 				<div class="sp-form-group"><label>Attendees</label><input type="text" id="sp-meal-attendees" class="sp-input" value="${esc(x ? (x.attendees || '') : '')}" placeholder="Who attended (required)" required></div>
 				<div class="sp-form-group"><label>Charge To</label><select id="sp-meal-store" class="sp-select">${mileageChargeOptionsHtml((x && x.store_number) ? x.store_number : (spLastChargeTo() || '99'))}</select></div>
 			</div>
-			<div class="sp-toolbar sp-card-item">
+			<div class="sp-toolbar">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-meal-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-meal-cancel">Cancel</button>
 			</div>
@@ -21631,16 +21648,16 @@ function showShopForm(x) {
 
 	wrap.innerHTML = `
 		<div class="sp-card sp-vexp-form">
-			<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${x ? 'Edit' : 'Add'} Competitive Shopping Visit</h3></div>
-			<div class="sp-card-body">
-			<div class="sp-receipt-row sp-card-item">
+			<div class="sp-card__head sp-card__head--band"><h3>${x ? 'Edit' : 'Add'} Competitive Shopping Visit</h3></div>
+			<div class="sp-stack sp-stack--sm">
+			<div class="sp-toolbar sp-toolbar-receipt">
 				<button type="button" class="unique sp-btn sp-receipt-btn">${ICON_CAMERA} Take Photo</button>
 				<input type="file" accept="image/*" capture="environment" class="sp-receipt-input" hidden>
 				<button type="button" class="unique sp-btn sp-receipt-btn">Upload</button>
 				<input type="file" accept="image/*" class="sp-receipt-input" hidden>
 				<span class="sp-receipt-status sp-help-text" hidden></span>
 			</div>
-			<div class="sp-stack sp-card-item">
+			<div class="sp-stack">
 				<div class="sp-grid">
 					<div class="sp-form-group"><label>Date</label><input type="date" id="sp-shop-date" class="sp-input" value="${esc(x ? x.expense_date : today)}"></div>
 					<div class="sp-form-group"><label>Place</label><input type="text" id="sp-shop-place" class="sp-input" value="${esc(x ? (x.place || '') : '')}" placeholder="Restaurant / place shopped"></div>
@@ -21651,7 +21668,7 @@ function showShopForm(x) {
 					<div class="sp-form-group"><label>Attendees</label><input type="text" id="sp-shop-attendees" class="sp-input" value="${esc(x ? (x.attendees || '') : '')}" placeholder="Who went (optional)"></div>
 				<div class="sp-form-group"><label>Charge To</label><select id="sp-shop-store" class="sp-select">${mileageChargeOptionsHtml((x && x.store_number) ? x.store_number : (spLastChargeTo() || '99'))}</select></div>
 			</div>
-			<div class="sp-toolbar sp-card-item">
+			<div class="sp-toolbar">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-shop-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-shop-cancel">Cancel</button>
 			</div>
@@ -21824,16 +21841,16 @@ function showOexpForm(x) {
 
 	wrap.innerHTML = `
 		<div class="sp-card sp-vexp-form">
-			<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${isEdit ? 'Edit' : 'Add'} Other Expense</h3></div>
-			<div class="sp-card-body">
-			<div class="sp-receipt-row sp-card-item">
+			<div class="sp-card__head sp-card__head--band"><h3>${isEdit ? 'Edit' : 'Add'} Other Expense</h3></div>
+			<div class="sp-stack sp-stack--sm">
+			<div class="sp-toolbar sp-toolbar-receipt">
 				<button type="button" class="unique sp-btn sp-receipt-btn">${ICON_CAMERA} Take Photo</button>
 				<input type="file" accept="image/*" capture="environment" class="sp-receipt-input" hidden>
 				<button type="button" class="unique sp-btn sp-receipt-btn">Upload</button>
 				<input type="file" accept="image/*" class="sp-receipt-input" hidden>
 				<span class="sp-receipt-status sp-help-text" hidden></span>
 			</div>
-			<div class="sp-stack sp-card-item">
+			<div class="sp-stack">
 				<div class="sp-grid">
 					<div class="sp-form-group"><label>Date</label><input type="date" id="sp-oexp-date" class="sp-input" value="${esc(x && x.expense_date ? x.expense_date : today)}"></div>
 					<div class="sp-form-group"><label>Account</label><select id="sp-oexp-account" class="sp-select">${spOexpAccountOptions(x ? (x.account_code || '') : '')}</select></div>
@@ -21847,7 +21864,7 @@ function showOexpForm(x) {
 						<label class="sp-check-row"><input type="checkbox" id="sp-oexp-recurring" class="sp-recurring-check"> Recurring expense</label>
 					</div>
 			</div>
-			<div class="sp-toolbar sp-card-item">
+			<div class="sp-toolbar">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-oexp-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-oexp-cancel">Cancel</button>
 			</div>
@@ -22332,9 +22349,9 @@ async function openReportDetail(r, mode, detail, listWrap) {
 	const dt = s => s ? fmtReportDate(String(s).slice(0, 10)) : '';
 	const label = r.period_label || (dt(r.period_start) + ' – ' + dt(r.period_end));
 
-	let bar = '<div class="sp-card sp-card--tint sp-approve-actionbar">';
+	let bar = '<div class="sp-card sp-card--tint"><div class="sp-toolbar sp-toolbar-approve">';
 	bar += '<button type="button" class="unique sp-btn" data-appr-back>← Back</button>';
-	bar += `<div class="sp-approve-actionbar-title">${esc(r.user_name)} · ${esc(label)} · ${money(r.total_amount)}</div>`;
+	bar += `<strong>${esc(r.user_name)} · ${esc(label)} · ${money(r.total_amount)}</strong>`;
 	bar += '<div class="sp-toolbar">';
 	bar += '<button type="button" class="unique sp-btn" data-appr-pdf>Download PDF</button>';
 	if (mode === 'approve' && r.status === 'submitted') {
@@ -22346,7 +22363,7 @@ async function openReportDetail(r, mode, detail, listWrap) {
 	} else if (r.status === 'rejected') {
 		bar += '<span class="sp-chip sp-chip--danger">Sent back</span>';
 	}
-	bar += '</div></div>';
+	bar += '</div></div></div>';
 
 	if (mode === 'approve') {
 		const on = _spAppr.auto.indexOf(parseInt(r.user_id, 10)) !== -1;
@@ -23089,7 +23106,7 @@ async function loadAdminMileage() {
 		const approved = locs.filter(l => l.status === 'approved');
 
 		// Each settings segment sits in its own card (matches the report-template cards).
-		const card = (title, actions = '') => `<div class="sp-card sp-settings-card"><div class="sp-card-header sp-header sp-settings-card-header"><h3>${title}</h3>${actions ? `<div class="sp-settings-card-actions">${actions}</div>` : ''}</div><div class="sp-settings-card-body">`;
+		const card = (title, actions = '') => `<div class="sp-card sp-settings-card"><div class="sp-card__head sp-card__head--band"><h3>${title}</h3>${actions ? `<div class="sp-toolbar">${actions}</div>` : ''}</div><div class="sp-settings-card-body">`;
 		const cardEnd = '</div></div>';
 
 		// Each settings segment is built into its own variable, then assembled in the admin's
@@ -23177,7 +23194,7 @@ async function loadAdminMileage() {
 		if (showPending) secDest += `<h4>Approved (${approved.length})</h4>`;
 		secDest += '<table class="sp-table sp-mileage-table"><thead><tr><th>Name</th><th>Code</th><th>Address</th><th>Category</th><th>Business</th><th></th></tr></thead><tbody>';
 		approved.forEach(l => {
-			const priv = parseInt(l.is_private) ? ' <span class="unique sp-status-badge sp-status-draft">private</span>' : '';
+			const priv = parseInt(l.is_private) ? ' <span class="unique sp-chip sp-chip-status sp-chip--warning">private</span>' : '';
 			secDest += '<tr>';
 			secDest += `<td>${esc(l.name)}${priv}</td>`;
 			secDest += `<td>${esc(l.code || '')}</td>`;
@@ -23261,7 +23278,7 @@ async function loadAdminMileage() {
 		if (D.isGod) {
 			secMatrix += '<div id="sp-mileage-api-test-result" class="sp-card sp-card--inset" hidden></div>';
 		}
-		secMatrix += '<div id="sp-mileage-dupes" class="sp-dupe-results" hidden></div>';
+		secMatrix += '<div id="sp-mileage-dupes" class="sp-stack" hidden></div>';
 		secMatrix += cardEnd;
 
 		// Purpose library editor
@@ -23860,14 +23877,14 @@ function showImportDestinationsModal(existingLocs, onSaved) {
 
 	const modal = document.createElement('div');
 	modal.id = 'sp-mileage-import-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
-		<div class="sp-modal sp-modal-wide">
+		<div class="sp-modal sp-modal--wide">
 			<h3>Import Destinations</h3>
 			<p class="sp-text-secondary">Upload a Google Timeline <code>.json</code> or a MileIQ <code>.csv</code>. Candidates are parsed for review — edit names, untick any you don't want, then add. New ones are geocoded automatically.</p>
 			<input type="file" id="sp-import-file" accept=".json,.csv" class="sp-input">
 			<div id="sp-import-candidates" class="sp-import-candidates"></div>
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-import-add" disabled>Add Selected</button>
 				<button type="button" class="unique sp-btn" id="sp-import-cancel">Cancel</button>
 			</div>
@@ -23960,21 +23977,21 @@ function renderMileageDuplicates(box, groups) {
 			if (!r.geocoded) tags.push('not geocoded');
 			if (r.legs) tags.push(`${r.legs} trip leg${r.legs === 1 ? '' : 's'}`);
 			if (r.home_for) tags.push(`home base for ${r.home_for}`);
-			html += `<label class="sp-dupe-option">
+			html += `<label class="sp-check-row sp-check-row-dupe">
 				<input type="radio" name="sp-dupe-keep-${gi}" value="${r.id}"${r.id === keep.id ? ' checked' : ''}>
-				<b class="sp-dupe-name">${esc(r.name)}</b>
-				<small class="sp-dupe-addr">${esc(r.address || 'No address')}</small>
-				${tags.length ? `<small class="sp-dupe-tags">${tags.join(' · ')}</small>` : ''}
+				<b>${esc(r.name)}</b>
+				<small>${esc(r.address || 'No address')}</small>
+				${tags.length ? `<small>${tags.join(' · ')}</small>` : ''}
 			</label>`;
 		});
-		html += `<button type="button" class="unique sp-btn sp-dupe-merge" data-group="${gi}">Merge this set</button>`;
+		html += `<button type="button" class="unique sp-btn sp-btn-merge" data-group="${gi}">Merge this set</button>`;
 		html += '</div>';
 	});
 
 	box.innerHTML = html;
 	markUniqueSpans(box);
 
-	$$('.sp-dupe-merge', box).forEach(btn => btn.addEventListener('click', async () => {
+	$$('.sp-btn-merge', box).forEach(btn => btn.addEventListener('click', async () => {
 		const gi = btn.dataset.group;
 		const rows = groups[gi];
 		const picked = box.querySelector(`input[name="sp-dupe-keep-${gi}"]:checked`);
@@ -24063,13 +24080,13 @@ function showMatrixCellModal(d, onSaved) {
 	if (existing) existing.remove();
 	const modal = document.createElement('div');
 	modal.id = 'sp-matrix-cell-modal';
-	modal.className = 'sp-modal-backdrop';
+	modal.className = 'sp-modal__backdrop';
 	modal.innerHTML = `
 		<div class="sp-modal">
 			<h3>Set distance</h3>
 			<p class="sp-text-secondary">${esc(d.fromName)} ↔ ${esc(d.toName)}</p>
 			<div class="sp-form-group"><label>Miles</label><input type="number" step="0.1" min="0" id="sp-matrix-miles" class="sp-input" value="${d.miles || ''}"></div>
-			<div class="sp-modal-actions">
+			<div class="sp-modal__actions">
 				<button type="button" class="unique sp-btn sp-btn--primary" id="sp-matrix-save">Save</button>
 				<button type="button" class="unique sp-btn" id="sp-matrix-cancel">Cancel</button>
 			</div>
@@ -24136,7 +24153,7 @@ function initFleet() {
 			return;
 		}
 		const head = e.target.closest('.sp-fleet-head');
-		if (head) head.closest('.sp-fleet-card')?.classList.toggle('sp-fleet-open');
+		if (head) head.closest('.sp-card-fleet')?.classList.toggle('is-open');
 	});
 }
 
@@ -24277,7 +24294,7 @@ function renderFleet() {
 		const traffic = fleetTraffic(s);
 
 		return `
-		<article class="sp-card sp-fleet-card${s.reporting ? '' : ' sp-fleet-silent'}" data-key="${esc(s.key)}">
+		<article class="sp-card sp-card-fleet${s.reporting ? '' : ' is-silent'}" data-key="${esc(s.key)}">
 			<div class="sp-fleet-head">
 				<div class="sp-fleet-id">
 					<div class="sp-fleet-name">${s.url
@@ -24328,7 +24345,7 @@ function renderFleetStats(shown) {
 	const period = SP_FLEET_PERIODS[spFleetPeriod];
 	const total  = t.traffic?.[period.key] || (period.key === 'd30' ? { sessions: t.sessions_30d, pct: t.traffic_pct } : null);
 	const stat = (label, value, tone) => `<div class="sp-stat${tone ? ' sp-stat--' + tone : ''}"><span class="unique sp-stat__value">${value}</span><span class="unique sp-stat__label">${esc(label)}</span></div>`;
-	box.innerHTML = '<div class="sp-stats sp-fleet-stats">'
+	box.innerHTML = '<div class="sp-stats sp-stats-fleet">'
 		+ stat('Sites reporting', `${fleetNum(t.reporting)} / ${fleetNum(t.sites)}`)
 		+ stat('Need attention', fleetNum(t.alerts), t.alerts > 0 ? 'warning' : '')
 		+ stat(`Traffic ${period.label}`, total ? `${fleetNum(total.sessions)} ${fleetDelta(total.pct)}` : '—')
@@ -24377,13 +24394,13 @@ function spBookActionRow(saveLabel, saveCls, disabled) {
 }
 
 function spBookHead(title, saveLabel, saveCls, disabled) {
-	return '<div class="sp-card-header sp-header-grid sp-report-form-header">'
+	return '<div class="sp-card__head sp-card__head--band">'
 		+ `<h3>${esc(title)}</h3>`
 		+ `<div class="sp-toolbar sp-toolbar--end">${spBookActionRow(saveLabel, saveCls, disabled)}</div></div>`;
 }
 
 function spBookFoot(saveLabel, saveCls, disabled, extra = '') {
-	return `<div class="sp-report-form-actions">${spBookActionRow(saveLabel, saveCls, disabled)}${extra}`
+	return `<div class="sp-actions sp-actions--form">${spBookActionRow(saveLabel, saveCls, disabled)}${extra}`
 		+ '<span class="sp-field__hint sp-flag--danger sp-book-form-msg"></span></div>';
 }
 
@@ -24515,7 +24532,9 @@ const SP_BOOK_RULE_FIELDS = {
 	capacity:              { sel: '#sp-bf-capacity' },
 	price_cents:           { sel: '#sp-bf-price', unit: 'money' },
 	deposit_cents:         { sel: '#sp-bf-deposit', unit: 'money' },
-	requires_payment:      { sel: '#sp-bf-pay', unit: 'text' },
+	price_mode:            { sel: '#sp-bf-pricemode', unit: 'text' },
+	series:                { sel: '#sp-bf-payfor' },
+	requires_payment:     { sel: '#sp-bf-pay', unit: 'text' },
 	requires_address:      { sel: '#sp-bf-address', unit: 'check' },
 	window_max_jobs:       { sel: '#sp-bf-maxjobs' },
 	dispatch_mode:         { sel: '#sp-bf-dispatch', unit: 'text' },
@@ -24525,6 +24544,7 @@ const SP_BOOK_RULE_FIELDS = {
 	book_label:            { sel: '#sp-bf-booklabel', unit: 'text' },
 	full_label:            { sel: '#sp-bf-fulllabel', unit: 'text' },
 	taxable:               { sel: '#sp-bf-taxable', unit: 'check' },
+	waitlist:              { sel: '#sp-bf-waitlist', unit: 'check' },
 };
 const SP_BOOK_RULE_KEYS = Object.keys(SP_BOOK_RULE_FIELDS).concat(['windows', 'resource_ids']);
 
@@ -24573,12 +24593,12 @@ function spBookRulesAsService(r) {
 		duration_min: r.duration_min, slot_interval_min: r.slot_interval_min,
 		buffer_before_min: r.buffer_min, buffer_after_min: r.buffer_min,
 		lead_time_min: r.lead_time_min, max_advance_days: r.max_advance_days, cancel_window_min: r.cancel_window_min,
-		capacity: r.capacity, price_cents: r.price_cents, deposit_cents: r.deposit_cents,
+		capacity: r.capacity, price_cents: r.price_cents, deposit_cents: r.deposit_cents, price_mode: r.price_mode,
 		requires_payment: r.requires_payment, requires_address: r.requires_address,
 		slot_mode: r.slot_mode, windows: r.windows || '[]', window_max_jobs: r.window_max_jobs,
 		dispatch_mode: r.dispatch_mode, out_of_area_min: r.out_of_area_min, out_of_area_policy: r.out_of_area_policy,
 		out_of_area_fee_cents: r.out_of_area_fee_cents, resource_ids: r.resource_ids || [],
-		opts: { book_label: r.book_label, full_label: r.full_label, taxable: !!Number(r.taxable) },
+		opts: { book_label: r.book_label, full_label: r.full_label, taxable: !!Number(r.taxable), series: !!Number(r.series), waitlist: !!Number(r.waitlist) },
 	};
 }
 
@@ -24596,9 +24616,13 @@ async function spBookRefresh() {
 function spBookTypeSummary(t) {
 	const r = t.rules || {};
 	const bits = [t.kind_label];
-	if (t.mode === 'session') bits.push(`${parseInt(r.capacity, 10) || 1} seats`);
+	if (t.mode === 'session') bits.push(`${parseInt(r.capacity, 10) || 1} ${t.kind === 'event' ? 'slots' : 'seats'}`);
 	else bits.push(r.slot_mode === 'window' ? 'arrival windows' : `${parseInt(r.duration_min, 10) || 60} min`);
-	bits.push(parseInt(r.price_cents, 10) ? spBookMoney(r.price_cents) : 'no set price');
+	bits.push(parseInt(r.price_cents, 10)
+		? spBookMoney(r.price_cents) + (t.kind === 'rental' ? (r.price_mode === 'total' ? ' all inclusive' : ' a night')
+			: t.kind === 'event' ? (r.price_mode === 'total' ? ' all inclusive' : ' a day')
+			: t.kind === 'class' ? (Number(r.series) ? ' for all dates' : ' a date') : '')
+		: 'no set price');
 	if (Number(r.requires_address)) bits.push('at the customer’s address');
 	return bits;
 }
@@ -24613,7 +24637,7 @@ function spBookRenderTypes() {
 				+ `<span class="sp-row__lead"><span class="sp-row__thumb">${spIcon(t.mode === 'session' ? 'users' : 'calendar')}</span></span>`
 				+ `<span class="sp-row__main"><span class="sp-row__title">${esc(t.name)}</span>`
 				+   `<span class="sp-meta">${spBookTypeSummary(t).map(m => `<span>${esc(m)}</span>`).join('')}</span>`
-				+   (t.description ? `<span class="sp-meta"><span>${esc(t.description)}</span></span>` : '')
+				+   (t.description ? `<span class="sp-meta"><span>${esc(spRteText(t.description))}</span></span>` : '')
 				+   `<span class="sp-toolbar"><span class="sp-chip">${t.offerings ? `${t.offerings} ${spTerm('service', t.offerings !== 1, true)}` : 'Not used yet'}</span></span>`
 				+ '</span><span class="sp-row__trail">'
 				+   `${spEditMark()}<button type="button" class="unique sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm sp-icon-delete" data-book-type="${t.id}" data-act="delete" title="Delete" aria-label="Delete">${spIcon('trash')}</button>`
@@ -24712,15 +24736,17 @@ function spBookRenderOfferings() {
 			const t = types.find(x => x.id === s.type_id);
 			const st = s.stats || {};
 			const session = s.mode === 'session';
-			const price = parseInt(s.price_cents, 10) ? spBookMoney(s.price_cents) + (s.kind === 'series' ? ' for every date' : '') : 'Free';
+			const allDates = s.kind === 'event' || !!s.opts?.series;
+			const price = parseInt(s.price_cents, 10) ? spBookMoney(s.price_cents) + (allDates ? ' for every date' : '') : 'Free';
 			const meta = [t ? t.name : (kinds[s.kind]?.short || ''), price];
 			if (session) {
 				meta.push(st.dates ? `${st.dates} upcoming ${st.dates === 1 ? 'date' : 'dates'}` : 'No upcoming dates');
 				if (st.next) meta.push(`next ${st.next}`);
 				if (st.dates && st.capacity) {
-					meta.push(s.kind === 'series'
-						? `${Math.round(st.taken / st.dates)} of ${Math.round(st.capacity / st.dates)} enrolled`
-						: `${st.taken} of ${st.capacity} seats booked`);
+					const unit = s.kind === 'event' ? 'slots' : 'seats';
+					meta.push(allDates
+						? `${Math.round(st.taken / st.dates)} of ${Math.round(st.capacity / st.dates)} ${s.kind === 'event' ? 'slots taken' : 'enrolled'}`
+						: `${st.taken} of ${st.capacity} ${unit} booked`);
 				}
 			} else {
 				meta.push(s.slot_mode === 'window' ? 'arrival windows' : `${parseInt(s.duration_min, 10)} min`);
@@ -24754,14 +24780,14 @@ function spBookOfferPicker() {
 	if (!types.length) { spBookServiceForm(0, { typeId: 0 }); return; }
 	const backdrop = spFormModal();
 	let html = '<div class="sp-card sp-report-form-wrap sp-book-form">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>Add ${esc(spTerm('service'))}</h3>`
+	html += `<div class="sp-card__head sp-card__head--band"><h3>Add ${esc(spTerm('service'))}</h3>`
 		+ '<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-book-cancel">Cancel</button></div></div>';
 	html += `<p class="sp-help-text sp-help-text--keep">Pick the template closest to what you’re adding. Its settings fill in, and you can change any of them for this ${esc(spTerm('service', false, true))}. Templates are set up in Settings &rarr; Booking.</p>`;
 	html += '<div class="sp-list sp-book-card-list">' + types.map(t => `<button type="button" class="unique sp-row" data-pick-type="${t.id}">`
 		+ `<span class="sp-row__lead"><span class="sp-row__thumb">${spIcon(t.mode === 'session' ? 'users' : 'calendar')}</span></span>`
 		+ `<span class="sp-row__main"><span class="sp-row__title">${esc(t.name)}</span>`
 		+ `<span class="sp-meta">${spBookTypeSummary(t).map(m => `<span>${esc(m)}</span>`).join('')}</span>`
-		+ (t.description ? `<span class="sp-meta"><span>${esc(t.description)}</span></span>` : '')
+		+ (t.description ? `<span class="sp-meta"><span>${esc(spRteText(t.description))}</span></span>` : '')
 		+ `</span><span class="sp-row__trail">${spIcon('chev-r')}</span></button>`).join('')
 		+ `<button type="button" class="unique sp-row" data-pick-type="0"><span class="sp-row__main"><span class="sp-row__title">No template</span><span class="sp-meta"><span>Start blank and set everything by hand</span></span></span><span class="sp-row__trail">${spIcon('chev-r')}</span></button>`
 		+ '</div></div>';
@@ -24783,8 +24809,6 @@ const SP_BOOK_FIELD_TEXT = {
 	duration: {
 		appointment: ['How long it takes', '(minutes)', 'The length of the appointment. Customers see it, and that person can’t be booked for anything else during it.'],
 		call:        ['Typical job length', '(minutes)', 'Roughly how long one job takes. Customers don’t see this; it decides how many jobs fit in an arrival window and how full each tech’s day gets.'],
-		class:       ['Class length', '(minutes)', 'How long each class runs. It sets the end time shown on the calendar and the event page.'],
-		series:      ['Class length', '(minutes)', 'How long each class in the series runs. It sets the end time shown on the calendar and the event page.'],
 	},
 	interval: {
 		appointment: ['Start times every', '(minutes)', 'How often start times are offered. With 30, a customer sees 9:00, 9:30, 10:00… Use 60 for hour blocks, or 15 for short services.'],
@@ -24792,6 +24816,8 @@ const SP_BOOK_FIELD_TEXT = {
 	capacity: {
 		class:  ['Seats', '(per date)', 'How many people can sign up for each date. When every seat is taken, the button switches to your “full” wording.'],
 		series: ['Seats', '(whole series)', 'How many people can enroll. One seat covers every date in the series.'],
+		event:    ['Slots', '', 'How many people can book the event. One slot covers every day of it. When every slot is taken, the button switches to your “full” wording.'],
+		eventall: ['Slots', '', 'How many people can book the event. One slot covers every day of it. When every slot is taken, the button switches to your “full” wording.'],
 		appointment: ['People per time slot', '', 'Leave at 1 for one customer at a time. Set it higher for a group booking, like a lesson for up to 4 people.'],
 	},
 	maxjobs: {
@@ -24807,6 +24833,8 @@ const SP_BOOK_FIELD_TEXT = {
 		class:       ['Stop sign-ups', '(hours before)', 'Sign-ups close this many hours before the class starts. 0 lets people sign up until it begins.'],
 		series:      ['Stop enrollment', '(hours before)', 'Enrollment closes this many hours before the first class. Nobody can join a series after it has started.'],
 		rental:      ['Book at least', '(hours ahead)', 'How much notice you need before a stay can start.'],
+		event:       ['Stop sales', '(hours before)', 'Sales close this many hours before the first day. Nobody can buy in once the event has started.'],
+		eventall:    ['Stop sales', '(hours before)', 'Sales close this many hours before the first day. Nobody can buy in once the event has started.'],
 	},
 	advance: {
 		appointment: ['Book up to', '(days ahead)', 'How far into the future customers can book. With 60, nothing more than 60 days out is offered.'],
@@ -24814,15 +24842,336 @@ const SP_BOOK_FIELD_TEXT = {
 		class:       ['Show dates up to', '(days ahead)', 'How far ahead class dates can be booked. A weekly class is added to the calendar this far ahead, and topped up every day.'],
 		series:      ['Show dates up to', '(days ahead)', 'How far ahead dates are listed. A series is usually a fixed set of dates, so this rarely matters.'],
 		rental:      ['Book up to', '(days ahead)', 'How far into the future a stay can be booked.'],
+		event:       ['Show dates up to', '(days ahead)', 'How far ahead the event is listed. An event is usually a fixed set of dates, so this rarely matters.'],
+		eventall:    ['Show dates up to', '(days ahead)', 'How far ahead the event is listed. An event is usually a fixed set of dates, so this rarely matters.'],
 	},
 	price: {
 		appointment: ['Price', '', 'What it costs. Leave blank if it’s free or priced on the day.'],
 		call:        ['Price', '', 'The price of the visit, if it has one (a tune-up, a diagnostic fee). Leave blank if you quote on site.'],
 		class:       ['Price', '(per date)', 'What one person pays for one date. Leave blank for a free class or RSVP.'],
-		series:      ['Price', '(whole series)', 'What one person pays for every date in the series. Leave blank if it’s free.'],
+		series:      ['Price', '(all dates included)', 'What one person pays for every date in the series. Leave blank if it’s free.'],
 		rental:      ['Price', '(per night)', 'The nightly price.'],
+		event:       ['Price', '(per day)', 'What one person pays for each day. It’s multiplied by the event’s days: $100 a day for a 3-day event is $300. Leave blank if it’s free.'],
+		eventall:    ['Price', '(all days included)', 'What one person pays for the whole event, however many days. Leave blank if it’s free.'],
+	},
+	payfor: {
+		class:  ['Pay for', '', '<strong>A single date</strong>: people pick a date and pay for that date. <strong>All dates</strong>: one price buys a seat in every date, and enrollment closes when the first date starts.'],
+		series: ['Pay for', '', '<strong>A single date</strong>: people pick a date and pay for that date. <strong>All dates</strong>: one price buys a seat in every date, and enrollment closes when the first date starts.'],
+	},
+	pricemode: {
+		rental: ['Price is', '', '<strong>Per night</strong>: the price is multiplied by the nights booked. <strong>All inclusive</strong>: one price covers the whole rental, however many nights.'],
+		event:    ['Price is', '', '<strong>Per day</strong>: the price is multiplied by the event’s days ($100 a day × 3 days = $300). <strong>All inclusive</strong>: one price covers the whole event.'],
+		eventall: ['Price is', '', '<strong>Per day</strong>: the price is multiplied by the event’s days ($100 a day × 3 days = $300). <strong>All inclusive</strong>: one price covers the whole event.'],
 	},
 };
+
+// Description box with the Store editor's formatting bar (bold, italic, heading, lists, link, clear).
+// spRteHTML(id) is the markup. Fill it with spRteFill(el, html) only AFTER markUniqueSpans has run on
+// the container, or the spans inside the description would be rewritten and saved that way. Read it
+// with spRteValue(el). The server cleans what's saved with wp_kses_post.
+const SP_RTE_BUTTONS = [['bold', 'Bold', '<strong>B</strong>'], ['italic', 'Italic', '<em>I</em>'], ['heading', 'Heading (the right level is set when you save)', 'Heading'],
+	['insertUnorderedList', 'Bulleted list', '&bull; List'], ['insertOrderedList', 'Numbered list', '1. List'], ['link', 'Link', 'Link'],
+	['image', 'Add one image from the media library', '+ Single Image'], ['sidebyside', 'Add 2 or 3 images side by side', '+ Side By Side Images'],
+	['removeFormat', 'Clear formatting', 'Clear']];
+
+// Pick from the site's Media Library (or upload). Single: resolves to one image, or null if closed.
+// opts.multi = { min, max }: tiles toggle, uploads join the selection, and Insert resolves to the
+// chosen images in the order picked. WordPress's own media modal isn't loaded on the front end; see
+// includes-site-pulse-media.php.
+function spMediaPick(opts = {}) {
+	const multi = opts.multi || null;
+	return new Promise((resolve) => {
+		const modal = document.createElement('div');
+		modal.className = 'sp-modal__backdrop';
+		modal.innerHTML = `<div class="sp-modal">
+			<h3>${multi ? `Pick ${multi.min} or ${multi.max} Images` : 'Media Library'}</h3>
+			<div class="sp-form-group"><input type="search" class="sp-input" id="sp-media-search" placeholder="Search images"></div>
+			<div class="sp-toolbar" id="sp-media-grid"><div class="sp-loading-inline"></div></div>
+			<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn" id="sp-media-more" hidden>Load More</button></div>
+			<input type="file" id="sp-media-file" accept="image/*" hidden>
+			<div class="sp-modal__actions">
+				${multi ? '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-media-insert" disabled>Insert</button>' : ''}
+				<button type="button" class="unique sp-btn" id="sp-media-cancel">Cancel</button>
+			</div>
+		</div>`;
+		document.body.appendChild(modal);
+		const q = (s) => modal.querySelector(s);
+		const grid = q('#sp-media-grid'), more = q('#sp-media-more'), file = q('#sp-media-file'), insert = q('#sp-media-insert');
+		let page = 1, items = [], chosen = [], seq = 0, timer = null;   // chosen: image ids, in pick order
+
+		const done = (val) => { modal.remove(); document.removeEventListener('keydown', onKey); resolve(val || null); };
+		const onKey = (e) => { if (e.key === 'Escape') done(null); };
+		document.addEventListener('keydown', onKey);
+
+		const syncInsert = () => {
+			if (!insert) return;
+			insert.disabled = chosen.length < multi.min || chosen.length > multi.max;
+			insert.textContent = chosen.length ? `Insert ${chosen.length} Image${chosen.length === 1 ? '' : 's'}` : 'Insert';
+		};
+		const draw = () => {
+			grid.innerHTML = `<button type="button" class="unique sp-store-photo-add" data-media-upload>${spIcon('plus')}<strong>Upload</strong></button>`
+				+ items.map((m, i) => `<button type="button" class="unique sp-store-photo" data-media="${i}" title="${esc(m.title)}"${multi ? ` aria-pressed="${chosen.includes(m.id)}"` : ''}><img src="${esc(m.thumb || m.url)}" alt=""></button>`).join('');
+			markUniqueSpans(grid);
+			syncInsert();
+		};
+		const load = async (append) => {
+			const mine = ++seq;
+			if (!append) { page = 1; items = items.filter(m => chosen.includes(m.id)); }   // a search keeps what's already picked
+			try {
+				const r = await spAjax('site_pulse_media_list', { page, search: q('#sp-media-search').value.trim() });
+				if (mine !== seq) return;   // a newer search has already answered
+				if (!r.success) { grid.innerHTML = `<div class="sp-empty">${esc(r.data?.message || 'Could not load the media library.')}</div>`; return; }
+				(r.data.items || []).forEach(m => { if (!items.some(x => x.id === m.id)) items.push(m); });
+				more.hidden = page >= (r.data.pages || 1);
+				draw();
+				if (!items.length) grid.insertAdjacentHTML('beforeend', '<div class="sp-empty">No images found. Upload one.</div>');
+			} catch (e) { grid.innerHTML = '<div class="sp-empty">Could not load the media library. Check your connection and try again.</div>'; }
+		};
+
+		modal.addEventListener('click', (e) => {
+			if (e.target === modal || e.target.closest('#sp-media-cancel')) { done(null); return; }
+			if (e.target.closest('#sp-media-insert')) { done(chosen.map(id => items.find(m => m.id === id)).filter(Boolean)); return; }
+			if (e.target.closest('[data-media-upload]')) { file.click(); return; }
+			const tile = e.target.closest('[data-media]');
+			if (!tile) return;
+			const m = items[+tile.dataset.media];
+			if (!multi) { done(m); return; }
+			if (chosen.includes(m.id)) chosen = chosen.filter(id => id !== m.id);
+			else if (chosen.length < multi.max) chosen.push(m.id);
+			else { spToast(`Pick up to ${multi.max} images.`); return; }
+			tile.setAttribute('aria-pressed', String(chosen.includes(m.id)));
+			syncInsert();
+		});
+		more.addEventListener('click', () => { page++; load(true); });
+		q('#sp-media-search').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(false), 300); });
+		file.addEventListener('change', async () => {
+			const f = file.files && file.files[0];
+			file.value = '';
+			if (!f) return;
+			const fd = new FormData();
+			fd.append('action', 'site_pulse_media_upload');
+			fd.append('nonce', spGetNonce());
+			fd.append('file', f);
+			spToast(`Uploading ${f.name}…`);
+			try {
+				const res = await fetch(D.ajaxUrl || '/wp-admin/admin-ajax.php', { method: 'POST', credentials: 'same-origin', body: fd });
+				const json = await res.json();
+				if (!json.success) { spAlert(json.data?.message || `Could not upload ${f.name}.`); return; }
+				if (!multi) { done(json.data); return; }   // a fresh single upload is what they wanted: insert it
+				items.unshift(json.data);
+				if (chosen.length < multi.max) chosen.push(json.data.id);
+				draw();
+			} catch (err) { spAlert(`Could not upload ${f.name}. Check your connection and try again.`); }
+		});
+		load(false);
+		q('#sp-media-search').focus();
+	});
+}
+
+// Put HTML where the cursor was when a button was clicked (or at the end of the box).
+function spRteInsertAt(el, range, html) {
+	el.focus();
+	const s = window.getSelection();
+	s.removeAllRanges();
+	if (range) s.addRange(range);
+	else { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); s.addRange(r); }
+	document.execCommand('insertHTML', false, html);
+}
+function spRteSavedRange(el) {
+	const sel = window.getSelection();
+	return sel.rangeCount && el.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+}
+
+// + Single Image: one image, centred, full content width.
+async function spRteInsertImage(el) {
+	const range = spRteSavedRange(el);
+	const img = await spMediaPick();
+	if (!img || !img.url) return;
+	spRteInsertAt(el, range, `<img src="${esc(img.url)}" alt="${esc(img.alt || '')}"${img.width ? ` width="${img.width}" height="${img.height}"` : ''} class="aligncenter size-full-f wp-image-${+img.id}">`);
+}
+
+// + Side By Side Images: 2 or 3 images as the framework's [side-by-side] shortcode (half-f size), shown
+// in the editor as a row of thumbnails.
+async function spRteInsertSideBySide(el) {
+	const range = spRteSavedRange(el);
+	const imgs = await spMediaPick({ multi: { min: 2, max: 3 } });
+	if (!imgs || imgs.length < 2) return;
+	spRteInsertAt(el, range, spRteSbsHTML(`[side-by-side img="${imgs.map(m => +m.id).join(',')}" size="half-f"]`, imgs) + '<p><br></p>');
+}
+// The one formatting bar every Site Pulse description editor uses (Events, Store products, Website
+// content). extraClass marks a particular screen's bar for its own wiring.
+function spRteBarHTML(extraClass = '', images = true) {
+	return `<div class="sp-toolbar sp-store-rte-bar${extraClass ? ' ' + extraClass : ''}" role="toolbar" aria-label="Formatting">`
+		+ SP_RTE_BUTTONS.filter(([cmd]) => images || (cmd !== 'image' && cmd !== 'sidebyside')).map(([cmd, title, label]) => (cmd === 'image' ? '<span class="sp-toolbar__break" aria-hidden="true"></span>' : '')   // images + Clear on a line of their own
+			+ `<button type="button" class="unique sp-btn sp-btn--sm" data-cmd="${cmd}" title="${title}">${label}</button>`).join('')
+		+ '</div>';
+}
+// images: false leaves off + Single Image / + Side By Side (text-only fields, like an agreement).
+function spRteHTML(id, images = true) {
+	return '<div data-sp-rte>' + spRteBarHTML('', images)
+		+ `<div id="${id}" class="sp-store-rte sp-input" contenteditable="true" role="textbox" aria-multiline="true"></div></div>`;
+}
+// What each toolbar button does, on one editor. Headings go in as <h2>: the save sets the final level
+// (h2 for sections, h3 for sub-sections; includes-site-pulse-markup.php).
+function spRteCommand(el, cmd) {
+	el.focus();
+	if (cmd === 'heading') {
+		const inIt = /^h[1-6]$/.test(document.queryCommandValue('formatBlock').toLowerCase());
+		document.execCommand('formatBlock', false, inIt ? 'p' : 'h2');
+	} else if (cmd === 'image') {
+		spRteInsertImage(el);
+	} else if (cmd === 'sidebyside') {
+		spRteInsertSideBySide(el);
+	} else if (cmd === 'link') {
+		const url = prompt('Link to (web address or /page/):', 'https://');
+		if (url && url !== 'https://') document.execCommand('createLink', false, url);
+	} else {
+		document.execCommand(cmd, false, null);
+	}
+}
+
+// Image field (Thumbnail Image, Header Image): a preview with an × to remove it, or an add button.
+// spImageFieldHTML() is the markup; spImageField() wires it and returns { value, uploading }, where
+// value is { id, url } or null. upload(file) resolves to { id, url } or null.
+function spImageFieldHTML(id, label, hint = '') {
+	return `<div class="sp-form-group"><label>${label}${hint ? ` <span class="unique sp-help-text">${hint}</span>` : ''}</label>`
+		+ `<div class="sp-evt-photo" id="${id}"></div><input type="file" id="${id}-file" accept="image/*" hidden></div>`;
+}
+function spImageField(root, id, initial, { add = '+ Image', none = 'No image', canEdit = true, upload }) {
+	const box = root.querySelector('#' + id), input = root.querySelector('#' + id + '-file');
+	let val = initial ? { ...initial } : null;                    // { id, url } | null | undefined (uploading)
+	const draw = () => {
+		box.innerHTML = val
+			? `<div class="sp-photo__img" style="background-image:url('${esc(val.url)}')">${canEdit ? '<button type="button" class="unique sp-thumb-x sp-photo__x" aria-label="Remove image">&times;</button>' : ''}</div>`
+			: (canEdit ? `<button type="button" class="unique sp-photo sp-photo--add">${val === undefined ? 'Uploading…' : esc(add)}</button>` : `<span class="sp-help-text">${esc(none)}</span>`);
+		markUniqueSpans(box);
+	};
+	draw();
+	box.addEventListener('click', (e) => {
+		if (!canEdit) return;
+		if (e.target.closest('.sp-photo__x')) { val = null; draw(); return; }
+		if (e.target.closest('.sp-photo--add') && val !== undefined) input.click();
+	});
+	input.addEventListener('change', async () => {
+		const f = input.files && input.files[0];
+		input.value = '';
+		if (!f) return;
+		val = undefined; draw();
+		const up = await upload(f);
+		val = up ? { id: up.id, url: up.url } : null;
+		draw();
+	});
+	return { get value() { return val; }, get uploading() { return val === undefined; } };
+}
+function spRteFill(el, html, editable = true) {
+	if (!el) return;
+	const s = String(html || '');
+	// An older plain-text description: blank lines become paragraphs, single line breaks stay breaks.
+	el.innerHTML = spRteToEditor(/<[a-z][^>]*>/i.test(s) ? s
+		: s.split(/\n\s*\n/).filter(p => p.trim()).map(p => `<p>${esc(p.trim()).replace(/\n/g, '<br>')}</p>`).join(''));
+	spRteHydrate(el);
+	el.setAttribute('contenteditable', editable ? 'true' : 'false');
+	const bar = el.previousElementSibling;
+	if (bar) bar.hidden = !editable;
+	if (el._spRte) return;
+	el._spRte = true;
+	bar?.addEventListener('mousedown', (e) => { if (e.target.closest('[data-cmd]')) e.preventDefault(); });
+	bar?.addEventListener('click', (e) => {
+		const b = e.target.closest('[data-cmd]');
+		if (!b || el.getAttribute('contenteditable') !== 'true') return;
+		spRteCommand(el, b.dataset.cmd);
+	});
+	// Paste as plain text, so formatting copied from Word or a web page doesn't come along.
+	el.addEventListener('paste', (e) => {
+		e.preventDefault();
+		document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+	});
+}
+function spRteValue(el) {
+	if (!el) return '';
+	return el.textContent.trim() || el.querySelector('img, iframe') ? spRteFromEditor(el) : '';
+}
+
+// [side-by-side] is saved as the shortcode but shown in the editor as a small row of its images: a
+// locked block (deletable, not editable) carrying the shortcode in data-sc. To the editor on load,
+// back to the shortcode whenever the description is read.
+function spRteSbsHTML(sc, imgs) {
+	return `<div class="sp-rte-sbs" contenteditable="false" data-sc="${esc(sc)}" title="Side by side images">`
+		+ imgs.map(m => `<img${m.thumb ? ` src="${esc(m.thumb)}"` : ''} data-mid="${+m.id}" alt="">`).join('') + '</div>';
+}
+function spRteToEditor(html) {
+	return String(html || '').replace(/(?:<p>\s*)?(\[side-by-side\b[^\]]*\])(?:\s*<\/p>)?/gi, (all, sc) => {
+		const ids = ((sc.match(/\bimg\s*=\s*["']([^"']*)["']/i) || [])[1] || '').split(',').map(n => parseInt(n, 10)).filter(Boolean);
+		return ids.length ? spRteSbsHTML(sc, ids.map(id => ({ id }))) : all;
+	});
+}
+function spRteFromEditor(el) {
+	const copy = el.cloneNode(true);
+	copy.querySelectorAll('.sp-rte-sbs').forEach(b => { const p = document.createElement('p'); p.textContent = b.dataset.sc || ''; b.replaceWith(p); });
+	return copy.innerHTML.trim();
+}
+// Fill in the thumbnails of rows that came from saved text (they only know the image ids).
+async function spRteHydrate(el) {
+	const imgs = [...el.querySelectorAll('.sp-rte-sbs img[data-mid]:not([src])')];
+	if (!imgs.length) return;
+	try {
+		const r = await spAjax('site_pulse_media_items', { ids: [...new Set(imgs.map(i => i.dataset.mid))].join(',') });
+		if (!r.success) return;
+		const byId = {};
+		(r.data.items || []).forEach(m => { byId[m.id] = m.thumb || m.url; });
+		imgs.forEach(i => { if (byId[i.dataset.mid]) i.src = byId[i.dataset.mid]; });
+	} catch (e) {}
+}
+// A description as one plain line, for list rows and summaries.
+function spRteText(html) {
+	// DOMParser documents are inert: nothing in them loads or runs.
+	return (new DOMParser().parseFromString(String(html || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+// Who's booked into a class / event (its editor's Attending section). One .sp-group per upcoming date, or
+// one for an all-dates offering; a group of more than 3 bookings starts collapsed.
+async function spBookAttendeesPanel(box, serviceId) {
+	if (!box || !serviceId) return;
+	box.innerHTML = '<div class="sp-loading-inline"></div>';
+	let res;
+	try { res = await spAjax('site_pulse_booking_attendees', { service_id: serviceId }); } catch (e) { res = null; }
+	if (!res || !res.success) { box.innerHTML = `<div class="sp-empty">${esc(res?.data?.message || 'Could not load who is attending.')}</div>`; return; }
+	const groups = res.data.groups || [];
+	if (!groups.length) { box.innerHTML = '<div class="sp-empty">Nobody has booked yet.</div>'; return; }
+	box.innerHTML = '<div class="sp-card sp-card--flush">' + groups.map(g =>
+		`<details class="sp-group"${g.rows.length > 3 ? '' : ' open'}><summary class="sp-group__head">${esc(g.label)} · ${g.people} attending ${spIcon('chev-u', 'sp-icon--sm')}</summary>`
+		+ '<div class="sp-list sp-group__body">' + g.rows.map(r => '<div class="sp-row">'
+			+ `<span class="sp-row__main"><span class="sp-row__title">${esc(r.name)}${r.party > 1 ? ` <span class="sp-field__hint sp-field__hint--inline">× ${r.party}</span>` : ''}</span>`
+			+ `<span class="sp-meta">${[r.email, r.phone].filter(Boolean).map(m => `<span>${esc(m)}</span>`).join('')}</span></span>`
+			+ (r.status !== 'confirmed' ? `<span class="sp-row__trail"><span class="sp-chip ${spBookStatusClass(r.status)}">${esc(r.status.replace('_', ' '))}</span></span>` : '')
+			+ '</div>').join('') + '</div></details>').join('') + '</div>';
+	markUniqueSpans(box);
+}
+
+// Who is waiting (includes-site-pulse-waitlist.php): a product's sold-out options, or an offering's full
+// dates / all dates. parent = 'product' | 'service'. Each row can be taken off the list.
+async function spWaitlistPanel(box, parent, id) {
+	if (!box || !id) return;
+	box.innerHTML = '<div class="sp-loading-inline"></div>';
+	let res;
+	try { res = await spAjax('site_pulse_waitlist_list', { parent, id }); } catch (e) { res = null; }
+	if (!res || !res.success) { box.innerHTML = `<div class="sp-empty">${esc(res?.data?.message || 'Could not load the waitlist.')}</div>`; return; }
+	const rows = res.data.rows || [];
+	box.innerHTML = rows.length
+		? '<div class="sp-card sp-card--flush"><div class="sp-list">' + rows.map(r => `<div class="sp-row" data-wl="${r.id}">`
+			+ `<span class="sp-row__main"><span class="sp-row__title">${esc(r.name)}</span>`
+			+ `<span class="sp-meta">${[r.email, r.what, `joined ${r.joined}`].filter(Boolean).map(m => `<span>${esc(m)}</span>`).join('')}</span>`
+			+ `<span class="sp-toolbar"><span class="sp-chip ${r.status === 'waiting' ? 'sp-chip--warning' : 'sp-chip--success'}">${r.status === 'waiting' ? 'Waiting' : `Emailed ${esc(r.notified)}`}</span></span></span>`
+			+ `<span class="sp-row__trail">${iconBtn('delete', '', `data-wl-drop="${r.id}"`)}</span></div>`).join('') + '</div></div>'
+		: '<div class="sp-empty">Nobody is waiting. When it sells out, people can join from the website, and everyone waiting is emailed the moment it\'s available again.</div>';
+	markUniqueSpans(box);
+	$$('[data-wl-drop]', box).forEach(b => b.addEventListener('click', async () => {
+		if (!await spConfirm('Take this person off the waitlist?')) return;
+		const r = await spAjax('site_pulse_waitlist_remove', { id: b.dataset.wlDrop });
+		if (r.success) { spToast(r.data.message || 'Done.'); spWaitlistPanel(box, parent, id); }
+		else spAlert(r.data?.message || 'Could not change the waitlist.');
+	}));
+}
 
 // ⓘ: a small button that opens one line of help under the field. Returns [button, panel] as HTML.
 let _spInfoSeq = 0;
@@ -24883,7 +25232,7 @@ function spBookServiceForm(id, ctx = {}) {
 
 	if (asType) {
 		const locked = !!(rec && rec.offerings);
-		html += tipped('Kind', 'What shape of booking this is, which decides the settings below. <strong>Appointment</strong>: a set start time with one person. <strong>Service call</strong>: an arrival window at the customer’s address. <strong>Class</strong>: seats on dates. <strong>Class series</strong>: one price for every date. <strong>Rental</strong>: a range of dates.' + (locked ? '<br><br>Services use this template, so its kind is fixed. Make a new template for a different kind.' : ''),
+		html += tipped('Kind', 'What shape of booking this is, which decides the settings below. <strong>Appointment</strong>: a set start time with one person. <strong>Service call</strong>: an arrival window at the customer’s address. <strong>Class</strong>: seats on one date, several dates, or weekly, paid per date or once for all dates. <strong>Rental</strong>: a range of dates. <strong>Event</strong>: a slot for an event, one day or a range of dates.' + (locked ? '<br><br>Services use this template, so its kind is fixed. Make a new template for a different kind.' : ''),
 			`<select id="sp-bf-kind" class="sp-select"${locked ? ' disabled' : ''}>${kindOpts(rec?.kind || ctx.kind || 'appointment')}</select>`);
 	} else {
 		html += tipped('Template', `The template this ${spTerm('service', false, true)} follows. Settings you change here are marked <em>Custom</em> and belong to this ${spTerm('service', false, true)}; everything else updates when the template changes. Templates are set up in Settings &rarr; Booking.`,
@@ -24893,7 +25242,29 @@ function spBookServiceForm(id, ctx = {}) {
 	}
 
 	html += tipped('Description', asType ? 'What this template is for. It’s shown when someone picks a template for a new service.' : 'Shown to customers when they choose what to book. A sentence or two is plenty.',
-		`<textarea id="sp-bf-desc" class="sp-textarea" rows="2">${esc(svc.description || '')}</textarea>`);
+		spRteHTML('sp-bf-desc'));
+
+	// ── Dates (classes and events): entered like an Event's, saved with the offering ──
+	if (!asType) {
+		const wdays = A.weekdays || ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+		const today = A.today || new Date().toISOString().slice(0, 10);
+		const [dBtn, dBox] = spInfoPair('<strong>Specific dates</strong>: one block per date range. Leave Ends blank for a single day, and add more blocks for dates that aren’t back to back (e.g. June 10–12 and June 15–18). Leave From blank for an all-day date.'
+			+ ' <strong>Repeats weekly</strong>: the same days every week, kept on the calendar as far ahead as “Show dates up to”.'
+			+ (id ? ' One-off dates already on the calendar fill these boxes: change or remove one here and the calendar follows when you save (a date with bookings stays until they’re cancelled). Every date is also listed at the bottom.' : ''));
+		html += `<div class="sp-form-group" id="sp-bf-newdates"><label>${id ? 'Add Dates' : 'Dates'}${dBtn}</label>${dBox}`
+			+ '<div class="sp-options">'
+			+ '<label class="sp-check-row"><input type="radio" name="sp-bf-dtype" value="specific" checked> Specific dates</label>'
+			+ '<label class="sp-check-row"><input type="radio" name="sp-bf-dtype" value="weekly"> Repeats weekly</label></div>'
+			+ '<div class="sp-stack sp-stack--sm" data-bf-dpane="specific"><div class="sp-stack sp-stack--sm" id="sp-bf-dblocks"></div>'
+			+ '<div><button type="button" class="unique sp-btn" id="sp-bf-add-dblock">+ Add dates</button></div></div>'
+			+ '<div class="sp-stack sp-stack--sm" data-bf-dpane="weekly" hidden>'
+			+ `<div class="sp-toolbar sp-evt-weekdays">${wdays.map((n, i) => `<label class="sp-check-row"><input type="checkbox" class="sp-bf-dday" value="${i}"> ${esc(n.slice(0, 3))}</label>`).join('')}</div>`
+			+ `<div class="sp-form-row"><div class="sp-form-group"><label for="sp-bf-dstart">Starting</label><input type="date" id="sp-bf-dstart" class="sp-input" value="${esc(today)}"></div>`
+			+ '<div class="sp-form-group"><label for="sp-bf-duntil">Until <span class="sp-field__hint sp-field__hint--inline">(blank = ongoing)</span></label><input type="date" id="sp-bf-duntil" class="sp-input"></div></div>'
+			+ '<div class="sp-form-row"><div class="sp-form-group"><label for="sp-bf-dfrom">From</label><input type="time" id="sp-bf-dfrom" class="sp-input"></div>'
+			+ '<div class="sp-form-group"><label for="sp-bf-dto">To</label><input type="time" id="sp-bf-dto" class="sp-input"></div></div>'
+			+ '</div></div>';
+	}
 
 	// ── The basics for this shape ──
 	html += '<div class="sp-book-form-grid">';
@@ -24901,7 +25272,18 @@ function spBookServiceForm(id, ctx = {}) {
 	html += field('interval', `<input type="number" min="5" step="5" id="sp-bf-interval" class="sp-input" value="${parseInt(svc.slot_interval_min, 10) || 30}">`);
 	html += field('capacity', `<input type="number" min="1" id="sp-bf-capacity" class="sp-input" value="${parseInt(svc.capacity, 10) || 1}">`);
 	html += field('maxjobs', `<input type="number" min="0" id="sp-bf-maxjobs" class="sp-input" value="${parseInt(svc.window_max_jobs, 10) || 0}">`);
+	// A cell of the same grid, beside Slots: an empty label keeps the checkbox level with the input.
+	html += `<div class="sp-form-group sp-book-form-check" id="sp-bf-waitlist-row"><label aria-hidden="true"></label>${check('sp-bf-waitlist', opts.waitlist, 'Offer a waitlist when full', 'When a date (or, sold as all dates, the whole thing) is full, the website offers to join a waitlist with a name and email. When a spot opens up, everyone waiting is emailed at once, and the first to book gets it.')}</div>`;
 	html += '</div>';
+	// Agreements to accept before booking (the Store's, while that Extras switch is on). Per offering, not per template.
+	if (!asType && A.agreements) {
+		const chosen = (opts.agreements || []).map(Number);
+		html += tipped('Agreements', 'What a customer must read and accept to book this, written in Settings &rarr; E-Commerce. A paid booking asks at checkout; a free one asks in the booking window, above the Book button. Each booking keeps a copy of exactly what was accepted, with the name typed, the time and the IP address.',
+			A.agreements.length
+				? '<div class="sp-options">' + A.agreements.map(a => `<label class="sp-check-row"><input type="checkbox" class="sp-bf-agree" value="${a.id}"${chosen.includes(Number(a.id)) ? ' checked' : ''}> ${esc(a.title)}${a.signature ? ' <span class="sp-field__hint sp-field__hint--inline">(signature)</span>' : ''}</label>`).join('') + '</div>'
+				: '<div class="sp-help-text sp-help-text--keep">Write an agreement first, in Settings &rarr; E-Commerce.</div>',
+			' id="sp-bf-agree-row"');
+	}
 
 	{
 		const [btn, box] = spInfoPair('The time windows customers choose from, like 8–12 and 12–4. You promise to arrive inside the window. Several jobs can share one window, and it stays open until your techs’ time is full. Windows are trimmed to each tech’s working hours automatically.');
@@ -24911,6 +25293,10 @@ function spBookServiceForm(id, ctx = {}) {
 
 	// ── Price & payment ──
 	html += '<h4 class="sp-book-subhead">Price &amp; Payment</h4><div class="sp-book-form-grid">';
+	html += field('payfor', '<select id="sp-bf-payfor" class="sp-select">' + [['0', 'A single date'], ['1', 'All dates']].map(([v, l]) =>
+		`<option value="${v}"${(opts.series ? '1' : '0') === v ? ' selected' : ''}>${l}</option>`).join('') + '</select>');
+	html += field('pricemode','<select id="sp-bf-pricemode" class="sp-select">' + [['night', 'Per night'], ['total', 'All inclusive']].map(([v, l]) =>
+		`<option value="${v}"${(svc.price_mode === 'total' ? 'total' : 'night') === v ? ' selected' : ''}>${l}</option>`).join('') + '</select>');
 	html += field('price', `<input type="text" id="sp-bf-price" class="sp-input" value="${svc.price_cents ? (svc.price_cents / 100).toFixed(2) : ''}" placeholder="0.00">`);
 	html += tipped('Collect when they book', 'Whether customers pay online when they book. <strong>Nothing</strong> reserves the time with no checkout: use it for free bookings and for jobs you bill afterwards. A deposit or the full price is paid through your Store checkout (the Store module must be on).',
 		'<select id="sp-bf-pay" class="sp-select">' + [['none', 'Nothing (free, or pay later)'], ['deposit', 'A deposit'], ['full', 'The full price']].map(([v, l]) =>
@@ -24969,8 +25355,12 @@ function spBookServiceForm(id, ctx = {}) {
 	// Dates are part of setting a class up, so they sit in the editor (classes and class series).
 	if (!asType) {
 		html += '<div class="sp-section" id="sp-bf-dates-section">'
-			+ (id ? '<div id="sp-bf-dates-box"></div>' : '<p class="sp-help-text sp-help-text--keep">Save first, then add its dates here.</p>')
+			// What's already on the calendar. New dates are added in the Dates field at the top.
+			+ (id && svc.mode === 'session' ? '<div id="sp-bf-dates-box"></div>' : '')
 			+ '</div>';
+		// Who's booked, then who is waiting for a full date (saved offerings).
+		if (id) html += '<div class="sp-section" id="sp-bf-attend-section"><h4 class="sp-book-subhead">Attending</h4><div id="sp-bf-attend-box" class="sp-stack"></div></div>';
+		if (id) html += '<div class="sp-section" id="sp-bf-waitlist-section"><h4 class="sp-book-subhead">Waitlist</h4><div id="sp-bf-waitlist-box" class="sp-stack"></div></div>';
 	}
 
 	// Duplicate sits with Save and Cancel (a saved service only).
@@ -25061,10 +25451,15 @@ function spBookServiceForm(id, ctx = {}) {
 	const syncShape = () => {
 		const k = kindNow();
 		const show = (el, on) => { if (el) el.hidden = !on; };
+		// An event's price reads per day or all inclusive, following the Price is toggle.
+		const pm = $('#sp-bf-pricemode', backdrop);
+		const tk = k === 'event' && pm.value === 'total' ? 'eventall'
+			: k === 'class' && $('#sp-bf-payfor', backdrop).value === '1' ? 'series' : k;
+		pm.options[0].textContent = k === 'event' ? 'Per day' : 'Per night';
 		Object.entries(SP_BOOK_FIELD_TEXT).forEach(([key, byKind]) => {
 			const g = $(`[data-bf="${key}"]`, backdrop);
 			if (!g) return;
-			const t = byKind[k];
+			const t = byKind[tk];
 			g.hidden = !t;
 			if (!t) return;
 			$('[data-bf-label]', g).textContent = t[0];
@@ -25072,19 +25467,41 @@ function spBookServiceForm(id, ctx = {}) {
 			$('[data-bf-unit]', g).hidden = !t[1];
 			$('.sp-info__text', g).innerHTML = t[2];
 		});
+		// A rental's price reads per night or for the whole stay, following the Price is toggle.
+		if (k === 'rental' && $('#sp-bf-pricemode', backdrop).value === 'total') {
+			const g = $('[data-bf="price"]', backdrop);
+			$('[data-bf-unit]', g).textContent = '(whole rental)';
+			$('.sp-info__text', g).innerHTML = 'One price for the whole rental, however many nights.';
+		}
 		// A group appointment's seats are an advanced setting; a class's seats are a basic one.
 		const capHome = k === 'appointment' ? $('#sp-bf-more-capacity', backdrop) : mainGrid;
-		if (capGroup.parentElement !== capHome) capHome.appendChild(capGroup);
+		if (capGroup.parentElement !== capHome) capHome.insertBefore(capGroup, capHome === mainGrid ? $('#sp-bf-waitlist-row', backdrop) : null);
 		show($('#sp-bf-notype', backdrop), !asType && !curType());
 		show($('#sp-bf-window-fields', backdrop), k === 'call');
-		show($('#sp-bf-session-fields', backdrop), k === 'class' || k === 'series');
+		show($('#sp-bf-session-fields', backdrop), k === 'class' || k === 'series' || k === 'event');
+		show($('#sp-bf-waitlist-row', backdrop), k === 'class' || k === 'series' || k === 'event');
+		show($('#sp-bf-attend-section', backdrop), k === 'class' || k === 'series' || k === 'event');
+		show($('#sp-bf-agree-row', backdrop), k === 'class' || k === 'series' || k === 'event');
+		show($('#sp-bf-waitlist-section', backdrop), (k === 'class' || k === 'series' || k === 'event') && $('#sp-bf-waitlist', backdrop).checked);
 		show($('#sp-bf-address-row', backdrop), k === 'appointment');
 		show($('#sp-bf-dispatch-fields', backdrop), k === 'call' || (k === 'appointment' && $('#sp-bf-address', backdrop).checked));
 		show($('#sp-bf-ooa-fields', backdrop), dispatchSel.value === 'nearest');
 		const pay = $('#sp-bf-pay', backdrop).value;
 		show($('#sp-bf-deposit-group', backdrop), pay === 'deposit');
 		show($('#sp-bf-tax-row', backdrop), pay !== 'none');
-		show($('#sp-bf-dates-section', backdrop), k === 'class' || k === 'series');
+		show($('#sp-bf-dates-section', backdrop), (k === 'class' || k === 'series' || k === 'event') && !!$('#sp-bf-dates-box', backdrop));
+		show($('#sp-bf-newdates', backdrop), k === 'class' || k === 'series' || k === 'event');
+		// An event is one day or one run of consecutive days: a single Starts/Ends block, never weekly.
+		const nd = $('#sp-bf-newdates', backdrop);
+		if (nd) {
+			const ev = k === 'event';
+			$('.sp-options', nd).hidden = ev;
+			$('#sp-bf-add-dblock', nd).parentElement.hidden = ev;
+			if (ev) {
+				$('input[name="sp-bf-dtype"][value="specific"]', nd).checked = true;
+				$$('[data-bf-dpane]', nd).forEach(p => { p.hidden = p.dataset.bfDpane !== 'specific'; });
+			}
+		}
 		const resTitle = $('[data-bf-res-title]', backdrop);
 		if (resTitle) {
 			const words = {
@@ -25093,6 +25510,7 @@ function spBookServiceForm(id, ctx = {}) {
 				class:       ['Instructor', 'Who teaches it. Leave everyone unticked if it doesn’t matter.'],
 				series:      ['Instructor', 'Who teaches it. Leave everyone unticked if it doesn’t matter.'],
 				rental:      ['Which Units', 'Which rooms or units can be booked.'],
+				event:       ['Who Runs It', 'Who runs the event. Leave everyone unticked if it doesn’t matter.'],
 			}[k] || ['Who Does It', ''];
 			resTitle.textContent = words[0];
 			const box = document.getElementById($('#sp-bf-res-label .sp-info', backdrop).getAttribute('aria-controls'));
@@ -25103,6 +25521,8 @@ function spBookServiceForm(id, ctx = {}) {
 	dispatchSel.addEventListener('change', syncShape);
 	$('#sp-bf-address', backdrop).addEventListener('change', syncShape);
 	$('#sp-bf-pay', backdrop).addEventListener('change', syncShape);
+	$('#sp-bf-pricemode', backdrop).addEventListener('change', syncShape);
+	$('#sp-bf-payfor', backdrop).addEventListener('change', syncShape);
 	kindSel?.addEventListener('change', syncShape);
 	freeKindSel?.addEventListener('change', syncShape);
 	typeSel?.addEventListener('change', () => {
@@ -25135,8 +25555,72 @@ function spBookServiceForm(id, ctx = {}) {
 	syncShape();
 	drawMarks();
 	markUniqueSpans(backdrop);
+	spRteFill($('#sp-bf-desc', backdrop), svc.description);   // after markUniqueSpans, which would rewrite its spans
 
-	if ($('#sp-bf-dates-box', backdrop)) spBookSchedule($('#sp-bf-dates-box', backdrop), id, { name: svc.name, embedded: true, onChange: spBookRefresh });
+	if ($('#sp-bf-dates-box', backdrop)) spBookSchedule($('#sp-bf-dates-box', backdrop), id, { name: svc.name, embedded: true, listOnly: true, onChange: spBookRefresh });
+	if ($('#sp-bf-attend-box', backdrop)) spBookAttendeesPanel($('#sp-bf-attend-box', backdrop), id);
+	if ($('#sp-bf-waitlist-box', backdrop)) spWaitlistPanel($('#sp-bf-waitlist-box', backdrop), 'service', id);
+	$('#sp-bf-waitlist', backdrop)?.addEventListener('change', syncShape);
+
+	// ── Dates field: Event-style blocks, or a weekly pattern ──
+	let dBlocks = [{ s_date: '', e_date: '', s_time: '', e_time: '' }];
+	let dPrefilled = false;   // the blocks hold the dates already on the calendar: saving makes them THE list
+	const dBlocksEl = $('#sp-bf-dblocks', backdrop);
+	const drawDBlocks = () => {
+		if (!dBlocksEl) return;
+		dBlocksEl.innerHTML = dBlocks.map((b, i) => `
+			<div class="sp-card sp-card--inset sp-evt-block" data-di="${i}">
+				<div class="sp-form-group"><label>Starts</label><input type="date" class="sp-input" data-dk="s_date" value="${esc(b.s_date)}"></div>
+				<div class="sp-form-group"><label>Ends</label><input type="date" class="sp-input" data-dk="e_date" value="${esc(b.e_date)}"></div>
+				<div class="sp-form-group"><label>From</label><input type="time" class="sp-input" data-dk="s_time" value="${esc(b.s_time)}"></div>
+				<div class="sp-form-group"><label>To</label><input type="time" class="sp-input" data-dk="e_time" value="${esc(b.e_time)}"></div>
+				${dBlocks.length > 1 ? `<button type="button" class="unique sp-btn sp-btn--ghost sp-evt-block-del" data-ddel="${i}">${spIcon('trash')} Remove these dates</button>` : ''}
+			</div>`).join('');
+		markUniqueSpans(dBlocksEl);
+	};
+	if (dBlocksEl) {
+		drawDBlocks();
+		// Editing: fill the blocks with the one-off dates already on the calendar (weekly schedules stay
+		// in their own list). Saved, the blocks are the list: a date taken out comes off the calendar.
+		if (id) spAjax('site_pulse_booking_schedule', { service_id: id }).then(r => {
+			const pre = r?.success ? (r.data.blocks || []) : [];
+			if (!pre.length || !backdrop.isConnected || dBlocks.some(b => b.s_date)) return;   // never over what's been typed
+			dBlocks = pre.map(b => ({ ...b }));
+			dPrefilled = true;
+			drawDBlocks();
+			const lab = $('#sp-bf-newdates > label', backdrop);
+			if (lab && lab.firstChild) lab.firstChild.textContent = 'Dates';
+		}).catch(() => {});
+		dBlocksEl.addEventListener('input', (e) => {
+			const inp = e.target.closest('[data-dk]'); if (!inp) return;
+			dBlocks[+inp.closest('[data-di]').dataset.di][inp.dataset.dk] = inp.value;
+		});
+		dBlocksEl.addEventListener('click', (e) => {
+			const del = e.target.closest('[data-ddel]'); if (!del) return;
+			dBlocks.splice(+del.dataset.ddel, 1); drawDBlocks();
+		});
+		$('#sp-bf-add-dblock', backdrop).addEventListener('click', () => {
+			const last = dBlocks[dBlocks.length - 1] || {};
+			dBlocks.push({ s_date: '', e_date: '', s_time: last.s_time || '', e_time: last.e_time || '' });
+			drawDBlocks();
+		});
+		$$('input[name="sp-bf-dtype"]', backdrop).forEach(r => r.addEventListener('change', () => {
+			const t = $('input[name="sp-bf-dtype"]:checked', backdrop).value;
+			$$('[data-bf-dpane]', backdrop).forEach(p => { p.hidden = p.dataset.bfDpane !== t; });
+		}));
+	}
+	// What the Dates field holds, for the save (null = nothing entered).
+	const datesPlan = () => {
+		if (!dBlocksEl || $('#sp-bf-newdates', backdrop).hidden) return null;
+		if ($('input[name="sp-bf-dtype"]:checked', backdrop).value === 'weekly') {
+			const days = $$('.sp-bf-dday:checked', backdrop).map(c => c.value);
+			return days.length ? { type: 'weekly', days, start: $('#sp-bf-dstart', backdrop).value, until: $('#sp-bf-duntil', backdrop).value, s_time: $('#sp-bf-dfrom', backdrop).value, e_time: $('#sp-bf-dto', backdrop).value } : null;
+		}
+		let blocks = dBlocks.filter(b => b.s_date);
+		// One run of consecutive days, except dates already on the calendar: those are kept as they are.
+		if (kindNow() === 'event' && !dPrefilled) blocks = blocks.slice(0, 1);
+		return blocks.length ? { type: 'specific', blocks, sync: dPrefilled ? 1 : 0 } : null;
+	};
 	$$('.sp-book-cancel', backdrop).forEach(b => b.addEventListener('click', () => closeFormModal()));
 	spBookOnClick(backdrop, 'sp-bf-save', async () => {
 		spBookBusy(backdrop, 'sp-bf-save', true);
@@ -25144,7 +25628,7 @@ function spBookServiceForm(id, ctx = {}) {
 		const data = {
 			id,
 			name: $('#sp-bf-name', backdrop).value,
-			description: $('#sp-bf-desc', backdrop).value,
+			description: spRteValue($('#sp-bf-desc', backdrop)),
 			duration_min: $('#sp-bf-duration', backdrop).value,
 			slot_interval_min: $('#sp-bf-interval', backdrop).value,
 			buffer_min: $('#sp-bf-buffer', backdrop).value,
@@ -25153,6 +25637,8 @@ function spBookServiceForm(id, ctx = {}) {
 			cancel_window_hours: $('#sp-bf-cancel', backdrop).value,
 			capacity: $('#sp-bf-capacity', backdrop).value,
 			price: $('#sp-bf-price', backdrop).value,
+			price_mode: $('#sp-bf-pricemode', backdrop).value,
+			series: k === 'class' ? $('#sp-bf-payfor', backdrop).value : 0,
 			deposit: $('#sp-bf-deposit', backdrop).value,
 			requires_payment: $('#sp-bf-pay', backdrop).value,
 			requires_address: $('#sp-bf-address', backdrop).checked ? 1 : 0,
@@ -25168,13 +25654,20 @@ function spBookServiceForm(id, ctx = {}) {
 			book_label: $('#sp-bf-booklabel', backdrop).value,
 			full_label: $('#sp-bf-fulllabel', backdrop).value,
 			taxable: $('#sp-bf-taxable', backdrop).checked ? 1 : 0,
+			waitlist: $('#sp-bf-waitlist', backdrop).checked ? 1 : 0,
 		};
+		if ($('#sp-bf-agree-row', backdrop)) {
+			data.agreements = $$('.sp-bf-agree:checked', backdrop).map(cb => cb.value);
+			data.agreements_sent = 1;
+		}
 		if (asType) {
 			data.kind = kindSel.value;
 		} else {
 			data.type_id = typeId;
 			if (!typeId) data.kind = freeKindSel.value;
 			data.status = $('#sp-bf-active', backdrop).checked ? 'active' : 'inactive';
+			const plan = datesPlan();
+			if (plan) data.dates = JSON.stringify(plan);
 		}
 		try {
 			const res = await spAjax(asType ? 'site_pulse_booking_save_type' : 'site_pulse_booking_save_service', data);
@@ -25182,8 +25675,6 @@ function spBookServiceForm(id, ctx = {}) {
 			closeFormModal();
 			spToast(res.data?.message || 'Saved.', 5000);
 			await spBookRefresh();
-			// A new class goes straight to its dates.
-			if (!asType && !id && (k === 'class' || k === 'series') && res.data?.id) spBookScheduleForm(res.data.id, { name: data.name, onDone: spBookRefresh });
 		} catch (e) { spBookSetMsg(backdrop, 'Could not save.'); spBookBusy(backdrop, 'sp-bf-save', false); }
 	});
 	$('#sp-bf-dup', backdrop)?.addEventListener('click', async (e) => {
@@ -25335,12 +25826,13 @@ async function spBookSchedule(host, serviceId, opts = {}) {
 
 		let html = opts.embedded ? '<div class="sp-stack sp-book-schedule">' : '<div class="sp-card sp-report-form-wrap sp-book-form sp-book-schedule">';
 		if (!opts.embedded) {
-			html += '<div class="sp-card-header sp-header-grid sp-report-form-header">'
+			html += '<div class="sp-card__head sp-card__head--band">'
 				+ `<h3>Dates &mdash; ${esc(svc.name || spTerm('service'))}</h3>`
 				+ '<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-book-cancel">Done</button></div></div>';
 		}
 
-		// ── Add ──
+		// ── Add ── (not in the offering editor, which adds dates in its own Dates field: opts.listOnly)
+		if (!opts.listOnly) {
 		html += '<h4 class="sp-book-subhead">Add Dates</h4>';
 		html += '<div class="sp-options">'
 			+ '<label class="sp-check-row"><input type="radio" name="sp-bs-kind" value="once" checked> A single date</label>'
@@ -25357,6 +25849,7 @@ async function spBookSchedule(host, serviceId, opts = {}) {
 			+ days.map((n, i) => `<label class="sp-check-row"><input type="checkbox" class="sp-bs-day" value="${i}"> ${esc(n.slice(0, 3))}</label>`).join('')
 			+ `</div><div class="sp-help-text">Dates are kept ${d.horizon} days ahead (this service’s “Book up to”), and topped up every day.</div></div>`;
 		html += '<div class="sp-toolbar sp-toolbar--end"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-bs-add">Add</button></div>';
+		}
 
 		// ── Weekly schedules ──
 		if (d.recurrences.length) {
@@ -25374,7 +25867,7 @@ async function spBookSchedule(host, serviceId, opts = {}) {
 				<div class="sp-row__main"><span class="sp-row__title">${esc(s.label)}</span><span class="sp-field__hint">${esc(s.time)}${s.recurrence_id ? ' · weekly' : ''}</span></div><div class="sp-row__trail">
 				<div class="sp-book-schedule-seats"><span>${s.seats_taken} of</span><input type="number" class="sp-input" min="${Math.max(1, s.seats_taken)}" value="${s.capacity}" data-bs-cap="${s.id}" aria-label="Seats"><span>booked</span></div>
 				${iconBtn('delete', '', `data-bs-remove="${s.id}"`)}</div></div>`).join('') + '</div></div>'
-			: '<div class="sp-empty">No upcoming dates yet. Add one above and it shows on the website calendar.</div>';
+			: `<div class="sp-empty">No upcoming dates yet. Add ${opts.listOnly ? 'them under Dates at the top' : 'one above'} and they show on the website calendar.</div>`;
 		html += '</div>';
 		host.innerHTML = html;
 		markUniqueSpans(host);
@@ -25387,7 +25880,7 @@ async function spBookSchedule(host, serviceId, opts = {}) {
 		syncKind();
 		if (!opts.embedded) $$('.sp-book-cancel', backdrop).forEach(b => b.addEventListener('click', () => { closeFormModal(); if (opts.onDone) opts.onDone(); }));
 
-		$('#sp-bs-add', backdrop).addEventListener('click', async (e) => {
+		$('#sp-bs-add', backdrop)?.addEventListener('click', async (e) => {
 			const kind = $('input[name="sp-bs-kind"]:checked', backdrop)?.value || 'once';
 			const data = {
 				service_id: serviceId,
@@ -25455,7 +25948,7 @@ function spBookRenderResources() {
 			+ `<span class="sp-row__title">${esc(r.name)}</span>`
 			+ `<span class="sp-meta">${meta.map(m => `<span>${m}</span>`).join('')}</span></span>`
 			+ '<span class="sp-row__trail">'
-			+ (r.status === 'active' ? '' : '<span class="sp-status-badge sp-status-draft">Inactive</span>')
+			+ (r.status === 'active' ? '' : '<span class="sp-chip sp-chip-status sp-chip--warning">Inactive</span>')
 			+ iconBtn('edit', '', `data-book-resource="${r.id}" data-act="edit"`)
 			+ iconBtn('delete', '', `data-book-resource="${r.id}" data-act="delete"`)
 			+ '</span></div>';
@@ -25561,7 +26054,7 @@ function spBookRenderAvailability() {
 	const rules = _spBookAdmin.rules || [];
 	const hours = rules.filter(r => r.rule_type === 'hours' && Number(r.resource_id) === rid);
 
-	box.innerHTML = '<div class="sp-book-hours-grid">'
+	box.innerHTML = '<div class="sp-stack sp-stack--xs sp-stack-hours">'
 		+ days.map((label, wd) => {
 			const row = hours.find(h => Number(h.weekday) === wd);
 			const on = !!row;
@@ -25573,7 +26066,7 @@ function spBookRenderAvailability() {
 			</div>`;
 		}).join('')
 		+ '</div>'
-		+ '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-book-save-hours">Save Hours</button>'
+		+ '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-btn--primary" id="sp-book-save-hours">Save Hours</button>'
 		+ `<span class="sp-help-text">Times are ${esc(_spBookAdmin.timezone || 'local time')}.</span></div>`;
 
 	// Enabling a day should immediately make its times editable, not after a save.
@@ -25593,10 +26086,10 @@ function spBookRenderAvailability() {
 				+ ex.map(r => {
 					const dates = r.start_date === r.end_date ? esc(r.start_date) : `${esc(r.start_date)} – ${esc(r.end_date)}`;
 					const time = Number(r.all_day) ? 'All day' : `${spBookTime12(r.start_time)} – ${spBookTime12(r.end_time)}`;
-					const cls = r.rule_type === 'open' ? 'sp-status-submitted' : 'sp-status-draft';
+					const cls = r.rule_type === 'open' ? 'sp-chip--success' : 'sp-chip--warning';
 					return `<tr>
 						<td>${dates}</td>
-						<td><span class="sp-status-badge ${cls}">${r.rule_type === 'open' ? 'Extra hours' : 'Blocked'}</span></td>
+						<td><span class="sp-chip sp-chip-status ${cls}">${r.rule_type === 'open' ? 'Extra hours' : 'Blocked'}</span></td>
 						<td>${time}</td>
 						<td>${Number(r.resource_id) === 0 ? 'Everyone' : 'This resource'}</td>
 						<td>${esc(r.note || '')}</td>
@@ -25898,6 +26391,11 @@ function initBookingCalendar() {
 
 	// Delegated: chips are re-rendered on every navigation.
 	$('#sp-book-calendar')?.addEventListener('click', (e) => {
+		const book = e.target.closest('[data-book-new-session]');
+		if (book) {
+			spBookNewForm(book.dataset.date, { serviceId: book.dataset.service, sessionId: parseInt(book.dataset.bookNewSession, 10) });
+			return;
+		}
 		const chip = e.target.closest('[data-booking-id]');
 		if (chip) spBookDetail(parseInt(chip.dataset.bookingId, 10));
 	});
@@ -25953,7 +26451,10 @@ async function loadBookingCalendar() {
 
 		const byDate = {};
 		(res.data.bookings || []).forEach(b => { (byDate[b.date] = byDate[b.date] || []).push(b); });
-		const n = (res.data.bookings || []).length;
+		// Class / event dates: one entry each (picture, then Book or Sold out), not one chip per person.
+		(res.data.sessions || []).forEach(x => { (byDate[x.date] = byDate[x.date] || []).push(Object.assign({ kind: 'session' }, x)); });
+		Object.values(byDate).forEach(list => list.sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at))));
+		const n = res.data.booked ?? (res.data.bookings || []).length;
 		const cnt = $('#sp-book-count'); if (cnt) cnt.textContent = `${n} ${n === 1 ? 'booking' : 'bookings'}`;
 
 		if (_spBookCal.view === 'month') box.innerHTML = spBookMonthHTML(range, byDate, res.data.today);
@@ -25975,14 +26476,26 @@ function spBookFillCalResources(list) {
 }
 
 function spBookStatusClass(status) {
-	if (status === 'confirmed') return 'sp-status-submitted';
-	if (status === 'pending') return 'sp-status-draft';
-	if (status === 'completed') return 'sp-status-reviewed';
-	if (status === 'no_show') return 'sp-status-danger';
-	return 'sp-status-draft';
+	if (status === 'confirmed') return 'sp-chip--success';
+	if (status === 'pending') return 'sp-chip--warning';
+	if (status === 'completed') return 'sp-chip--success';
+	if (status === 'no_show') return 'sp-chip--danger';
+	return 'sp-chip--warning';
+}
+
+// A class / event date in week + month cells: the event's picture, its time and title, then Book (for
+// people who can add bookings) or Sold out. Who booked is in the List view, not on the calendar.
+function spBookSessionChip(x) {
+	const state = x.full
+		? '<span class="sp-flag sp-flag--danger sp-book-chip-state">Sold out</span>'
+		: (!x.past && _spBookCal.canManage ? `<button type="button" class="unique sp-btn sp-btn--sm sp-book-chip-state" data-book-new-session="${x.id}" data-service="${x.service_id}" data-date="${esc(x.date)}">Book</button>` : '');
+	return `<div class="sp-book-chip sp-book-chip--session" title="${esc(x.title)} · ${x.taken} of ${x.capacity} booked">`
+		+ (x.image ? `<img class="sp-book-chip-img" src="${esc(x.image)}" alt="" loading="lazy">` : '')
+		+ `<span class="sp-book-chip-time">${esc(x.time)}</span><span class="sp-book-chip-name">${esc(x.title)}</span>${state}</div>`;
 }
 
 function spBookChip(b) {
+	if (b.kind === 'session') return spBookSessionChip(b);
 	return `<button type="button" class="unique sp-book-chip ${spBookStatusClass(b.status)}" data-booking-id="${b.id}" title="${esc(b.customer)} · ${esc(b.service)}">
 		<span class="sp-book-chip-time">${esc(b.time)}</span>
 		<span class="sp-book-chip-name">${esc(b.customer)}</span>
@@ -25991,7 +26504,17 @@ function spBookChip(b) {
 
 function spBookDayHTML(date, list) {
 	if (!list.length) return '<div class="sp-empty">Nothing booked this day.</div>';
-	return '<div class="sp-card sp-card--flush"><div class="sp-list">' + list.map(b => `
+	return '<div class="sp-card sp-card--flush"><div class="sp-list">' + list.map(b => b.kind === 'session' ? `
+			<div class="sp-row sp-book-agenda-row">
+				<span class="sp-row__lead sp-book-agenda-time">${esc(b.time)}<small>${esc(b.end_time)}</small></span>
+				${b.image ? `<span class="sp-row__lead"><span class="sp-row__thumb"><img src="${esc(b.image)}" alt="" loading="lazy"></span></span>` : ''}
+				<span class="sp-row__main">
+					<span class="sp-row__title">${esc(b.title)}</span>
+					<span class="sp-field__hint">${b.taken} of ${b.capacity} booked</span>
+				</span>
+				<span class="sp-row__trail">${b.full ? '<span class="sp-chip sp-chip--danger">Sold out</span>'
+					: (!b.past && _spBookCal.canManage ? `<button type="button" class="unique sp-btn sp-btn--sm" data-book-new-session="${b.id}" data-service="${b.service_id}" data-date="${esc(b.date)}">Book</button>` : '')}</span>
+			</div>` : `
 		<button type="button" class="unique sp-row sp-book-agenda-row" data-booking-id="${b.id}">
 			<span class="sp-row__lead sp-book-agenda-time">${esc(b.time)}<small>${esc(b.end_time)}</small></span>
 			<span class="sp-row__main">
@@ -25999,7 +26522,7 @@ function spBookDayHTML(date, list) {
 				<span class="sp-field__hint">${esc(b.service)}${b.resource ? ' · ' + esc(b.resource) : ''}</span>
 				${b.address ? `<span class="sp-field__hint">${esc(b.address)}</span>` : ''}
 			</span>
-			<span class="sp-row__trail"><span class="sp-status-badge ${spBookStatusClass(b.status)}">${esc(b.status.replace('_', ' '))}</span></span>
+			<span class="sp-row__trail"><span class="sp-chip sp-chip-status ${spBookStatusClass(b.status)}">${esc(b.status.replace('_', ' '))}</span></span>
 		</button>`).join('') + '</div></div>';
 }
 
@@ -26008,7 +26531,7 @@ function spBookWeekHTML(range, byDate, today) {
 	for (let d = range.from; d <= range.to; d = spBookAddDays(d, 1)) {
 		const day = spBookDay(d);
 		const list = byDate[d] || [];
-		cells += `<div class="sp-book-col${d === today ? ' sp-book-today' : ''}">
+		cells += `<div class="sp-book-col${d === today ? ' is-today' : ''}">
 			<div class="sp-book-col-head">${SP_BOOK_DOW[day.getDay()]}<span>${day.getDate()}</span></div>
 			<div class="sp-book-col-body">${list.length ? list.map(spBookChip).join('') : '<span class="sp-book-col-empty">—</span>'}</div>
 		</div>`;
@@ -26023,7 +26546,7 @@ function spBookMonthHTML(range, byDate, today) {
 		const day = spBookDay(d);
 		const list = byDate[d] || [];
 		const out = day.getMonth() !== monthOf ? ' sp-book-outside' : '';
-		cells += `<div class="sp-book-month-cell${out}${d === today ? ' sp-book-today' : ''}">
+		cells += `<div class="sp-book-month-cell${out}${d === today ? ' is-today' : ''}">
 			<div class="sp-book-month-date">${day.getDate()}</div>
 			${list.slice(0, 3).map(spBookChip).join('')}
 			${list.length > 3 ? `<span class="sp-field__hint">+${list.length - 3} more</span>` : ''}
@@ -26119,7 +26642,9 @@ function spBookListRow(b) {
 # New Booking — service → date → slot → customer
 --------------------------------------------------------------*/
 
-async function spBookNewForm(presetDate) {
+// preset (from a class / event date's Book button): { serviceId, sessionId } opens on that service with
+// that date's slot already picked.
+async function spBookNewForm(presetDate, preset = {}) {
 	const backdrop = spFormModal();
 	backdrop.innerHTML = '<div class="sp-card sp-report-form-wrap"><div class="sp-loading"></div></div>';
 
@@ -26134,7 +26659,7 @@ async function spBookNewForm(presetDate) {
 	const services = (_spBookAdmin?.services || []).filter(s => s.status === 'active');
 	if (!services.length) {
 		backdrop.innerHTML = '<div class="sp-card sp-report-form-wrap"><p>No active booking types yet. Add one under Settings → Booking first.</p>'
-			+ '<div class="sp-report-form-actions"><button type="button" class="unique sp-btn sp-book-cancel">Close</button></div></div>';
+			+ '<div class="sp-actions sp-actions--form"><button type="button" class="unique sp-btn sp-book-cancel">Close</button></div></div>';
 		$$('.sp-book-cancel', backdrop).forEach(b => b.addEventListener('click', () => closeFormModal()));
 		return;
 	}
@@ -26173,6 +26698,7 @@ async function spBookNewForm(presetDate) {
 	markUniqueSpans(backdrop);
 
 	let chosen = null;   // the slot the user picked: {starts_at, resource_id, session_id}
+	let presetSession = parseInt(preset.sessionId, 10) || 0;
 
 	const svcSel = $('#sp-nb-service', backdrop);
 	const resSel = $('#sp-nb-resource', backdrop);
@@ -26223,9 +26749,15 @@ async function spBookNewForm(presetDate) {
 				setSaveBusy(false);
 			}));
 			markUniqueSpans(slotBox);
+			if (presetSession) {
+				const i = slots.findIndex(x => parseInt(x.session_id, 10) === presetSession);
+				if (i >= 0) $$('.sp-book-slot-pick', slotBox)[i].click();
+				presetSession = 0;
+			}
 		} catch (e) { slotBox.innerHTML = '<span class="sp-field__hint">Error loading times.</span>'; }
 	};
 
+	if (preset.serviceId && services.some(x => String(x.id) === String(preset.serviceId))) svcSel.value = String(preset.serviceId);
 	svcSel.addEventListener('change', () => { syncAddress(); loadSlots(); });
 	resSel.addEventListener('change', loadSlots);
 	dateIn.addEventListener('change', loadSlots);
@@ -26293,7 +26825,7 @@ async function spBookDetail(id) {
 	const can = !!res.data.can_manage;
 
 	let html = '<div class="sp-card sp-report-form-wrap sp-book-form">';
-	html += `<div class="sp-card-header sp-header-grid sp-report-form-header"><h3>${esc(b.customer)}</h3>`
+	html += `<div class="sp-card__head sp-card__head--band"><h3>${esc(b.customer)}</h3>`
 		+ '<button type="button" class="unique sp-btn sp-book-cancel">Close</button></div>';
 
 	html += '<div class="sp-card sp-card--well sp-grid">';
@@ -26308,6 +26840,14 @@ async function spBookDetail(id) {
 	html += '</div>';
 
 	if (b.notes) html += `<div class="sp-form-group"><label>Customer note</label><div class="sp-card sp-card--well">${esc(b.notes)}</div></div>`;
+	// The snapshot each agreement was accepted as — the wording the customer saw, not today's.
+	if ((res.data.agreements || []).length) {
+		html += '<div class="sp-form-group"><label>Agreements accepted</label><div class="sp-card sp-card--flush"><div class="sp-list">'
+			+ res.data.agreements.map(a => spStoreFact('Agreement accepted',
+				`<details class="sp-store-agreement-rec"><summary><strong>${esc(a.title)}</strong>${a.name ? ` · signed “${esc(a.name)}”` : ''} · ${esc(a.when)}</summary>`
+				+ `<span class="sp-meta"><span>From IP ${esc(a.ip)}</span></span><div class="sp-card sp-card--well sp-store-agreement-body">${a.html}</div></details>`)).join('')
+			+ '</div></div></div>';
+	}
 
 	if (can) {
 		html += `<div class="sp-form-group"><label for="sp-bd-note">Staff note</label><textarea id="sp-bd-note" class="sp-textarea" rows="2">${esc(b.staff_notes || '')}</textarea></div>`;
@@ -26486,7 +27026,7 @@ function spBookRenderNotify() {
 
 	html += `<div class="sp-help-text sp-book-tokens">Tokens: ${(d.tokens || []).map(t => `<code>${esc(t)}</code>`).join(' ')}</div>`;
 
-	html += '<div class="sp-book-templates">';
+	html += '<div class="sp-stack">';
 	(d.templates || []).forEach(t => {
 		html += `<div class="sp-card sp-card--inset sp-book-template" data-key="${esc(t.key)}">
 			<div class="sp-toolbar sp-book-template-head">
@@ -27412,10 +27952,10 @@ function spAskExpandChart(chart) {
 	if (!svg) return;
 
 	const modal = document.createElement('div');
-	modal.className = 'sp-modal-backdrop sp-ask-chart-backdrop';
+	modal.className = 'sp-modal__backdrop sp-ask-chart-backdrop';
 	modal.innerHTML = '<div class="sp-modal sp-ask-chart-full">'
 		+ '<div class="sp-ask-chart-full-scroll"></div>'
-		+ '<div class="sp-modal-actions"><button type="button" class="unique sp-btn" data-sp-close="1">Close</button></div>'
+		+ '<div class="sp-modal__actions"><button type="button" class="unique sp-btn" data-sp-close="1">Close</button></div>'
 		+ '</div>';
 
 	const scroll = modal.querySelector('.sp-ask-chart-full-scroll');
@@ -27540,7 +28080,7 @@ function spAskRenderIndex(idx) {
 	const done = rows.reduce((a, r) => a + r.indexed, 0);
 	const pct = total ? Math.floor(done / total * 100) : 100;
 	el.innerHTML = '<h3 class="sp-ask-side-title">AI index</h3>'
-		+ `<div class="sp-ask-index-bar"><div style="width:${pct}%"></div></div>`
+		+ `<div class="sp-progress__track"><div class="sp-progress__fill" style="--sp-progress:${pct}%"></div></div>`
 		+ `<div class="sp-field__hint sp-ask-hist-meta">${pct}% of ${total.toLocaleString()} items read${pct < 100 ? ' — fills in automatically in the background' : ''}</div>`
 		+ rows.map(r => `<div class="sp-field__hint sp-ask-hist-meta">${esc(r.label)}: ${r.indexed.toLocaleString()} / ${r.total.toLocaleString()}</div>`).join('')
 		+ (pct < 100 ? '<button type="button" class="unique sp-btn sp-ask-index-build" id="sp-ask-index-build">Build index now</button>' : '');

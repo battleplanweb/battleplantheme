@@ -1956,6 +1956,7 @@ if ( function_exists( 'add_image_size' ) ) {
 add_filter('image_size_names_choose', 'battleplan_image_sizes');
 function battleplan_image_sizes($sizes) {
 	$new_sizes = array(
+		"thumbnail"=>__( "Thumbnail (square)"),
 		"quarter-s"=>__( "Sidebar 25%"),
 		"third-s"=>__( "Sidebar 33%"),
 		"half-s"=>__( "Sidebar 50%"),
@@ -2156,8 +2157,8 @@ function bp_transcode_heic_upload( $upload ) {
 #
 # Every image upload — Media Library and every Site Pulse photo field — is turned
 # upright, resized so its longest side is at most the cap (never upscaled), and
-# saved as WebP at 80%. The cap is 1000px, or 1250px for a Site Pulse Store
-# product photo. The ONE exemption is the battleplanweb login, so full-size hero
+# saved as WebP at 80%. The cap is 1000px, 1250px for a Site Pulse Store
+# product photo, or 1920px for a Site Pulse header image (events, posts). The ONE exemption is the battleplanweb login, so full-size hero
 # images can still go in untouched — except uploads aimed at a jobsite_geo post,
 # which always go through the pipeline.
 --------------------------------------------------------------*/
@@ -2177,7 +2178,9 @@ function bp_upload_skip_optimize(): bool {
 
 // Longest side, in px, an upload is resized to.
 function bp_upload_max_side(): int {
-	$side = ( ( $_REQUEST['action'] ?? '' ) === 'site_pulse_store_product_upload' ) ? 1250 : 1000;
+	$action = (string) ( $_REQUEST['action'] ?? '' );
+	$side   = in_array( $action, [ 'site_pulse_events_header_upload', 'site_pulse_content_header_upload' ], true ) ? 1920   // a full-screen header image
+		: ( $action === 'site_pulse_store_product_upload' ? 1250 : 1000 );
 	return (int) apply_filters( 'bp_upload_max_side', $side );
 }
 
@@ -2237,6 +2240,21 @@ add_filter('wp_handle_upload_prefilter', function($file) {
 	return $file;
 });
 
+// Where an upload's .webp copy goes. WordPress only made the ORIGINAL name unique (photo.jpg), and
+// the original is deleted after conversion, so a second photo.jpg would get the same photo.webp and
+// silently overwrite the first image, leaving several library items on one file. Take the next free
+// name (photo-1.webp) instead.
+function bp_upload_webp_target(array $upload): array {
+	$file = preg_replace('/\.[^.\/]+$/', '.webp', $upload['file']);
+	$url  = preg_replace('/\.[^.\/]+$/', '.webp', $upload['url']);
+	if ($file !== $upload['file'] && file_exists($file)) {
+		$name = wp_unique_filename(dirname($file), basename($file));
+		$url  = substr($url, 0, strrpos($url, '/') + 1) . $name;
+		$file = trailingslashit(dirname($file)) . $name;
+	}
+	return [$file, $url];
+}
+
 // Convert uploaded images to WebP at 80%, longest side capped at bp_upload_max_side().
 // Uses wp_handle_upload (post-filter) — fires after WP has moved the file to the
 // uploads directory, where it has a real filename/extension and can be freely modified.
@@ -2277,8 +2295,7 @@ add_filter('wp_handle_upload', function($upload, $context) {
 				$im->setImageCompressionQuality(80);
 				$im->stripImage();
 
-				$heic_webp_file = preg_replace('/\.[^.\/]+$/', '.webp', $upload['file']);
-				$heic_webp_url  = preg_replace('/\.[^.\/]+$/', '.webp', $upload['url']);
+				[ $heic_webp_file, $heic_webp_url ] = bp_upload_webp_target($upload);
 				$im->writeImage($heic_webp_file);
 				$im->clear();
 				$im->destroy();
@@ -2330,8 +2347,7 @@ add_filter('wp_handle_upload', function($upload, $context) {
 		return $upload; // server doesn't support WebP output — leave as-is
 	}
 
-	$webp_file = preg_replace('/\.[^.\/]+$/', '.webp', $upload['file']);
-	$webp_url  = preg_replace('/\.[^.\/]+$/', '.webp', $upload['url']);
+	[ $webp_file, $webp_url ] = bp_upload_webp_target($upload);
 
 	$saved = $image->save($webp_file, 'image/webp');
 	if (is_wp_error($saved)) {
@@ -2412,7 +2428,7 @@ function end_with_sentence( $excerpt ) {
 // Add Top & Bottom textareas for pages
 // Every type saves to page-top_text / page-bottom_text — that's the key the front end
 // (wrapper-top, footer), the section shortcode, SEO, admin JS and the admin columns all read.
-$add_top_bottom = ['page', 'post', 'landing', 'service-areas'];
+$add_top_bottom = ['page', 'post', 'landing', 'service-areas', 'events'];
 
 foreach ($add_top_bottom as $type) {
 	$top = new Metabox_Constructor([
@@ -3591,6 +3607,101 @@ function bp_hide_page_blocks(): void {
 function bp_hide_page_blocks_meta( $value, $object_id, $meta_key ) {
 	// [ '' ] short-circuits get_post_meta() to an empty string for either block.
 	return in_array( $meta_key, [ 'page-top_text', 'page-bottom_text' ], true ) ? [ '' ] : $value;
+}
+
+/*
+ * Header image (set from Site Pulse: Events, Website posts and other post types; not pages). The image
+ * is written INTO Page Top as a [parallax] block, so it shows and can be edited in wp-admin like any
+ * hero, and #wrapper-top prints Page Top as always. The block is the one named "header-image".
+ * One meta key for every post type; events saved before it was shared used _bp_event_header.
+ */
+function bp_header_image_id( int $post_id ): int {
+	$id = (int) get_post_meta( $post_id, '_bp_header_image', true ) ?: (int) get_post_meta( $post_id, '_bp_event_header', true );
+	return $id && wp_attachment_is_image( $id ) ? $id : 0;
+}
+
+/**
+ * The header image as a [parallax] block for Page Top, sized from the image itself (uploads are capped
+ * at 1920px). '' when the post has none. A site sets its own defaults with the
+ * bp_header_image_parallax_atts filter (height, pos-x, pos-x-mobile, top-y / bottom-y drift, padding).
+ */
+function bp_header_image_parallax( WP_Post $post ): string {
+	$hid = bp_header_image_id( (int) $post->ID );
+	$src = $hid ? wp_get_attachment_image_src( $hid, 'full' ) : false;
+	if ( ! $src ) return '';
+	$atts = (array) apply_filters( 'bp_header_image_parallax_atts', [
+		'name'     => 'header-image',
+		'width'    => 'stretch',
+		'image'    => wp_make_link_relative( (string) $src[0] ),
+		'img-w'    => (int) $src[1],
+		'img-h'    => (int) $src[2],
+		'height'   => '600',
+		'padding'  => '60',
+		'pos-x'    => '50%',
+		'top-y'    => '120',
+		'bottom-y' => '-120',
+	], $post, $hid );
+	$atts['name'] = 'header-image';   // how the block is found again; not filterable
+	$attr = '';
+	foreach ( $atts as $k => $v ) {
+		if ( $v === '' || $v === null ) continue;
+		$attr .= ' ' . sanitize_key( $k ) . '="' . esc_attr( (string) $v ) . '"';
+	}
+	return "[parallax$attr]\n [layout][col]\n [/col] [/layout]\n[/parallax]";
+}
+
+/** Set (or clear, with 0) a post's header image. Page Top changes only when the image does. */
+function bp_set_header_image( int $post_id, int $attachment_id ): void {
+	$was = bp_header_image_id( $post_id );
+	delete_post_meta( $post_id, '_bp_event_header' );
+	if ( $attachment_id ) {
+		if ( ! (int) get_post_field( 'post_parent', $attachment_id ) ) wp_update_post( [ 'ID' => $attachment_id, 'post_parent' => $post_id ] );
+		update_post_meta( $post_id, '_bp_header_image', $attachment_id );
+	} else {
+		delete_post_meta( $post_id, '_bp_header_image' );
+	}
+	if ( $was !== $attachment_id ) bp_header_image_sync_page_top( $post_id );
+}
+
+/**
+ * Put the header image's [parallax] block into Page Top (ahead of anything already there), swap the
+ * image in it, or take it out. When the block is already there only image / img-w / img-h change, so
+ * anything adjusted in wp-admin (height, pos-x, drift) stays as it was.
+ */
+function bp_header_image_sync_page_top( int $post_id ): void {
+	$post = get_post( $post_id );
+	if ( ! $post || $post->post_type === 'page' ) return;
+	$top = (string) get_post_meta( $post_id, 'page-top_text', true );
+	$re  = '#\[parallax\b[^\]]*\bname="header-image"[^\]]*\].*?\[/parallax\]\s*#s';
+	$hid = bp_header_image_id( $post_id );
+
+	if ( preg_match( $re, $top, $m ) ) {
+		if ( ! $hid ) {
+			$new = preg_replace( $re, '', $top, 1 );
+		} else {
+			$src   = wp_get_attachment_image_src( $hid, 'full' );
+			$block = $m[0];
+			foreach ( [ 'image' => wp_make_link_relative( (string) $src[0] ), 'img-w' => (int) $src[1], 'img-h' => (int) $src[2] ] as $k => $v ) {
+				$block = preg_replace( '/(\s' . preg_quote( $k, '/' ) . '=")[^"]*(")/', '${1}' . esc_attr( (string) $v ) . '${2}', $block, 1 );
+			}
+			$new = str_replace( $m[0], $block, $top );
+		}
+	} else {
+		if ( ! $hid ) return;
+		$new = bp_header_image_parallax( $post ) . ( trim( $top ) !== '' ? "\n\n" . $top : '' );
+	}
+	update_post_meta( $post_id, 'page-top_text', wp_slash( trim( $new ) ) );
+}
+
+// Once: posts given a header image before it was written into Page Top get the block there now.
+add_action( 'init', 'bp_header_image_page_top_migrate', 50 );
+function bp_header_image_page_top_migrate(): void {
+	if ( get_option( 'bp_header_image_page_top' ) ) return;
+	update_option( 'bp_header_image_page_top', 1, false );
+	// Straight from postmeta: get_posts() would skip any post type not registered yet at this point.
+	global $wpdb;
+	$ids = $wpdb->get_col( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ('_bp_header_image', '_bp_event_header')" );
+	foreach ( $ids as $id ) bp_header_image_sync_page_top( (int) $id );
 }
 
 // Display #wrapper-top

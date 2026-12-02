@@ -1,4 +1,4 @@
-<?php /*** The main template file */
+<?php defined( 'ABSPATH' ) || exit; /*** The main template file */
 
 get_header(); ?>
 

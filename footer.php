@@ -1,4 +1,4 @@
-<?php /* The template for displaying the footer */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying the footer */
 
 	$current_page = sanitize_post( $GLOBALS['wp_the_query']->get_queried_object() );
 	if ( get_post_meta( $current_page->ID ?? 0, '_bp_remove_sidebar', true ) != true ) : get_sidebar(); endif;

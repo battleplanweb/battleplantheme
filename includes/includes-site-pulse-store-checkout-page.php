@@ -194,8 +194,15 @@ function sp_store_checkout_html( array $cart, array $lines ): string {
 	// ---- Left: the form.
 	$out .= '<div class="store-checkout-form">';
 
+	// Contact: who is buying, on EVERY checkout (a booking or a download as much as a parcel).
+	// Ours, not the payment page's: the processor only hands back the name on the card.
 	$out .= '<section class="store-checkout-section">';
 	$out .= '<h2>Contact</h2>';
+	$out .= '<div class="store-field-row store-field-row--half">';
+	$out .= sp_store_field( 'sp-co-first', 'First name', 'user-first-name', 'text', '<input type="text" id="sp-co-first" autocomplete="given-name" maxlength="80" placeholder=" " required>' );
+	$out .= sp_store_field( 'sp-co-last', 'Last name', 'user-last-name', 'text', '<input type="text" id="sp-co-last" autocomplete="family-name" maxlength="80" placeholder=" " required>' );
+	$out .= '</div>';
+	$out .= sp_store_field( 'sp-co-phone', 'Phone number', 'user-phone', 'tel', '<input type="tel" id="sp-co-phone" autocomplete="tel" inputmode="tel" maxlength="30" placeholder=" " required>' );
 	$out .= sp_store_field( 'sp-co-email', 'Email', 'user-email', 'email',
 		'<input type="email" id="sp-co-email" name="email" autocomplete="email" placeholder=" " required value="' . esc_attr( (string) $cart['email'] ) . '">' );
 	$out .= '<p class="store-field-note">Your receipt and any delivery updates go here.</p>';
@@ -204,7 +211,6 @@ function sp_store_checkout_html( array $cart, array $lines ): string {
 	if ( $quote['needs_shipping'] ) {
 		$out .= '<section class="store-checkout-section">';
 		$out .= '<h2>Delivery address</h2>';
-		$out .= sp_store_field( 'sp-co-name', 'Full name', 'user-name', 'text', '<input type="text" id="sp-co-name" autocomplete="name" placeholder=" " required>' );
 		$out .= sp_store_field( 'sp-co-address1', 'Address', 'user-address', 'text', '<input type="text" id="sp-co-address1" autocomplete="address-line1" placeholder=" " required>' );
 		$out .= sp_store_field( 'sp-co-address2', 'Apartment, suite, etc. (optional)', 'user-address-2', 'text', '<input type="text" id="sp-co-address2" autocomplete="address-line2" placeholder=" ">' );
 		$out .= '<div class="store-field-row">';
@@ -222,11 +228,21 @@ function sp_store_checkout_html( array $cart, array $lines ): string {
 		$out .= '</section>';
 	}
 
+	// Checkout questions (Extras), between the contact / delivery details and the notes.
+	if ( function_exists( 'sp_store_questions_checkout_html' ) ) $out .= sp_store_questions_checkout_html( $lines );
+
 	// Order notes: optional, for the things a shop needs to be told ("clockwise coil,
 	// please"). Stored on the order's customer_note and shown to staff on the order.
+	// A site can reword this section (filter 'sp_store_checkout_notes_text'): heading, the muted
+	// note beside it, and the in-field label. Plain text; escaped here.
+	$notes = wp_parse_args( (array) apply_filters( 'sp_store_checkout_notes_text', [] ), [
+		'heading' => 'Order notes',
+		'note'    => '(optional)',
+		'label'   => 'Anything we should know about your order?',
+	] );
 	$out .= '<section class="store-checkout-section">';
-	$out .= '<h2>Order notes <span class="store-field-note">(optional)</span></h2>';
-	$out .= sp_store_field( 'sp-co-note', 'Anything we should know about your order?', 'user-message', 'textarea',
+	$out .= '<h2>' . esc_html( $notes['heading'] ) . ( $notes['note'] !== '' ? ' <span class="store-field-note">' . esc_html( $notes['note'] ) . '</span>' : '' ) . '</h2>';
+	$out .= sp_store_field( 'sp-co-note', $notes['label'], 'user-message', 'textarea',
 		'<textarea id="sp-co-note" rows="3" maxlength="1000" placeholder=" "></textarea>' );
 	$out .= '</section>';
 
@@ -468,6 +484,13 @@ function sp_store_ajax_place_order(): void {
 	$lines = $cart ? sp_store_cart_lines( (int) $cart['id'] ) : [];
 	if ( ! $lines ) wp_send_json_error( [ 'message' => 'Your cart is empty.' ] );
 
+	$first = trim( sanitize_text_field( wp_unslash( (string) ( $_POST['first_name'] ?? '' ) ) ) );
+	$last  = trim( sanitize_text_field( wp_unslash( (string) ( $_POST['last_name'] ?? '' ) ) ) );
+	$phone = trim( sanitize_text_field( wp_unslash( (string) ( $_POST['phone'] ?? '' ) ) ) );
+	if ( $first === '' || $last === '' ) wp_send_json_error( [ 'message' => 'Please enter your first and last name.' ] );
+	if ( strlen( preg_replace( '/\D/', '', $phone ) ) < 10 ) wp_send_json_error( [ 'message' => 'Please enter a phone number, area code first.' ] );
+	$name  = mb_substr( $first . ' ' . $last, 0, 190 );
+
 	$email = sanitize_email( (string) ( $_POST['email'] ?? '' ) );
 	if ( ! is_email( $email ) ) wp_send_json_error( [ 'message' => 'Please enter a valid email address.' ] );
 
@@ -483,7 +506,8 @@ function sp_store_ajax_place_order(): void {
 	// address is part of what the order costs.
 	$address = [];
 	if ( sp_store_lines_need_shipping( $lines ) ) {
-		$clean = sp_store_clean_address( wp_unslash( (array) ( $_POST['address'] ?? [] ) ) );
+		// Delivered to the person checking out: the contact name goes on the parcel.
+		$clean = sp_store_clean_address( array_merge( wp_unslash( (array) ( $_POST['address'] ?? [] ) ), [ 'name' => $name ] ) );
 		if ( $clean['errors'] ) wp_send_json_error( [ 'message' => implode( ' ', $clean['errors'] ) ] );
 		$address = $clean['address'];
 	}
@@ -505,6 +529,13 @@ function sp_store_ajax_place_order(): void {
 			(string) wp_unslash( $_POST['sign_name'] ?? '' )
 		);
 		if ( is_wp_error( $agreed ) ) wp_send_json_error( [ 'message' => $agreed->get_error_message() ] );
+	}
+
+	// Checkout questions: which apply, and which must be answered, is the server's call too.
+	$answers = [];
+	if ( function_exists( 'sp_store_questions_check' ) ) {
+		$answers = sp_store_questions_check( $lines, (array) ( $_POST['q'] ?? [] ) );
+		if ( is_wp_error( $answers ) ) wp_send_json_error( [ 'message' => $answers->get_error_message() ] );
 	}
 
 	sp_store_set_cart_email( (int) $cart['id'], $email );
@@ -534,22 +565,26 @@ function sp_store_ajax_place_order(): void {
 
 	// Booking seats: held as pending bookings against this order (released if it's never paid).
 	if ( function_exists( 'sp_store_bookings_hold' ) ) {
-		$held = sp_store_bookings_hold( $order_id, $email, (string) ( $address['name'] ?? '' ) );
+		$held = sp_store_bookings_hold( $order_id, $email, $name );
 		if ( is_wp_error( $held ) ) {
 			sp_store_cancel_pending_order( $order_id, $held->get_error_message() );
 			wp_send_json_error( [ 'message' => $held->get_error_message() ] );
 		}
 	}
 
+	// Who is buying, as typed here. Settling keeps these over whatever the payment page returns.
+	global $wpdb;
+	$wpdb->update( sp_store_table( 'orders' ), [ 'customer_name' => $name, 'customer_phone' => mb_substr( $phone, 0, 30 ) ], [ 'id' => $order_id ] );
+
 	$note = trim( sanitize_textarea_field( wp_unslash( (string) ( $_POST['note'] ?? '' ) ) ) );
 	if ( $note !== '' ) {
-		global $wpdb;
 		$wpdb->update( sp_store_table( 'orders' ), [ 'customer_note' => mb_substr( $note, 0, 1000 ) ], [ 'id' => $order_id ] );
 	}
 
 	// The snapshot is written now, against the pending order, so it exists before any
 	// money moves — an order is never paid without its agreements on record.
 	if ( function_exists( 'sp_store_agreements_record' ) ) sp_store_agreements_record( $order_id, $agreed );
+	if ( function_exists( 'sp_store_questions_record' ) ) sp_store_questions_record( $order_id, $answers );
 
 	$payment = sp_store_begin_payment( $order_id );
 	if ( is_wp_error( $payment ) ) {

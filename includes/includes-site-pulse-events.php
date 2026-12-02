@@ -220,7 +220,7 @@ function sp_events_ajax_get(): void {
 	$thumb_id = (int) get_post_thumbnail_id( $id );
 
 	wp_send_json_success( [ 'event' => array_merge( sp_events_format_row( $p ), [
-		'content'     => (string) $p->post_content,
+		'content'     => sp_markup_for_editor( (string) $p->post_content ),   // paragraphs back for the visual editor
 		'excerpt'     => (string) $p->post_excerpt,
 		'date_type'   => in_array( get_post_meta( $id, 'date_type', true ), [ 'recurring', 'period' ], true ) ? get_post_meta( $id, 'date_type', true ) : 'specific',
 		'blocks'      => sp_events_blocks( $id ),
@@ -228,6 +228,7 @@ function sp_events_ajax_get(): void {
 		'venue_link'  => (string) get_post_meta( $id, 'venue_link', true ),
 		'categories'  => is_wp_error( $cats ) ? [] : array_map( 'intval', $cats ),
 		'photo'       => $thumb_id ? [ 'id' => $thumb_id, 'url' => (string) wp_get_attachment_image_url( $thumb_id, 'medium' ) ] : null,
+		'header'      => ( $hid = bp_header_image_id( $id ) ) ? [ 'id' => $hid, 'url' => (string) wp_get_attachment_image_url( $hid, 'medium' ) ] : null,
 		'wp_edit_url' => (string) get_edit_post_link( $id, 'raw' ),
 		'book_service'=> function_exists( 'sp_book_event_service' ) && ( $svc = sp_book_event_service( $id ) ) ? (int) $svc['id'] : 0,
 		'book_dates'  => function_exists( 'sp_book_event_dates' ) ? sp_book_event_dates( $id ) : [],
@@ -250,6 +251,7 @@ function sp_events_ajax_get(): void {
 function sp_events_save( array $d, int $id = 0, int $author = 0 ) {
 	$title = trim( (string) ( $d['title'] ?? '' ) );
 	if ( $title === '' ) return new WP_Error( 'title', 'Give the event a title.' );
+	$was_new = ! $id;
 
 	$date_type = in_array( $d['date_type'] ?? '', [ 'recurring', 'period' ], true ) ? $d['date_type'] : 'specific';
 	$blocks    = is_array( $d['blocks'] ?? null ) ? $d['blocks'] : [];
@@ -315,6 +317,7 @@ function sp_events_save( array $d, int $id = 0, int $author = 0 ) {
 	}
 
 	// Featured image: parent a fresh upload to the event, then set (or clear) the thumbnail.
+	$old_imgs = [ (int) get_post_thumbnail_id( $id ), bp_header_image_id( $id ) ];
 	if ( array_key_exists( 'photo_id', $d ) ) {
 		$aid = (int) $d['photo_id'];
 		if ( $aid ) {
@@ -324,6 +327,11 @@ function sp_events_save( array $d, int $id = 0, int $author = 0 ) {
 			delete_post_thumbnail( $id );
 		}
 	}
+
+	// Header image: the event page's full-screen hero (#wrapper-top). None = no #wrapper-top at all.
+	if ( array_key_exists( 'header_id', $d ) ) bp_set_header_image( $id, (int) $d['header_id'] );
+	// The image it replaced, and any other uploads tried in the editor, leave the media library (if unused).
+	bp_media_settle_uploads( $id, [ (int) get_post_thumbnail_id( $id ), bp_header_image_id( $id ) ], $old_imgs, $author, $was_new );
 
 	/** Fires after an event is saved from Site Pulse (wp-admin saves fire acf/save_post instead). */
 	do_action( 'sp_events_saved', $id, $d );
@@ -353,10 +361,22 @@ function sp_events_ajax_save(): void {
 		);
 		if ( ! $ok ) $photo = 0;
 	}
+	// The header image, held to the same rule.
+	$header = (int) ( $_POST['header_id'] ?? 0 );
+	if ( $header ) {
+		$att = get_post( $header );
+		$ok  = $att && $att->post_type === 'attachment' && (
+			( $id && (int) $att->post_parent === $id ) ||
+			( (int) $att->post_parent === 0 && (int) $att->post_author === $me ) ||
+			( $id && bp_header_image_id( $id ) === $header )
+		);
+		if ( ! $ok ) $header = 0;
+	}
 
 	$data = [
 		'title'      => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
-		'content'    => wp_unslash( (string) ( $_POST['content'] ?? '' ) ),
+		// Tidy markup + SEO headings (includes-site-pulse-markup.php); unchanged text is kept as saved.
+		'content'    => sp_markup_clean_for_save( wp_unslash( (string) ( $_POST['content'] ?? '' ) ), $id ? (string) get_post_field( 'post_content', $id ) : '' ),
 		'excerpt'    => wp_unslash( (string) ( $_POST['excerpt'] ?? '' ) ),
 		'status'     => sanitize_key( $_POST['status'] ?? 'publish' ),
 		'date_type'  => sanitize_key( $_POST['date_type'] ?? 'specific' ),
@@ -368,6 +388,7 @@ function sp_events_ajax_save(): void {
 		'featured'   => ! empty( $_POST['featured'] ),
 		'categories' => $json( 'categories' ),
 		'photo_id'   => $photo,
+		'header_id'  => $header,
 		'book_service' => (int) ( $_POST['book_service'] ?? 0 ),   // the linked booking (includes-site-pulse-booking-events.php)
 	];
 	// A booking already linked to another event is refused BEFORE anything is saved.
@@ -420,6 +441,8 @@ function sp_events_duplicate( int $id, int $author = 0 ) {
 	if ( ! is_wp_error( $cats ) && $cats ) wp_set_object_terms( $new, array_map( 'intval', $cats ), 'event-cats', false );
 	$thumb = (int) get_post_thumbnail_id( $id );
 	if ( $thumb ) set_post_thumbnail( $new, $thumb );
+	$header = bp_header_image_id( $id );
+	if ( $header ) update_post_meta( $new, '_bp_header_image', $header );
 
 	if ( function_exists( 'sp_book_event_service' ) && ( $svc = sp_book_event_service( $id ) ) ) {
 		$copy = sp_book_duplicate_service( (int) $svc['id'] );
@@ -461,6 +484,8 @@ function sp_events_ajax_trash(): void {
 // One photo → a media-library attachment, left unattached until the event is saved (which parents it
 // and makes it the featured image). The framework's upload filters still apply (EXIF rotation, WebP).
 add_action( 'wp_ajax_site_pulse_events_upload', 'sp_events_ajax_upload' );
+// The header image goes through the same handler; bp_upload_max_side() gives this action 1920px.
+add_action( 'wp_ajax_site_pulse_events_header_upload', 'sp_events_ajax_upload' );
 function sp_events_ajax_upload(): void {
 	$me = sp_events_gate( 'sp_events_can_manage', 'You do not have permission to change events.' );
 
@@ -501,6 +526,7 @@ function sp_events_ajax_upload(): void {
 	], $moved['file'] );
 	if ( is_wp_error( $aid ) || ! $aid ) wp_send_json_error( [ 'message' => 'Could not save the photo.' ] );
 	wp_update_attachment_metadata( $aid, wp_generate_attachment_metadata( $aid, $moved['file'] ) );
+	bp_media_mark_pending( (int) $aid, (int) ( $_POST['post_id'] ?? 0 ) );   // until a save keeps it (bp_media_settle_uploads)
 
 	wp_send_json_success( [ 'id' => (int) $aid, 'url' => (string) ( wp_get_attachment_image_url( $aid, 'medium' ) ?: $moved['url'] ) ] );
 }

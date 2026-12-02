@@ -298,6 +298,13 @@ function sp_store_setting_defs(): array {
 			'section' => 'Extras',
 			'help'    => 'Terms a customer must accept at checkout before buying certain products, such as a waiver or a warranty agreement, with a typed signature if you want one. A copy of exactly what they agreed to is kept on the order. Agreements are written in their own card once this is on.',
 		],
+		'feature_questions' => [
+			'label'   => 'Checkout questions',
+			'type'    => 'toggle',
+			'default' => '',
+			'section' => 'Extras',
+			'help'    => 'Extra things to ask whoever checks out, such as a T-shirt size, allergies or how they heard about you. Each can be required or optional, and asked on every checkout or only when the order has a booking or a product. The answers are kept on the order and included in your New order email. Questions are written in their own card once this is on.',
+		],
 		'feature_downloads' => [
 			'label'   => 'Downloads',
 			'type'    => 'toggle',

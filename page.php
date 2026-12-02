@@ -1,4 +1,4 @@
-<?php /* The template for displaying all pages */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying all pages */
 
 get_header(); ?>
 

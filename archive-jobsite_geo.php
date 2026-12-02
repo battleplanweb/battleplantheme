@@ -1,4 +1,4 @@
-<?php /* The template for displaying archive pages for "jobsite_geo" post type */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying archive pages for "jobsite_geo" post type */
 
 bp_inline_minified_css( get_template_directory() . '/style-posts.css' );
 bp_inline_minified_css( get_template_directory() . '/style-jobsite_geo.css' );

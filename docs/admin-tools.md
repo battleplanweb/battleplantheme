@@ -9,9 +9,9 @@ Condensed, front-loaded replacement for the **Enable Media Replace** plugin — 
 ### What it does
 Click an image in the Media Library → **Replace media** → upload a new file. The system:
 1. Deletes **every** size of the old file (thumbnails, `-scaled`, original, backups).
-2. Puts the new file in place, **keeping the uploaded file's own name** (made unique in the same folder if it differs from the original).
+2. Puts the new file in place, **keeping the uploaded file's own name** (made unique in the same folder if it differs from the original). **Same name → a new name anyway** (`photo.webp` → `photo-v2.webp` → `photo-v3.webp`, 2026-12-01): uploads go out with `Cache-Control: max-age=31536000`, so a new picture on the old address stays the old picture in visitors' browsers for up to a year, and no purge reaches a browser. The title is kept. Exception: if a child-theme file names the image (`style-site.css`, `functions-site.php`), the name is kept, since files aren't rewritten.
 3. Regenerates all thumbnail sizes for the new file.
-4. **Rewrites every link to the file across the whole database** to the new filename — but only when the name actually changed.
+4. **Rewrites every link to the file across the whole database** to the new filename.
 
 ### Entry points (all surface the same screen)
 - **Media Library list view** → row action "Replace media"
@@ -21,9 +21,9 @@ Click an image in the Media Library → **Replace media** → upload a new file.
 All require `current_user_can('edit_post', $attachment_id)`. The screen itself is a hidden submenu page under Media (`upload.php?page=bp-media-replace`), nonce-protected on both open and submit.
 
 ### Behavior decisions (baked in — no settings)
-- **Alt text & Caption are always preserved** (the SEO-critical fields). On a **rename**, the attachment **Title and permalink slug are updated to the new filename** (matching the old EMR plugin), along with the file, `guid`, modified-date, and on-page links. A same-name replace changes nothing but the file bytes + regenerated sizes.
+- **Alt text & Caption are always preserved** (the SEO-critical fields). When the upload has a **different name**, the attachment **Title and permalink slug are updated to the new filename** (matching the old EMR plugin), along with the file, `guid`, modified-date, and on-page links. A same-name upload gets the `-vN` name and links, but keeps its title and slug.
 - **Always operates on the original**, never the `-scaled` derivative (avoids `image-scaled-scaled.jpg` recursion).
-- **Same-name replacement is a safe no-op for links**: re-uploading a file with the identical name regenerates sizes but writes nothing to the DB (search/replace pairs collapse to empty). If the new image generates *different* sizes than the old, the differing size URLs are remapped to the nearest new size.
+- If the new image generates *different* sizes than the old, the differing size URLs are remapped to the nearest new size. (Only a same-name upload kept for a theme-file reference still has the old "no links to rewrite" path.)
 
 ### The link rewriter (the hard part, ported from EMR's `Replacer`)
 `bp_mr_replace_urls()` builds relative-URL maps for the old + new files (main file, `original_image`, and every thumbnail size), pairs them index-aligned (filling any missing new size with its nearest match by width), then runs a **serialize/JSON-aware** search & replace via `bp_mr_replace_content()` across:

@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design: Site Audit
  *
  * The audit is now ONE job: crawl the site's main pages, hand Claude everything the nightly chron

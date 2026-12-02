@@ -790,9 +790,38 @@ function sp_msg_notify_participants( int $conv_id, int $sender_id, string $body 
 	foreach ( sp_msg_participant_ids( $conv_id ) as $uid ) {
 		if ( $uid === $sender_id ) continue;
 		// Each recipient's own Chat messages choices (Settings → Notifications), within the app switches.
+		// Push goes with EVERY message, so the app's badge stays right.
 		if ( site_pulse_user_wants( $uid, 'message', 'push' ) && function_exists( 'site_pulse_push_send' ) ) site_pulse_push_send( $uid );
-		if ( site_pulse_user_wants( $uid, 'message', 'email' ) ) sp_msg_email_recipient( $uid, $prefix );
+		// Email only for a conversation's FIRST unread: this message is the only one they haven't read in
+		// THIS conversation. Three in a row from Person A before they look = one email; a message from
+		// Person B emails too. Once they've read A's, A's next message emails again. (The same batching
+		// as the text nudges in sp_sms_nudge_sweep.)
+		if ( site_pulse_user_wants( $uid, 'message', 'email' ) && sp_msg_unread_in( $conv_id, $uid ) <= 1 ) sp_msg_email_recipient( $uid, $prefix );
 	}
+}
+
+/** Unread messages from others in one conversation, for one participant. */
+function sp_msg_unread_in( int $conv_id, int $uid ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT COUNT(*) FROM " . site_pulse_table( 'messages' ) . " m
+		 JOIN " . site_pulse_table( 'conversation_participants' ) . " p
+		   ON p.conversation_id = m.conversation_id AND p.user_id = %d
+		 WHERE m.conversation_id = %d AND m.id > p.last_read_message_id AND m.sender_id != %d",
+		$uid, $conv_id, $uid
+	) );
+}
+
+/** Unread messages from others across all of a person's conversations (the Messages badge). */
+function sp_msg_unread_total( int $uid ): int {
+	global $wpdb;
+	return (int) $wpdb->get_var( $wpdb->prepare(
+		"SELECT COUNT(*) FROM " . site_pulse_table( 'messages' ) . " m
+		 JOIN " . site_pulse_table( 'conversation_participants' ) . " p
+		   ON p.conversation_id = m.conversation_id AND p.user_id = %d
+		 WHERE m.id > p.last_read_message_id AND m.sender_id != %d",
+		$uid, $uid
+	) );
 }
 
 function sp_msg_email_recipient( int $recipient_id, string $sender_label ): void {
@@ -1003,13 +1032,5 @@ function site_pulse_ajax_messages_unread(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	$me = site_pulse_effective_user_id();
 	if ( ! $me ) wp_send_json_success( [ 'count' => 0 ] );
-	global $wpdb;
-	$count = (int) $wpdb->get_var( $wpdb->prepare(
-		"SELECT COUNT(*) FROM " . site_pulse_table( 'messages' ) . " m
-		 JOIN " . site_pulse_table( 'conversation_participants' ) . " p
-		   ON p.conversation_id = m.conversation_id AND p.user_id = %d
-		 WHERE m.id > p.last_read_message_id AND m.sender_id != %d",
-		$me, $me
-	) );
-	wp_send_json_success( [ 'count' => $count ] );
+	wp_send_json_success( [ 'count' => sp_msg_unread_total( $me ) ] );
 }

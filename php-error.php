@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 // Capture last PHP error (fatal or otherwise)
 $error = error_get_last();
 

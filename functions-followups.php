@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Follow-up Reminders
  *
  * "Email me about this later" notes, set from the Analytics page (battleplanweb only). On its due date

@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Chron Orchestrator */
 
 require_once get_template_directory() . '/functions-chron-helpers.php';
@@ -109,6 +109,25 @@ if (($forceD = bp_chron_claim('d', 86400 * 7, 86400 * 6)) !== null) {
     // while any are waiting (task_get is free). Quiet when nothing is pending.
     require_once get_template_directory() . '/functions-keyword-rankings.php';
     bp_kw_collect_pending(40);
+}
+
+
+/*--------------------------------------------------------------
+# Chron F — Scheduled site audit
+#
+# Every BP_AUDIT_AUTO_DAYS (60) per site, staggered across the fleet (see bp_audit_auto_tick() in
+# functions-site-audit-ai.php). Checked once a night; while an audit is running, a step runs on any
+# bot visit at least 2 minutes after the last. The step itself runs on wp_loaded — chrons load before
+# init, and the audit needs post types and taxonomies registered.
+--------------------------------------------------------------*/
+
+if (bp_chron_claim('f', get_option('bp_audit_auto_active') ? 120 : 86400) !== null) {
+    add_action('wp_loaded', function () {
+        $f = get_template_directory() . '/functions-site-audit.php';
+        if (!file_exists($f)) return;
+        require_once $f;
+        if (function_exists('bp_audit_auto_tick')) bp_audit_auto_tick();
+    });
 }
 
 

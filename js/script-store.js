@@ -52,6 +52,7 @@ endpoint, so the cart layer can subscribe without this file changing.
 		var wasEl     = root.querySelector( '[data-store-was]' );
 		var stockEl   = root.querySelector( '[data-store-stock]' );
 		var addBtn    = root.querySelector( '[data-store-add]' );
+		var waitEl    = root.querySelector( '[data-store-waitlist]' );   // only when the product offers a waitlist
 		var qtyEl     = root.querySelector( '.store-qty' );
 		var selects   = Array.prototype.slice.call( root.querySelectorAll( '.store-option-select' ) );
 		var tiles     = Array.prototype.slice.call( root.querySelectorAll( '.store-tile' ) );
@@ -487,6 +488,7 @@ endpoint, so the cart layer can subscribe without this file changing.
 				if ( wasEl ) wasEl.hidden = true;
 				if ( stockEl )   { stockEl.textContent = 'That combination is not available.'; stockEl.className = 'store-stock is-out'; }
 				if ( addBtn )    addBtn.disabled = true;
+				if ( waitEl )    waitEl.hidden = true;
 				return;
 			}
 
@@ -522,6 +524,8 @@ endpoint, so the cart layer can subscribe without this file changing.
 			}
 
 			if ( addBtn ) addBtn.disabled = ! current.inStock;
+			// Sold out, with a waitlist: offer it for THIS option (a sold-out Medium, not the shirt).
+			if ( waitEl ) waitEl.hidden = current.inStock;
 			syncQty( current.max );
 		}
 
@@ -577,6 +581,26 @@ endpoint, so the cart layer can subscribe without this file changing.
 				render();
 			} );
 		} );
+
+		if ( waitEl ) {
+			var waitForm = waitEl.querySelector( 'form' );
+			var waitMsg  = waitEl.querySelector( '[data-store-waitlist-msg]' );
+			waitForm.addEventListener( 'submit', function ( e ) {
+				e.preventDefault();
+				if ( ! current ) return;
+				var go    = waitForm.querySelector( 'button' );
+				var field = function ( n ) { return waitForm.querySelector( '[name="' + n + '"]' ).value; };
+				var data  = { kind: 'product', id: current.id, name: field( 'name' ).trim(), email: field( 'email' ).trim(), website: field( 'website' ) };
+				var say   = function ( text, ok ) { waitMsg.textContent = text; waitMsg.hidden = false; waitMsg.classList.toggle( 'is-ok', !! ok ); };
+				if ( ! data.name || ! /.+@.+\..+/.test( data.email ) ) { say( 'Please enter your name and email.' ); return; }
+				go.disabled = true;
+				ajax( 'sp_waitlist_join', data ).then( function ( res ) {
+					go.disabled = false;
+					if ( res && res.success ) { say( res.data.message, true ); waitForm.reset(); return; }
+					say( ( res && res.data && res.data.message ) || 'Something went wrong. Please try again.' );
+				} ).catch( function () { go.disabled = false; say( 'Something went wrong. Please try again.' ); } );
+			} );
+		}
 
 		if ( addBtn ) {
 			addBtn.addEventListener( 'click', function () {
@@ -963,8 +987,10 @@ endpoint, so the cart layer can subscribe without this file changing.
 		// The server validates again and its answer is the one that counts.
 		function firstEmpty() {
 			var required = [
+				[ 'sp-co-first', 'Please enter your first name.' ],
+				[ 'sp-co-last', 'Please enter your last name.' ],
+				[ 'sp-co-phone', 'Please enter your phone number.' ],
 				[ 'sp-co-email', 'Please enter your email address.' ],
-				[ 'sp-co-name', 'Please enter your name.' ],
 				[ 'sp-co-address1', 'Please enter your street address.' ],
 				[ 'sp-co-city', 'Please enter your city.' ],
 				[ 'sp-co-state', 'Please choose your state.' ],
@@ -1031,6 +1057,20 @@ endpoint, so the cart layer can subscribe without this file changing.
 					}
 					agreed.push( agreeBoxes[ a ].value );
 				}
+				// Checkout questions: point at the first required one left empty (the server checks again).
+				var qEls = root.querySelectorAll( '[data-store-q]' );
+				var answers = {};
+				for ( var q = 0; q < qEls.length; q++ ) {
+					var qEl = qEls[ q ];
+					var val = qEl.type === 'checkbox' ? ( qEl.checked ? 'Yes' : '' ) : qEl.value.trim();
+					if ( ! val && qEl.getAttribute( 'data-store-q-req' ) ) {
+						qEl.focus();
+						showError( qEl.type === 'checkbox' ? 'Please tick that box to continue.' : 'Please answer each required question.' );
+						return;
+					}
+					answers[ qEl.getAttribute( 'data-store-q' ) ] = val;
+				}
+
 				var signEl = document.getElementById( 'sp-co-sign' );
 				if ( signEl && signEl.value.trim().length < 2 ) {
 					signEl.focus();
@@ -1042,11 +1082,13 @@ endpoint, so the cart layer can subscribe without this file changing.
 				placeBtn.classList.add( 'is-busy' );
 
 				var payload = {
+					first_name: field( 'sp-co-first' ),
+					last_name: field( 'sp-co-last' ),
+					phone: field( 'sp-co-phone' ),
 					email: field( 'sp-co-email' ),
 					shipping_rate_id: chosenRate(),
 					sign_name: field( 'sp-co-sign' ),
 					note: field( 'sp-co-note' ),
-					'address[name]': field( 'sp-co-name' ),
 					'address[address1]': field( 'sp-co-address1' ),
 					'address[address2]': field( 'sp-co-address2' ),
 					'address[city]': field( 'sp-co-city' ),
@@ -1055,6 +1097,8 @@ endpoint, so the cart layer can subscribe without this file changing.
 				};
 				// One agree[n] key per accepted agreement, which PHP reads back as an array.
 				agreed.forEach( function ( id, i ) { payload[ 'agree[' + i + ']' ] = id; } );
+				// q[question id] = answer.
+				Object.keys( answers ).forEach( function ( id ) { payload[ 'q[' + id + ']' ] = answers[ id ]; } );
 
 				ajax( 'sp_store_place_order', payload ).then( function ( res ) {
 					if ( res && res.success ) {

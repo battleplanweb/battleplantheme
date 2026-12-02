@@ -48,6 +48,29 @@
 	--chatbot-form-padding:                                    1em;
 	--chatbot-form-border:                                     2px solid var(--dark-grey);
 	--chatbot-form-background:                                 var(--medium-grey);
+
+	/* Search-bar style ('style' => 'search') — a floating card in the site's
+	   accent. Dark card by default so it reads on any page; a site re-themes
+	   it (glow included) by overriding these in style-site.css.
+	   Tokens built from the accent (card border, focus border, button bg)
+	   are fallbacks in the rules below, so overriding --chatbot-search-accent
+	   on #bp-chat-root carries through; set them directly to break the link:
+	   --chatbot-search-card-border, -input-border-focus, -icon-color, -button-bg. */
+	--chatbot-search-width:                                    1200px;
+	--chatbot-search-accent:                                   var(--button-background);
+	--chatbot-search-card-bg:                                  var(--button-background);
+	--chatbot-search-card-radius:                              var(--button-radius);
+	--chatbot-search-card-shadow:                              0 10px 30px var(--black-high);
+	--chatbot-search-label-font:                               var(--font-text);
+	--chatbot-search-label-size:                               var(--button-font-size);
+	--chatbot-search-label-color:                              var(--chatbot-header-color);
+	--chatbot-search-input-bg:                                 rgba(255, 255, 255, 0.06);
+	--chatbot-search-input-border:                             1px solid rgba(255, 255, 255, 0.25);
+	--chatbot-search-input-color:                              var(--white);
+	--chatbot-search-placeholder-color:                        rgba(255, 255, 255, 0.65);
+	--chatbot-search-button-color:                             var(--button-color);
+	--chatbot-search-button-bg-hover:                          var(--button-background-hover);
+	--chatbot-search-button-color-hover:                       var(--button-color-hover);
 }
 
 #bp-chat-root {
@@ -335,6 +358,154 @@ button.bp-chat-close.tab-focus {
 	cursor:                                                    pointer;
 }
 
+/* ---- Search-bar style ---- */
+/* A floating card on top of the Google review badge. JS sets
+   --bp-chat-search-bottom (badge height, 0 without one) and
+   --bp-chat-search-bar-h (this bar's height) on #bp-chat-root.
+   The full-width wrapper is click-through; only the card takes clicks. */
+.bp-chat-searchbar {
+	position:                                                  fixed;
+	left:                                                      0;
+	right:                                                     0;
+	bottom:                                                    var(--bp-chat-search-bottom, 0px);
+	z-index:                                                   10001;
+	padding:                                                   0 var(--space-4) var(--space-3);
+	pointer-events:                                            none;
+}
+
+/* Reveal (JS):
+   inflow = sitting in the page under the main content (absolute, over a
+            spacer; JS sets top) — falls to the dock once scrolled to mid-screen.
+   wait   = hidden at screen center, slightly small;
+   center = fade + scale in there; then the class drops and the bar falls to
+            its docked spot with a small settle. */
+#bp-chat-root.bp-chat-reveal-inflow .bp-chat-searchbar {
+	position:                                                  absolute;
+	bottom:                                                    auto;
+	transition:                                                none;
+}
+
+.bp-chat-search-spacer.is-closing {
+	transition:                                                height 0.55s ease;
+}
+
+#bp-chat-root.bp-chat-search .bp-chat-searchbar {
+	transition:                                                transform 0.55s cubic-bezier(0.55, 0, 0.25, 1.15), opacity 0.5s ease;
+}
+
+#bp-chat-root.bp-chat-reveal-wait .bp-chat-searchbar {
+	opacity:                                                   0;
+	visibility:                                                hidden;
+	transform:                                                 translateY(calc(-1 * var(--bp-chat-search-lift, 40vh))) scale(0.97);
+}
+
+#bp-chat-root.bp-chat-reveal-center .bp-chat-searchbar {
+	opacity:                                                   1;
+	transform:                                                 translateY(calc(-1 * var(--bp-chat-search-lift, 40vh))) scale(1);
+	transition:                                                transform 0.5s ease, opacity 0.5s ease;
+}
+
+.bp-chat-search-form {
+	position:                                                  relative;
+	display:                                                   grid;
+	grid-template-columns:                                     1fr auto;
+	gap:                                                       var(--space-4);
+	align-items:                                               center;
+	max-width:                                                 var(--chatbot-search-width);
+	margin:                                                    0 auto;
+	padding:                                                   var(--space-4) var(--space-6);
+	background:                                                var(--chatbot-search-card-bg);
+	border:                                                    var(--chatbot-search-card-border, 2px solid var(--chatbot-search-accent));
+	border-radius:                                             var(--chatbot-search-card-radius);
+	box-shadow:                                                var(--chatbot-search-card-shadow);
+	pointer-events:                                            auto;
+}
+
+.bp-chat-search-form.has-label {
+	grid-template-columns:                                     auto 1fr auto;
+}
+
+.bp-chat-search-label {
+	font-family:                                               var(--chatbot-search-label-font);
+	font-size:                                                 var(--chatbot-search-label-size);
+	font-weight:                                               bold;
+	line-height:                                               1.2;
+	color:                                                     var(--chatbot-search-label-color);
+	white-space:                                               nowrap;
+}
+
+.bp-chat-search-field {
+	position:                                                  relative;
+	min-width:                                                 0;
+}
+
+.bp-chat-search-icon {
+	position:                                                  absolute;
+	left:                                                      var(--space-2);
+	top:                                                       50%;
+	transform:                                                 translateY(-50%);
+	display:                                                   inline-flex;
+	width:                                                     22px;
+	height:                                                    22px;
+	color:                                                     var(--input-color);
+	pointer-events:                                            none;
+	z-index:                                                   1;
+}
+
+.bp-chat-search-icon svg { width: 100%; height: 100%; }
+
+#bp-chat-root input.bp-chat-search-input,
+#bp-chat-root input.bp-chat-search-input:focus {
+	width:                                                     100%;
+	min-width:                                                 0;
+	height:                                                    auto;
+	margin:                                                    0;
+	padding:                                                   var(--space-2) var(--space-3) var(--space-2) 34px;
+	text-overflow:                                             ellipsis;
+	font-size:                                                 calc(var(--input-font-size) * 1.2);
+}
+
+#bp-chat-root input.bp-chat-search-input::placeholder {
+	opacity:                                                   1;
+}
+
+#bp-chat-root button.bp-chat-search-btn:disabled {
+	opacity:                                                   0.6;
+	cursor:                                                    default;
+}
+.bp-chat-search-arrow {
+	display:                                                   inline-flex;
+	width:                                                     18px;
+	height:                                                    18px;
+}
+
+.bp-chat-search-arrow svg { width: 100%; height: 100%; }
+
+#bp-chat-root.bp-chat-search .bp-chat-panel {
+	left:                                                      0;
+	right:                                                     0;
+	bottom:                                                    calc(var(--bp-chat-search-bottom, 0px) + var(--bp-chat-search-bar-h, 90px) + var(--space-2));
+	z-index:                                                   10002;
+	width:                                                     min(calc(100vw - 32px), var(--chatbot-search-width));
+	height:                                                    min(60vh, 560px);
+	margin:                                                    0 auto;
+	border-radius:                                             var(--chatbot-search-card-radius);
+}
+
+@media (max-width: 860px) {
+	.bp-chat-search-form.has-label {
+		grid-template-columns:                                    1fr auto;
+		gap:                                                      var(--space-3);
+		padding:                                                  var(--space-3) var(--space-4);
+	}
+
+	.bp-chat-search-label {
+		grid-column:                                              1 / -1;
+		font-size:                                                18px;
+		white-space:                                              normal;
+	}
+}
+
 /* ---- Mobile ---- */
 @media (max-width: 576px) {
 	.bp-chat-panel {
@@ -344,5 +515,40 @@ button.bp-chat-close.tab-focus {
 		height:                                                   calc(100vh - 120px);
 		height:                                                   calc(100dvh - 120px);
 		border-radius:                                            0;
+	}
+
+	.bp-chat-searchbar {
+		padding:                                                  0 var(--space-2) var(--space-2);
+	}
+
+	.bp-chat-search-form,
+	.bp-chat-search-form.has-label {
+		gap:                                                      var(--space-2);
+		padding:                                                  var(--space-2);
+	}
+
+	/* Phones: no label, arrow-only button — the input gets the room */
+	.bp-chat-search-label,
+	.bp-chat-search-btn-text {
+		display:                                                  none;
+	}
+
+	#bp-chat-root input.bp-chat-search-input,
+	#bp-chat-root input.bp-chat-search-input:focus {
+		padding-left:                                             44px;
+	}
+
+	#bp-chat-root input.bp-chat-search-input::placeholder {
+		font-size:                                                14px;
+	}
+
+	.bp-chat-search-icon {
+		left:                                                     var(--space-3);
+	}
+
+	#bp-chat-root.bp-chat-search .bp-chat-panel {
+		width:                                                    100vw;
+		height:                                                   min(70vh, 560px);
+		height:                                                   min(70dvh, 560px);
 	}
 }

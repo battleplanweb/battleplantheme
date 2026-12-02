@@ -1,4 +1,4 @@
-<?php /* The template for displaying archive pages for "events" post type */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying archive pages for "events" post type */
 
 bp_inline_minified_css( get_template_directory() . '/style-posts.css' );
 

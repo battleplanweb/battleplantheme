@@ -58,10 +58,48 @@ function bp_write_atomic($file, $contents) {
 }
 
 // Bump when bp_minify_css() output changes, so every site rebuilds its dist/ files once on deploy
-const BP_CSS_BUILD_VER = 2;
+// (3: local url() images get a ?v= content version)
+const BP_CSS_BUILD_VER = 3;
+
+// Local files a stylesheet points at with a root-relative url('/wp-content/…'): [url path => file].
+// Images go out cached for a year, so one replaced under the same name (Media Replace keeps the name
+// when a theme file uses it; a deploy swaps a theme image) would stay old in every visitor's browser.
+// The compiled CSS gives each one ?v=<content hash>, so the address changes when the picture does.
+// (Skips anything that already has a query or #fragment, absolute URLs, data: and relative paths.)
+const BP_CSS_URL_RE = '#url\(\s*([\'"]?)(/wp-content/[^\'")?\#]+)\1\s*\)#i';
+function bp_css_local_refs($css) {
+	$refs = [];
+	if (!preg_match_all(BP_CSS_URL_RE, (string) $css, $m)) return $refs;
+	$root = untrailingslashit(ABSPATH);
+	$base = (string) wp_parse_url(home_url('/'), PHP_URL_PATH);   // a site in a sub-folder
+	foreach (array_unique($m[2]) as $u) {
+		$rel  = ($base !== '/' && $base !== '' && strpos($u, rtrim($base, '/') . '/') === 0) ? substr($u, strlen(rtrim($base, '/'))) : $u;
+		$file = $root . $rel;
+		if (is_file($file)) $refs[$u] = $file;
+	}
+	return $refs;
+}
+
+// Part of a build signature: changes when any referenced file is replaced, so the CSS rebuilds with
+// the new version. (mtime + size: cheap enough to check on every request.)
+function bp_css_refs_stamp($css) {
+	$parts = [];
+	foreach (bp_css_local_refs($css) as $u => $file) $parts[] = $u . ':' . @filemtime($file) . ':' . @filesize($file);
+	return $parts ? '|' . md5(implode('|', $parts)) : '';
+}
+
+function bp_css_version_urls($css) {
+	$refs = bp_css_local_refs($css);
+	if (!$refs) return $css;
+	return preg_replace_callback(BP_CSS_URL_RE, function ($m) use ($refs) {
+		if (!isset($refs[$m[2]])) return $m[0];
+		return 'url(' . $m[1] . $m[2] . '?v=' . substr((string) md5_file($refs[$m[2]]), 0, 8) . $m[1] . ')';
+	}, $css);
+}
 
 // Write a compiled css + min pair, then its signature (last, so a failed build retries next request)
 function bp_write_css_build($css_file, $min_file, $sig_file, $sig, $css) {
+	$css = bp_css_version_urls($css);
 	bp_write_atomic($css_file, $css);
 	bp_write_atomic($min_file, bp_minify_css($css));
 	bp_write_atomic($sig_file, $sig . '|' . BP_CSS_BUILD_VER);
@@ -110,12 +148,17 @@ function bp_build_css_core() {
         // logic ($src_mtime <= $out_mtime) wrongly skipped the rebuild. Hashing the
         // source set + each source's contents rebuilds iff something actually changed,
         // regardless of what mtimes the deploy assigned.
+        // Each source is read once: its hash goes in the signature, and its text is scanned for the
+        // images it points at (bp_css_refs_stamp), so a replaced framework image rebuilds too.
         $sig_parts = [];
+        $all_css   = '';
         foreach ($config['sources'] as $rel) :
             $path = get_template_directory() . $rel;
-            $sig_parts[] = $rel . ':' . (file_exists($path) ? md5_file($path) : 'missing');
+            $text = file_exists($path) ? (string) file_get_contents($path) : null;
+            $sig_parts[] = $rel . ':' . ($text !== null ? md5($text) : 'missing');
+            $all_css    .= (string) $text;
         endforeach;
-        $sig      = md5(implode('|', $sig_parts));
+        $sig      = md5(implode('|', $sig_parts)) . bp_css_refs_stamp($all_css);
         $sig_file = $config['css'] . '.sig';
 
         if (!bp_css_build_needed($config['css'], $config['min'], $sig_file, $sig)) continue;
@@ -150,7 +193,7 @@ function bp_build_site_css() {
 	// is unreliable across deploys. md5 of the source content rebuilds iff style-site.css
 	// actually changed, no matter what mtime the deploy gave it relative to dist/.
 	$css = file_get_contents($src);
-	$sig = md5($css);
+	$sig = md5($css) . bp_css_refs_stamp($css);   // also rebuild when an image it uses is replaced
 
 	if (!bp_css_build_needed($dist . '/site.css', $dist . '/site.min.css', $dist . '/site.css.sig', $sig)) return;
 

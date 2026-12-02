@@ -1,3 +1,4 @@
+<?php defined( 'ABSPATH' ) || exit; ?>
 <!doctype html>
 <?php
 	add_action('send_headers', function () {

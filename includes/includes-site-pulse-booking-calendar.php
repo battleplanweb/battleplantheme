@@ -170,8 +170,14 @@ function sp_book_ajax_calendar(): void {
 	$resources = sp_book_resource_names();
 	$services  = sp_book_service_names();
 
+	// Class and event dates show as ONE entry each (their picture, then Book or Sold out), never one
+	// chip per person booked; their bookings stay in the List view. Appointments keep their chips.
 	$out = [];
-	foreach ( $rows as $row ) $out[] = sp_book_shape( $row, $resources, $services );
+	foreach ( $rows as $row ) {
+		if ( (int) $row['session_id'] ) continue;
+		$out[] = sp_book_shape( $row, $resources, $services );
+	}
+	$sessions = sp_book_calendar_session_entries( $start, $end, $resource_id );
 
 	// The filter list only offers resources this viewer is actually allowed to see.
 	$visible = sp_book_visible_resource_ids();
@@ -183,11 +189,62 @@ function sp_book_ajax_calendar(): void {
 
 	wp_send_json_success( [
 		'bookings'   => $out,
+		'sessions'   => $sessions,
+		// What the count says: every booking in the range, including the seats in class / event dates.
+		'booked'     => count( $rows ),
 		'resources'  => $list,
 		'can_manage' => sp_book_can_manage(),
 		'timezone'   => $tz->getName(),
 		'today'      => sp_book_to_local( sp_book_now(), 'Y-m-d' ),
 	] );
+}
+
+
+/**
+ * Every scheduled class / event date in a UTC range, as a calendar entry: the event's picture (the
+ * linked event's featured image, when there is one), its title, seats, and whether it's sold out.
+ */
+function sp_book_calendar_session_entries( int $start, int $end, int $resource_id = 0 ): array {
+	global $wpdb;
+	$where = $resource_id ? $wpdb->prepare( ' AND s.resource_id = %d ', $resource_id ) : '';
+	$rows  = $wpdb->get_results( $wpdb->prepare(
+		"SELECT s.*, v.name AS service_name FROM " . sp_book_table( 'sessions' ) . " s
+		 JOIN " . sp_book_table( 'services' ) . " v ON v.id = s.service_id
+		 WHERE s.status = 'scheduled' AND s.starts_at < %s AND s.ends_at > %s" . $where . "
+		 ORDER BY s.starts_at ASC",
+		gmdate( 'Y-m-d H:i:s', $end ), gmdate( 'Y-m-d H:i:s', $start )
+	), ARRAY_A ) ?: [];
+
+	$events = [];   // service id => [ title, image ]
+	$out    = [];
+	foreach ( $rows as $s ) {
+		$sid = (int) $s['service_id'];
+		if ( ! isset( $events[ $sid ] ) ) {
+			$svc = sp_book_get_service( $sid );
+			$eid = $svc && function_exists( 'sp_book_service_event' ) ? (int) sp_book_service_event( $svc ) : 0;
+			$events[ $sid ] = [
+				'title' => $eid ? html_entity_decode( get_the_title( $eid ), ENT_QUOTES ) : (string) $s['service_name'],
+				'image' => $eid ? (string) ( get_the_post_thumbnail_url( $eid, 'medium' ) ?: '' ) : '',
+			];
+		}
+		$cap   = (int) $s['capacity'];
+		$taken = (int) $s['seats_taken'];
+		$out[] = [
+			'id'         => (int) $s['id'],
+			'service_id' => $sid,
+			'title'      => $events[ $sid ]['title'],
+			'image'      => $events[ $sid ]['image'],
+			'starts_at'  => (string) $s['starts_at'],
+			'date'       => sp_book_to_local( (string) $s['starts_at'], 'Y-m-d' ),
+			'time'       => sp_book_to_local( (string) $s['starts_at'], 'g:i A' ),
+			'end_time'   => sp_book_to_local( (string) $s['ends_at'], 'g:i A' ),
+			'taken'      => $taken,
+			'capacity'   => $cap,
+			'full'       => $cap > 0 && $taken >= $cap,
+			'past'       => (string) $s['starts_at'] <= sp_book_now(),
+		];
+	}
+	return $out;
 }
 
 
@@ -282,6 +339,7 @@ function sp_book_ajax_get(): void {
 
 	wp_send_json_success( [
 		'booking'    => sp_book_shape( $booking, sp_book_resource_names(), sp_book_service_names() ),
+		'agreements' => function_exists( 'sp_book_booking_agreements_display' ) ? sp_book_booking_agreements_display( $booking ) : [],
 		'can_manage' => sp_book_can_manage(),
 		'statuses'   => sp_book_statuses(),
 	] );

@@ -44,9 +44,12 @@ function sp_book_type_kinds(): array {
 	return [
 		'appointment' => [ 'label' => 'Appointment — a set start time (a haircut, a consult, a lesson)', 'short' => 'Appointment',  'mode' => 'appointment', 'series' => false, 'slot' => 'exact' ],
 		'call'        => [ 'label' => 'Service call — an arrival window at the customer’s address (HVAC, plumbing, cleaning)', 'short' => 'Service call', 'mode' => 'appointment', 'series' => false, 'slot' => 'window', 'address' => 1 ],
-		'class'       => [ 'label' => 'Class — seats on a date; people pick one date', 'short' => 'Class',        'mode' => 'session',     'series' => false ],
-		'series'      => [ 'label' => 'Class series — one price buys a seat in every date', 'short' => 'Class series', 'mode' => 'session',     'series' => true ],
+		// One date, several, or weekly. Pay for (the 'series' rule) decides per date or once for all dates.
+		'class'       => [ 'label' => 'Class — one date, several dates, or weekly; paid per date or once for all dates', 'short' => 'Class', 'mode' => 'session', 'series' => false ],
 		'rental'      => [ 'label' => 'Rental — a range of dates (a room, a cabin, equipment)', 'short' => 'Rental',       'mode' => 'stay',        'series' => false ],
+		// The class engine, always as a series: one or more consecutive days, bought whole. Priced per
+		// day or all inclusive (price_mode). Flagged in the offering's meta so it reads back as Event.
+		'event'       => [ 'label' => 'Event — buy a slot for an event, either a single day or a range of dates', 'short' => 'Event', 'mode' => 'session', 'series' => false ],
 	];
 }
 
@@ -63,7 +66,10 @@ function sp_book_kind_force( array $rules, string $kind ): array {
 /** The kind an existing service row amounts to. */
 function sp_book_service_kind( array $svc ): string {
 	$mode = (string) ( $svc['mode'] ?? 'appointment' );
-	if ( $mode === 'session' ) return sp_book_service_opts( $svc )['series'] ? 'series' : 'class';
+	if ( $mode === 'session' ) {
+		$o = sp_book_service_opts( $svc );
+		return $o['event'] ? 'event' : 'class';
+	}
 	if ( $mode === 'stay' ) return 'rental';
 	return (string) ( $svc['slot_mode'] ?? 'exact' ) === 'window' ? 'call' : 'appointment';
 }
@@ -80,6 +86,9 @@ function sp_book_rule_defaults(): array {
 		'capacity'              => 1,
 		'price_cents'           => 0,
 		'deposit_cents'         => 0,
+		'price_mode'            => 'night',
+		'series'                => 0,
+		'waitlist'              => 0,
 		'requires_payment'      => 'none',
 		'allow_pass'            => 1,
 		'requires_address'      => 0,
@@ -120,6 +129,10 @@ function sp_book_rules_normalize( array $r ): array {
 				$clean[] = [ 'label' => (string) ( $w['label'] ?? '' ), 'start' => $s, 'end' => $e ];
 			}
 			$out[ $k ] = $clean ? wp_json_encode( $clean ) : '';
+		} elseif ( $k === 'price_mode' ) {
+			// Rentals only: 'night' (price × nights) or 'total' (one price for the whole stay).
+			// The column's old default 'flat' reads as per night, which is how rentals always priced.
+			$out[ $k ] = $v === 'total' ? 'total' : 'night';
 		} elseif ( $k === 'service_area_miles' ) {
 			$out[ $k ] = ( $v === '' || $v === null ) ? '' : number_format( (float) $v, 1, '.', '' );
 		} elseif ( is_int( $def ) ) {
@@ -142,6 +155,8 @@ function sp_book_service_rules( array $svc ): array {
 	$r['book_label']   = $o['book_label'];
 	$r['full_label']   = $o['full_label'];
 	$r['taxable']      = $o['taxable'] ? 1 : 0;
+	$r['series']       = $o['series'] ? 1 : 0;
+	$r['waitlist']     = $o['waitlist'] ? 1 : 0;
 	$r['windows']      = (string) ( $svc['windows'] ?? '' );
 	$r['service_area_miles'] = $svc['service_area_miles'] ?? '';
 	$r['resource_ids'] = ! empty( $svc['id'] ) ? $wpdb->get_col( $wpdb->prepare(
@@ -182,12 +197,13 @@ function sp_book_rules_from_post(): array {
 		$v = sp_book_post( 'requires_payment', 'none' );
 		$r['requires_payment'] = in_array( $v, [ 'none', 'deposit', 'full' ], true ) ? $v : 'none';
 	}
+	if ( $has( 'price_mode' ) ) $r['price_mode'] = sp_book_post( 'price_mode' ) === 'total' ? 'total' : 'night';
 	if ( $has( 'dispatch_mode' ) ) $r['dispatch_mode'] = sp_book_post( 'dispatch_mode' ) === 'nearest' ? 'nearest' : 'order';
 	if ( $has( 'out_of_area_policy' ) ) {
 		$v = sp_book_post( 'out_of_area_policy', 'allow' );
 		$r['out_of_area_policy'] = in_array( $v, [ 'allow', 'block', 'surcharge' ], true ) ? $v : 'allow';
 	}
-	foreach ( [ 'allow_pass', 'requires_address', 'travel_buffer', 'taxable' ] as $k ) {
+	foreach ( [ 'allow_pass', 'requires_address', 'travel_buffer', 'taxable', 'series', 'waitlist' ] as $k ) {
 		if ( $has( $k ) ) $r[ $k ] = empty( $_POST[ $k ] ) ? 0 : 1;
 	}
 	if ( $has( 'service_area_miles' ) ) $r['service_area_miles'] = sp_book_post( 'service_area_miles' );
@@ -219,10 +235,14 @@ function sp_book_rules_from_post(): array {
 }
 
 /** Write rules onto a service: its columns, its meta options, its resource links. */
-function sp_book_write_rules( int $id, array $rules, string $mode, bool $series ): void {
+function sp_book_write_rules( int $id, array $rules, string $mode, bool $series, string $kind = '' ): void {
 	global $wpdb;
 	$r    = sp_book_rules_normalize( $rules );
-	$skip = [ 'buffer_min', 'book_label', 'full_label', 'taxable', 'resource_ids', 'windows', 'service_area_miles' ];
+	$skip = [ 'buffer_min', 'book_label', 'full_label', 'taxable', 'resource_ids', 'windows', 'service_area_miles', 'series', 'waitlist' ];
+	// An event is always bought whole: a slot on every one of its days.
+	if ( $kind === 'event' ) $series = true;
+	// A class is paid per date, or once for all its dates (Pay for).
+	elseif ( $kind === 'class' ) $series = ! empty( $r['series'] );
 	$data = array_diff_key( $r, array_flip( $skip ) );
 	$data['buffer_before_min']  = $r['buffer_min'];
 	$data['buffer_after_min']   = $r['buffer_min'];
@@ -237,6 +257,8 @@ function sp_book_write_rules( int $id, array $rules, string $mode, bool $series 
 		'full_label' => $r['full_label'],
 		'taxable'    => (bool) $r['taxable'],
 		'series'     => $mode === 'session' && $series,
+		'waitlist'   => $mode === 'session' && ! empty( $r['waitlist'] ),   // "Offer a waitlist when full" (includes-site-pulse-waitlist.php)
+		'event'      => $mode === 'session' && $kind === 'event',
 	] );
 
 	$wpdb->delete( sp_book_table( 'service_resources' ), [ 'service_id' => $id ] );
@@ -296,7 +318,7 @@ function sp_book_type_apply( int $type_id ): int {
 		$rules = sp_book_service_rules( $svc );
 		$over  = sp_book_service_overrides( $svc );
 		foreach ( $trules as $k => $v ) if ( ! in_array( $k, $over, true ) ) $rules[ $k ] = $v;
-		sp_book_write_rules( (int) $svc['id'], sp_book_kind_force( $rules, $type['kind'] ), $kind['mode'], $kind['series'] );
+		sp_book_write_rules( (int) $svc['id'], sp_book_kind_force( $rules, $type['kind'] ), $kind['mode'], $kind['series'], (string) $type['kind'] );
 		$n++;
 	}
 	if ( $n ) sp_book_cache_bust();
@@ -306,10 +328,8 @@ function sp_book_type_apply( int $type_id ): int {
 /** The starter set. Rules not listed take the defaults. */
 function sp_book_type_starters(): array {
 	return [
-		[ 'name' => 'Class (single)', 'kind' => 'class', 'description' => 'A class or workshop with a set number of seats. Each date is booked and paid for on its own.',
+		[ 'name' => 'Class', 'kind' => 'class', 'description' => 'A class or workshop with a set number of seats: one date, several dates, or weekly. People pay per date, or once for all dates.',
 			'rules' => [ 'duration_min' => 120, 'capacity' => 12, 'lead_time_min' => 0, 'max_advance_days' => 180, 'cancel_window_min' => 1440, 'requires_payment' => 'full', 'book_label' => 'Sign Up', 'full_label' => 'Class Full' ] ],
-		[ 'name' => 'Class (multiple)', 'kind' => 'series', 'description' => 'A multi-week class: one price buys a seat in every date. Enrollment closes when the first date starts.',
-			'rules' => [ 'duration_min' => 120, 'capacity' => 12, 'lead_time_min' => 0, 'max_advance_days' => 180, 'cancel_window_min' => 1440, 'requires_payment' => 'full', 'book_label' => 'Enroll', 'full_label' => 'Class Full' ] ],
 		[ 'name' => 'Appointment (one-on-one)', 'kind' => 'appointment', 'description' => 'A one-on-one appointment at a set start time, from your working hours.',
 			'rules' => [ 'duration_min' => 60, 'slot_interval_min' => 30, 'lead_time_min' => 720, 'max_advance_days' => 60, 'cancel_window_min' => 720 ] ],
 		[ 'name' => 'House Call (service call)', 'kind' => 'call', 'description' => 'A visit to the customer’s address. They pick an arrival window; the route accounts for driving between jobs.',
@@ -344,7 +364,7 @@ function sp_book_types_seed(): void {
 
 	foreach ( $wpdb->get_results( "SELECT * FROM " . sp_book_table( 'services' ) . " WHERE type_id = 0", ARRAY_A ) ?: [] as $svc ) {
 		$kind = sp_book_service_kind( $svc );
-		$name = [ 'class' => 'Class (single)', 'series' => 'Class (multiple)', 'call' => 'House Call (service call)', 'appointment' => 'Appointment (one-on-one)' ][ $kind ] ?? '';
+		$name = [ 'class' => 'Class', 'call' => 'House Call (service call)', 'appointment' => 'Appointment (one-on-one)' ][ $kind ] ?? '';
 		if ( empty( $ids[ $name ] ) ) continue;   // rentals stay standalone — there's no starter for them
 		$trules = sp_book_type_rules( sp_book_get_type( $ids[ $name ] ) );
 		$rules  = sp_book_service_rules( $svc );
@@ -372,6 +392,46 @@ function sp_book_types_kind_call(): void {
 			$wpdb->update( sp_book_table( 'types' ), [ 'kind' => 'call' ], [ 'id' => (int) $t['id'] ] );
 		}
 	}
+}
+
+/**
+ * Once: Event briefly ran on the rental (stay) engine (2026-11-26). Offerings made then are stays,
+ * which have no dates. Re-applying each Event template moves its offerings onto the class engine.
+ */
+add_action( 'init', 'sp_book_types_event_session', 48 );
+function sp_book_types_event_session(): void {
+	if ( get_option( 'sp_book_types_event_session_v2' ) || ! get_option( 'sp_book_types_seeded' ) ) return;
+	if ( get_option( 'site_pulse_booking_db_version' ) !== SITE_PULSE_BOOKING_DB_VERSION ) return;
+	update_option( 'sp_book_types_event_session_v2', 1, false );
+	foreach ( sp_book_get_types() as $t ) {
+		if ( $t['kind'] === 'event' ) sp_book_type_apply( (int) $t['id'] );
+	}
+}
+
+/**
+ * Once: Class (single) and Class (multiple) became one Class kind (2026-11-26). A multiple-date type
+ * becomes a Class type with Pay for = all dates; an unused "Class (multiple)" starter is removed and
+ * "Class (single)" is renamed "Class". Offerings follow their type as before.
+ */
+add_action( 'init', 'sp_book_types_merge_class', 49 );
+function sp_book_types_merge_class(): void {
+	if ( get_option( 'sp_book_types_merge_class' ) || ! get_option( 'sp_book_types_seeded' ) ) return;
+	if ( get_option( 'site_pulse_booking_db_version' ) !== SITE_PULSE_BOOKING_DB_VERSION ) return;
+	update_option( 'sp_book_types_merge_class', 1, false );
+	global $wpdb;
+	$types = sp_book_table( 'types' );
+	foreach ( sp_book_get_types() as $t ) {
+		if ( $t['kind'] !== 'series' ) continue;
+		$used = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM " . sp_book_table( 'services' ) . " WHERE type_id = %d", (int) $t['id'] ) );
+		if ( ! $used && $t['name'] === 'Class (multiple)' ) { $wpdb->delete( $types, [ 'id' => (int) $t['id'] ] ); continue; }
+		$rules = json_decode( (string) $t['rules'], true );
+		$rules = is_array( $rules ) ? $rules : [];
+		$rules['series'] = 1;
+		$wpdb->update( $types, [ 'kind' => 'class', 'rules' => wp_json_encode( sp_book_rules_normalize( $rules ) ), 'updated_at' => sp_book_now() ], [ 'id' => (int) $t['id'] ] );
+		sp_book_type_apply( (int) $t['id'] );
+	}
+	$wpdb->update( $types, [ 'name' => 'Class', 'updated_at' => sp_book_now() ], [ 'name' => 'Class (single)', 'kind' => 'class' ] );
+	sp_book_cache_bust();
 }
 
 add_action( 'init', 'sp_book_types_rename_starters', 46 );
@@ -415,7 +475,7 @@ function sp_book_ajax_save_type(): void {
 	$data  = [
 		'name'        => mb_substr( $name, 0, 150 ),
 		'kind'        => $kind,
-		'description' => sanitize_textarea_field( wp_unslash( (string) ( $_POST['description'] ?? '' ) ) ),
+		'description' => wp_kses_post( wp_unslash( (string) ( $_POST['description'] ?? '' ) ) ),
 		'rules'       => wp_json_encode( $rules ),
 		'updated_at'  => sp_book_now(),
 	];

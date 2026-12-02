@@ -198,7 +198,11 @@ function bp_mc_key_ish($key) {
 // list of IDs counts too (ACF gallery: a:2:{i:0;s:3:"123";…}).
 function bp_mc_value_refs($val, $id, array $needles, $loose = false) {
 	$val = (string) $val;
-	foreach ($needles as $n) if (strpos($val, $n) !== false) return true;
+	// The stem must end where the file name does (.ext, a -300x200 size, -scaled/-rotated, an -e123… edit),
+	// so "photo" is not counted as used by "photo-1.webp", a different upload.
+	foreach ($needles as $n) {
+		if (strpos($val, $n) !== false && preg_match('/' . preg_quote($n, '/') . '(?=\.|-\d+x\d+(?!\d)|-scaled|-rotated|-e\d{6,})/', $val)) return true;
+	}
 
 	$sid = (string) $id;
 	if (strpos($val, $sid) === false) return false;
@@ -792,3 +796,77 @@ add_action('wp_ajax_bp_mc', function () {
 	}
 	wp_send_json_success(['ok' => $ok, 'skipped' => $skipped]);
 });
+
+
+/*--------------------------------------------------------------
+# Replaced and abandoned picker uploads
+#
+# A Site Pulse image field (an event's or a page's Thumbnail / Header) uploads the moment a file is
+# picked, before Save. Trying six versions used to leave six images in the library, and replacing a
+# header kept the old one forever. Now each such upload is marked pending (bp_media_mark_pending), and
+# saving the editor (bp_media_settle_uploads) keeps the image it ended up with, then deletes the one it
+# replaced and this person's other pending uploads, unless something else on the site uses them.
+# Anything left pending (the editor was closed without saving) goes after 2 days (Chron B).
+--------------------------------------------------------------*/
+
+// $for = the post whose editor it was picked in (0 = a post not saved yet).
+function bp_media_mark_pending(int $aid, int $for = 0): void {
+	if ($aid) update_post_meta($aid, '_bp_pending_upload', $for);
+}
+
+// Delete an attachment that nothing uses. Refused when it belongs to another post or is in use
+// anywhere (bp_media_in_use, the Clean Up Library check). When another library item points at the
+// same file (old uploads could), only this row goes and the file stays.
+function bp_media_discard_unused(int $aid, int $post_id = 0): bool {
+	global $wpdb;
+	if (get_post_type($aid) !== 'attachment') return false;
+	$parent = (int) get_post_field('post_parent', $aid);
+	if ($parent && $parent !== $post_id) return false;
+	if (bp_media_in_use($aid)) return false;
+
+	$file   = (string) get_post_meta($aid, '_wp_attached_file', true);
+	$shared = $file !== '' && $wpdb->get_var($wpdb->prepare(
+		"SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND meta_value = %s AND post_id <> %d", $file, $aid
+	));
+	$keep = static fn() => '';
+	if ($shared) add_filter('wp_delete_file', $keep);
+	$done = (bool) wp_delete_attachment($aid, true);
+	if ($shared) remove_filter('wp_delete_file', $keep);
+	return $done;
+}
+
+// After an editor saves post $post_id. $keep = the images the post now uses (they stop being
+// pending); $old = the images it used before the save (each one no longer used is deleted).
+// $user = who saved: their other pending uploads from this editor are deleted too. $was_new = the
+// post didn't exist when the editor opened, so its uploads were marked 0: only the last 3 hours' count,
+// so another new-post editor open at the same time is very unlikely to lose its upload.
+function bp_media_settle_uploads(int $post_id, array $keep, array $old, int $user, bool $was_new = false): void {
+	global $wpdb;
+	$keep = array_values(array_filter(array_map('intval', $keep)));
+	foreach ($keep as $aid) delete_post_meta($aid, '_bp_pending_upload');
+
+	$pending = $user ? array_map('intval', $wpdb->get_col($wpdb->prepare(
+		"SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_bp_pending_upload'
+		 WHERE p.post_type = 'attachment' AND p.post_author = %d AND p.post_parent IN (0, %d)
+		 AND (m.meta_value = %s OR (m.meta_value = '0' AND %d AND p.post_date_gmt > %s))",
+		$user, $post_id, (string) $post_id, (int) $was_new, gmdate('Y-m-d H:i:s', time() - 3 * HOUR_IN_SECONDS)
+	))) : [];
+
+	foreach (array_unique(array_merge(array_map('intval', $old), $pending)) as $aid) {
+		if ($aid && !in_array($aid, $keep, true)) bp_media_discard_unused($aid, $post_id);
+	}
+}
+
+// Chron B: pending uploads nobody saved (the editor was closed), 2+ days old.
+function bp_media_sweep_pending(): void {
+	global $wpdb;
+	$ids = $wpdb->get_col($wpdb->prepare(
+		"SELECT m.post_id FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id
+		 WHERE m.meta_key = '_bp_pending_upload' AND p.post_date_gmt < %s LIMIT 50",
+		gmdate('Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS)
+	));
+	foreach ((array) $ids as $aid) {
+		$aid = (int) $aid;
+		if (!bp_media_discard_unused($aid, (int) get_post_field('post_parent', $aid))) delete_post_meta($aid, '_bp_pending_upload');   // in use: keep it, stop asking
+	}
+}

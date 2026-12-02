@@ -171,6 +171,10 @@ function sp_book_ajax_admin_data(): void {
 		'types'     => $types,
 		'kinds'     => $kinds,
 		'events_on' => function_exists( 'sp_book_events_ready' ) && sp_book_events_ready(),
+		// The Store's agreements an offering can require; null while that Extras switch is off.
+		'agreements' => function_exists( 'sp_store_agreements_on' ) && sp_store_agreements_on()
+			? array_values( array_map( static fn( $a ) => [ 'id' => $a['id'], 'title' => $a['title'], 'signature' => $a['signature'] ], sp_store_agreements() ) )
+			: null,
 		'events'    => sp_book_unlinked_events(),
 		'can_edit_events' => function_exists( 'sp_events_can_manage' ) && sp_events_can_manage(),
 		'services'  => $services,
@@ -231,6 +235,10 @@ function sp_book_ajax_save_service(): void {
 		if ( $used ) wp_send_json_error( [ 'message' => 'This service already has dates or sign-ups, so it can’t switch to a different kind. Pick a template of the same kind, or make a new service.' ] );
 	}
 
+	// Dates typed into the editor: checked now, put on the calendar once the offering is saved.
+	$dates = $mode === 'session' ? sp_book_dates_plan_from_post() : null;
+	if ( is_wp_error( $dates ) ) wp_send_json_error( [ 'message' => $dates->get_error_message() ] );
+
 	$posted   = sp_book_rules_from_post();
 	$existing = $svc ? sp_book_service_rules( $svc ) : sp_book_rules_normalize( [] );
 	$old_over = $svc && (int) $svc['type_id'] === $type_id ? sp_book_service_overrides( $svc ) : [];
@@ -250,7 +258,7 @@ function sp_book_ajax_save_service(): void {
 		'name'        => $name,
 		'slug'        => sp_book_unique_slug( sp_book_post( 'slug' ) !== '' ? sp_book_post( 'slug' ) : $name, $id ),
 		'type_id'     => $type_id,
-		'description' => sanitize_textarea_field( wp_unslash( (string) ( $_POST['description'] ?? '' ) ) ),
+		'description' => wp_kses_post( wp_unslash( (string) ( $_POST['description'] ?? '' ) ) ),   // formatted (bold, lists, links)
 		'status'      => sp_book_post( 'status', 'active' ) === 'inactive' ? 'inactive' : 'active',
 		'updated_at'  => $now,
 	];
@@ -264,16 +272,36 @@ function sp_book_ajax_save_service(): void {
 		$id = (int) $wpdb->insert_id;
 		if ( ! $id ) wp_send_json_error( [ 'message' => 'Could not save that booking.' ] );
 	}
-	sp_book_write_rules( $id, $rules, $mode, $series );
+	sp_book_write_rules( $id, $rules, $mode, $series, $kind );
 	sp_book_service_set_opts( $id, [ 'overrides' => $over ] );
+	// Agreements a customer accepts to book. The marker says the boxes were on screen, so "none
+	// ticked" is told apart from "not sent" (an empty array doesn't post).
+	if ( isset( $_POST['agreements_sent'] ) ) {
+		sp_book_service_set_opts( $id, [ 'agreements' => array_values( array_unique( array_filter( array_map( 'intval', (array) ( $_POST['agreements'] ?? [] ) ) ) ) ) ] );
+	}
 
 	// The website page (session offerings): new / an event id / none.
 	$page = sanitize_key( (string) ( $_POST['page'] ?? '' ) );
 	$res  = sp_book_offering_set_page( $id, $page );
 
+	$report = [];
+	$added  = $dates ? sp_book_dates_plan_apply( $id, $dates, $report ) : 0;
+
 	sp_book_cache_bust();
 	site_pulse_log( 'booking_service_saved', sprintf( 'Saved booking service: %s', $name ) );
 	$msg = 'Saved.';
+	if ( $dates && $dates['type'] === 'weekly' ) $msg = sprintf( 'Saved, with a weekly schedule (%d date%s on the calendar so far).', $added, $added === 1 ? '' : 's' );
+	elseif ( $dates && ! empty( $dates['sync'] ) ) {
+		// The prefilled date list: say only what changed.
+		$bits = [];
+		if ( $added )                         $bits[] = sprintf( '%d date%s added', $added, $added === 1 ? '' : 's' );
+		if ( ! empty( $report['removed'] ) )  $bits[] = sprintf( '%d removed', $report['removed'] );
+		if ( ! empty( $report['changed'] ) )  $bits[] = sprintf( '%d time%s changed', $report['changed'], $report['changed'] === 1 ? '' : 's' );
+		$msg = $bits ? 'Saved: ' . implode( ', ', $bits ) . '.' : 'Saved.';
+		if ( ! empty( $report['kept'] ) ) $msg .= sprintf( ' %d date%s you took out %s bookings, so %s on the calendar: cancel those bookings first, then remove the date.',
+			$report['kept'], $report['kept'] === 1 ? '' : 's', $report['kept'] === 1 ? 'has' : 'have', $report['kept'] === 1 ? 'it stayed' : 'they stayed' );
+	}
+	elseif ( $dates ) $msg = $added ? sprintf( 'Saved, with %d date%s on the calendar.', $added, $added === 1 ? '' : 's' ) : 'Saved. No dates were added: the ones entered have already passed.';
 	if ( is_wp_error( $res ) ) $msg = 'Saved, but the website page wasn’t linked: ' . $res->get_error_message();
 	wp_send_json_success( [ 'message' => $msg, 'id' => $id ] );
 }

@@ -4,16 +4,15 @@
   02. Design system — every component lives here: layout, page head, buttons,
       cards, lists & rows, chips, avatars, stats, tabs & filters, fields,
       notices, empty & loading, tables, sheets & modals, messages, bar, help
-  03. Base & layout          04. Sidebar & navigation     05. Buttons (extras)
-  06. Older card markup      07. Forms & inputs           08. Report form
-  09. Tables                 10. Badges, pills & status
+  03. Base & layout          04. Sidebar & navigation     05. Buttons & panels
+  06. Forms & inputs         07. Report form fields
   Screens (arrange components only — never restyle them):
-  11. Reports   12. Mileage   13. Expenses   14. Reviews   15. Feedback analytics
-  16. Emails    17. Jobsites  18. Events     19. Shift Scheduling  20. Directory
-  21. Action items  22. Notes  23. AI assistant  24. Ask AI  25. Color scheme
-  26. Notifications  27. Forms library  28. Settings & admin  29. Site Fleet
-  30. Booking (setup, calendar, notifications, travel)  31. Store
-  32. Utilities & helpers    33. Animations               34. Responsive (@media)
+  08. Reports   09. Mileage   10. Expenses   11. Reviews   12. Dashboard news
+  13. Emails    14. Jobsites  15. Events     16. Shift Scheduling  17. Directory
+  18. Action items  19. Notes  20. AI assistant  21. Ask AI  22. Color scheme
+  23. Notifications  24. Forms library  25. Settings & admin  26. Site Fleet
+  27. Booking (setup, calendar, notifications, travel)  28. Store
+  29. Utilities & helpers    30. Animations               31. Responsive (@media)
 ==============================================================================*/
 
 /*==============================================================================
@@ -249,7 +248,7 @@ body.has-site-pulse :is(h1, h2, h3, h4, h5, h6) {
 
 /* Titles are capitalized: screen titles, section titles, the older screens' headers and card headers.
    Headings that carry what someone wrote (an item, a note, a name) keep the case it was written in. */
-body.has-site-pulse :is(.sp-page-head__title, .sp-section__title, .sp-panel-header h2, .sp-card-header h3, .sp-card > h3) {
+body.has-site-pulse :is(.sp-page-head__title, .sp-section__title, .sp-card__head--band h3, .sp-card > h3) {
 	--h-text-transform:                                        capitalize;
 	text-transform:                                            capitalize;
 }
@@ -368,7 +367,7 @@ body.has-site-pulse:has(#sp-app) #loader { display: none !important; }
 .sp-grid > * { min-width: 0; }
 
 .sp-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-space-3); min-width: 0; }   /* minmax: long lines wrap instead of widening the section */
-:where(.sp-card, .sp-section, .sp-stack, .sp-grid) > .sp-form-group { margin: 0; }   /* a gap container spaces its fields; no margin on top of the gap */
+:where(.sp-card, .sp-section, .sp-stack, .sp-grid) > :is(.sp-form-group, p) { margin: 0; }   /* a gap container spaces its fields and paragraphs; no margin on top of the gap */
 .sp-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-space-3); }
 .sp-section__title { margin: 0; font-size: var(--sp-text-lg); font-weight: bold; line-height: 1.25; }
 
@@ -378,15 +377,38 @@ body.has-site-pulse:has(#sp-app) #loader { display: none !important; }
 /* --------------------------------------------------------------------------
    4. Page head: back link, eyebrow, title, meta, actions
    -------------------------------------------------------------------------- */
-.sp-page-head, .sp-crumb { display: grid; gap: var(--sp-space-2); min-width: 0; }
+.sp-page-head { display: grid; gap: var(--sp-space-2); min-width: 0; }
 /* The pre-title: which section this screen belongs to ("EXPENSE REPORT" over "Mileage"). A label, not a
    link — going back is the bottom bar's ← cap. The Dashboard's line is today's date, so it stays plain. */
 
-.sp-page-head__eyebrow,
-.sp-panel .sp-crumb-parent { margin: 0; color: var(--sp-brand); font-size: var(--sp-text-md); font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; }
+.sp-page-head__eyebrow { margin: 0; color: var(--sp-brand); font-size: var(--sp-text-md); font-weight: bold; letter-spacing: 1.5px; text-transform: uppercase; }
 #sp-panel-dashboard .sp-page-head__eyebrow { color: var(--sp-ink-2); font-size: var(--sp-text-sm); font-weight: normal; letter-spacing: normal; text-transform: none; }
 .sp-page-head__row, .sp-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-space-3); }
-.sp-page-head__title, .sp-panel-header h2 {
+/* The header band: a card's title over a hairline, bled to the card's edges by --sp-card-padding (change
+   card padding with that token, never on one card). A bare <h3> dropped straight into a card is the same
+   band, so the two ways of writing a card header render alike. */
+.sp-card__head--band,
+.sp-card > h3 {
+	box-sizing:                                                border-box;
+	width:                                                     calc(100% + (var(--sp-card-padding) * 2));
+	margin:                                                    calc(-1 * var(--sp-card-padding)) 0 var(--sp-card-padding) calc(-1 * var(--sp-card-padding));
+	padding:                                                   var(--sp-space-4) var(--sp-card-padding);
+	border-bottom:                                             1px solid var(--sp-line);
+	background:                                                transparent;
+}
+.sp-card__head--band > h3 { flex: 1 1 auto; min-width: 0; }   /* the title takes the room; the buttons sit together on the right */
+.sp-card__head--band h3,
+.sp-card > h3 {
+	margin:                                                    0;
+	color:                                                     var(--sp-ink);
+	font-size:                                                 var(--sp-text-lg);
+	font-weight:                                               bold;
+	line-height:                                               1.25;
+	letter-spacing:                                            normal;
+	text-align:                                                left;
+	text-transform:                                            none;
+}
+.sp-page-head__title {
 	margin:                                                    0;
 	font-size:                                                 var(--sp-title);
 	font-weight:                                               bold;
@@ -544,6 +566,15 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 .sp-thumb-x { position: absolute; top: var(--sp-space-1); right: var(--sp-space-1); z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--sp-ink) 70%, transparent); color: var(--sp-surface); font-size: var(--sp-text-md); line-height: 1; cursor: pointer; }
 .sp-thumb-x:hover { background: var(--sp-danger); }
 .sp-thumb-x .sp-icon { width: 16px; height: 16px; }
+/* Photo tile: a square picture (its own remove ×, drag to reorder), or a dashed "+ Photo" button in its place.
+   Jobsites (a grid of them) and Events (one featured photo). touch-action: none so a finger drag moves the photo. */
+.sp-photo { display: grid; gap: var(--sp-space-1); align-content: start; }
+.sp-photo__img { position: relative; aspect-ratio: 1; border-radius: var(--sp-radius-sm); background: var(--sp-brand-soft) center / cover no-repeat; cursor: grab; touch-action: none; }
+.sp-photo--add { aspect-ratio: 1; border: 2px dashed var(--sp-line); border-radius: var(--sp-radius-sm); background: transparent; color: var(--sp-ink-2); font-size: var(--sp-text-base); cursor: pointer; }
+.sp-photo--add:is(:hover, .active, .tab-focus) { border-color: var(--sp-brand); color: var(--sp-brand); }
+.sp-photo.is-dragging { opacity: 0.45; }
+.sp-photo.is-drop .sp-photo__img,
+.sp-photo--add.is-drop { outline: 3px solid var(--sp-brand); outline-offset: 2px; }
 
 .sp-link {
 	display:                                                   inline-flex;
@@ -571,10 +602,17 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 .sp-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .sp-actions, .sp-form-row { display: flex; flex-wrap: wrap; gap: var(--sp-space-3); }
+.sp-form-row .sp-form-group { flex: 1 1 0; min-width: 120px; }   /* fields share the row; --grow takes twice the room */
+.sp-form-row .sp-form-group--grow { flex: 2 1 0; }
 .sp-actions > .sp-btn { flex: 1 1 140px; }
 /* All on one line, sharing the width equally (e.g. Call · Text · Email). */
 .sp-actions--fit { flex-wrap: nowrap; }
 .sp-actions--fit > .sp-btn { flex: 1 1 0; min-width: 0; padding-left: var(--sp-space-2); padding-right: var(--sp-space-2); }
+/* A form's Save / Cancel row: buttons at their own width, under the fields (in a pop-up they share the
+   width and stick to the bottom; see 16b). A gap container spaces it instead of the margin. */
+.sp-actions--form { margin-top: var(--sp-space-3); }
+.sp-actions--form > .sp-btn { flex: 0 0 auto; }
+:where(.sp-card, .sp-section, .sp-stack, .sp-grid, .sp-sheet__body) > .sp-actions--form { margin-top: 0; }
 
 /* --------------------------------------------------------------------------
    6. Card
@@ -691,8 +729,8 @@ button.sp-row:hover,
 
 /* Drag to arrange: the handle, the row being dragged, and where it will land. */
 .sp-drag { display: grid; place-items: center; width: 32px; height: 32px; color: var(--sp-ink-3); cursor: grab; }
-.sp-row.sp-dragging { opacity: .5; }
-.sp-row.sp-drag-over { box-shadow: inset 0 2px 0 var(--sp-brand); }
+.sp-row.is-dragging { opacity: .5; }
+.sp-row.is-drag-over { box-shadow: inset 0 2px 0 var(--sp-brand); }
 
 /* A row just pointed to from elsewhere (dashboard, a summary) glows briefly. */
 .sp-row.is-flash { animation: sp-row-flash 2.6s ease-out; }
@@ -747,7 +785,7 @@ button.sp-row:hover,
    weight; only the color says how urgent — red overdue, amber today, quiet ink otherwise. */
 .sp-flag { color: var(--sp-ink-2); font-weight: bold; }
 .sp-field__hint, .sp-help-text { color: var(--sp-ink-2); font-size: var(--sp-text-sm); font-weight: normal; line-height: 1.5; }
-:is(.sp-form-group, .sp-card-header) > :is(.sp-help-text, .sp-field__hint), label > .sp-field__hint { display: block; margin-top: var(--sp-space-1); }
+:is(.sp-form-group, .sp-card__head--band) > :is(.sp-help-text, .sp-field__hint), label > .sp-field__hint { display: block; margin-top: var(--sp-space-1); }
 /* Hint on the same line as its label, e.g. "Choices (separate with commas)". */
 .sp-field__hint.sp-field__hint--inline { display: inline; margin-top: 0; }
 /* An action item's dates — the due line AND "Added on …" — share this one size (list, open item, dashboard). */
@@ -756,7 +794,7 @@ button.sp-row:hover,
 .sp-flag--warning { color: var(--sp-warning-ink); }
 .sp-flag--success { color: var(--sp-success-ink); }
 
-.sp-chip, .sp-status-badge {
+.sp-chip {
 	display:                                                   inline-flex;
 	align-items:                                               center;
 	gap:                                                       4px;
@@ -773,14 +811,14 @@ button.sp-row:hover,
 /* Solid fills with light text, so a chip reads on white cards and on the tinted page alike */
 .sp-chip--brand { background: var(--sp-brand); color: var(--sp-brand-ink); }
 .sp-chip--mark { background: var(--sp-mark); color: var(--sp-mark-ink); }
-.sp-chip--warning, .sp-status-badge.sp-status-draft, .sp-status-badge.sp-status-pending { background: var(--sp-warning-ink); color: var(--sp-surface); }
-.sp-chip--success, .sp-status-badge.sp-status-submitted, .sp-status-badge.sp-status-reviewed { background: var(--sp-success-ink); color: var(--sp-surface); }
-.sp-chip--danger, .sp-status-badge.sp-status-danger { background: var(--sp-danger); color: var(--sp-surface); }
+.sp-chip--warning { background: var(--sp-warning-ink); color: var(--sp-surface); }
+.sp-chip--success { background: var(--sp-success-ink); color: var(--sp-surface); }
+.sp-chip--danger { background: var(--sp-danger); color: var(--sp-surface); }
 /* A chip you can tap (it filters the list), and a small count inside a chip. */
 .sp-chip[role="button"] { cursor: pointer; }
 .sp-chip[role="button"]:hover { box-shadow: 0 0 0 2px var(--sp-line-strong); }
 .sp-chip__count { margin-left: var(--sp-space-1); padding: 0 var(--sp-space-1); border-radius: var(--sp-radius-pill); background: color-mix(in oklab, var(--sp-surface) 25%, transparent); }
-.sp-status-badge { text-transform: capitalize; }
+.sp-chip-status { text-transform: capitalize; }   /* status words come in lower case */
 
 .sp-count {
 	display:                                                   inline-grid;
@@ -989,7 +1027,7 @@ button.sp-stat { cursor: pointer; }
 }
 
 /* Swatch: a tile per color option (Settings → color presets). Give the button class="unique". */
-.sp-swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-space-2); margin: var(--sp-space-4) 0; }
+.sp-grid-swatch { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-space-2); margin: var(--sp-space-4) 0; }
 .sp-swatch {
 	display:                                                   grid;
 	grid-template-columns:                                     auto minmax(0, 1fr);
@@ -1044,6 +1082,7 @@ button.sp-stat { cursor: pointer; }
 .sp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-2); }
 .sp-toolbar--end { justify-content: flex-end; margin-left: auto; }
 .sp-toolbar--nowrap { flex-wrap: nowrap; }
+.sp-toolbar__break { flex-basis: 100%; height: 0; }   /* the buttons after it start a new line */
 .sp-toolbar .sp-btn:not(.sp-btn--icon) { width: auto; }   /* icon buttons keep their circle */
 .sp-toolbar .sp-select { width: auto; }
 .sp-toolbar > .sp-control { flex: 1 1 240px; }   /* a search box takes the rest of the line */
@@ -1144,6 +1183,18 @@ body.has-site-pulse .sp-sort__select, body.has-site-pulse .sp-sort__select:focus
 .sp-options { display: flex; flex-direction: column; gap: var(--sp-space-2); min-width: 0; }
 .sp-options--inline { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--sp-space-5); }
 .sp-check-row, .has-site-pulse .checkbox-label, .has-site-pulse .radio-label { display: flex; align-items: center; gap: var(--sp-space-2); margin: 0; color: var(--sp-ink); font-size: var(--sp-text-base); font-weight: normal; cursor: pointer; }
+.sp-check-row > input { flex: none; margin: 0; }   /* the box never shrinks; a long label wraps beside it */
+/* A checkbox picker: a select-looking button with a live count ("Roles · 3") that opens a panel with a
+   search box and a checkbox list. Used by Page permissions, a report's Who submits / Who views, and an
+   action item's Also assign to (sp-picker-people). */
+.sp-picker { position: relative; min-width: 0; }
+.sp-picker__toggle { min-width: 120px; text-align: left; cursor: pointer; }
+.sp-picker > .sp-picker__toggle.is-active { border-color: var(--sp-brand); box-shadow: var(--sp-focus); }
+.sp-picker__panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: grid; gap: var(--sp-space-1); width: min(260px, 80vw); padding: var(--sp-space-2); border: 1px solid var(--sp-line); border-radius: var(--sp-radius-sm); background: var(--sp-surface); box-shadow: var(--sp-shadow-2); }
+.sp-picker__list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-x: hidden; overflow-y: auto; }
+.sp-picker__row { padding: var(--sp-space-2); border-radius: var(--sp-radius-sm); }
+.sp-picker__row:hover { background: var(--sp-brand-tint); }
+.sp-picker__name { overflow: hidden; color: var(--sp-ink); font-size: var(--sp-text-sm); text-overflow: ellipsis; white-space: nowrap; }
 
 .sp-input,
 .sp-select,
@@ -1289,7 +1340,7 @@ textarea { --_pad: var(--sp-space-3) var(--sp-space-4); min-height: 104px; line-
 }
 .sp-control__btn:hover { background: var(--sp-mark-soft); }
 .sp-control__btn.is-active,
-.sp-control__btn.sp-mic-active { background: var(--sp-mark); border-color: var(--sp-mark); color: var(--sp-mark-ink); }
+.sp-control__btn.is-listening { background: var(--sp-mark); border-color: var(--sp-mark); color: var(--sp-mark-ink); }
 
 /* --------------------------------------------------------------------------
    13. Feedback: progress, notice, save state, empty, skeleton, toast
@@ -1448,8 +1499,8 @@ button.sp-step__body:hover { border-color: var(--sp-brand); color: var(--sp-bran
 .sp-mileage-end-home:hover { border-color: var(--sp-brand); }
 .sp-mileage-end-home-changed { border-style: solid; border-color: var(--sp-brand); }
 .sp-mileage-trailer-toggle { display: inline-flex; align-items: center; gap: var(--sp-space-2); font-size: var(--sp-text-sm); cursor: pointer; }
-.sp-select.sp-charge-empty,
-.sp-select.sp-loc-empty { color: var(--sp-ink-3); }
+.sp-select.is-empty,
+.sp-select.is-empty { color: var(--sp-ink-3); }
 
 /* --------------------------------------------------------------------------
    15. Table (wide data on desktop; lists replace tables on phones)
@@ -1577,13 +1628,13 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 
 /* --------------------------------------------------------------------------
    16b. Pop-ups: the older markup, dressed as the sheet
-   spFormModal() and the hand-built pop-ups render .sp-modal-backdrop > .sp-modal
+   spFormModal() and the hand-built pop-ups render .sp-modal__backdrop > .sp-modal
    (a card is tagged .sp-modal automatically). They get the sheet's look and
    motion: up from the bottom on phones, a centered dialog once there's room.
    The pop-up's own header band becomes a sheet title; its action row sticks to
    the bottom of a long form. New pop-ups should use spSheetOpen() instead.
    -------------------------------------------------------------------------- */
-.sp-modal-backdrop {
+.sp-modal__backdrop {
 	position:                                                  fixed !important;
 	inset:                                                     0;
 	z-index:                                                   99999 !important;
@@ -1624,9 +1675,9 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 
 /* The pop-up's own header band → a plain sheet title. The expense add/edit forms (.sp-vexp-form, shown
    in place of their list) get the same title. */
-.sp-modal > .sp-card-header,
+.sp-modal > .sp-card__head--band,
 .sp-modal > h3,
-.sp-vexp-form > .sp-card-header {
+.sp-vexp-form > .sp-card__head--band {
 	width:                                                     auto;
 	margin:                                                    0 0 var(--sp-space-4);
 	padding:                                                   0;
@@ -1634,9 +1685,9 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 	background:                                                none;
 	text-indent:                                               0;
 }
-.sp-modal > .sp-card-header h3,
+.sp-modal > .sp-card__head--band h3,
 .sp-modal > h3,
-.sp-vexp-form > .sp-card-header h3 {
+.sp-vexp-form > .sp-card__head--band h3 {
 	margin:                                                    0;
 	color:                                                     var(--sp-ink);
 	font-size:                                                 var(--sp-text-xl);
@@ -1647,10 +1698,15 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 	text-align:                                                left;
 }
 .sp-modal p:not(.sp-meta) { margin: 0 0 var(--sp-space-4); color: var(--sp-ink-2); line-height: 1.5; }
+/* A name in the header band (a file name) cuts off instead of wrapping; a picture or PDF shows full size. */
+.sp-modal__title { min-width: 0; overflow: hidden; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
+.sp-modal__media { display: flex; justify-content: center; margin-bottom: var(--sp-space-4); }
+.sp-modal__media > img { display: block; max-width: 100%; max-height: 70vh; max-height: 70dvh; border-radius: var(--sp-radius-md); image-orientation: from-image; }
+.sp-modal__media > iframe { width: 100%; height: 70vh; height: 70dvh; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); }
 
 /* Action row: sticks to the bottom while a long form scrolls. */
-.sp-modal-actions,
-.sp-modal .sp-report-form-actions {
+.sp-modal__actions,
+.sp-modal .sp-actions--form {
 	position:                                                  sticky;
 	bottom:                                                    calc(-1 * var(--sp-card-padding));
 	z-index:                                                   1;
@@ -1662,13 +1718,13 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 	border-top:                                                1px solid var(--sp-line);
 	background:                                                var(--sp-surface);
 }
-.sp-modal-actions > .sp-btn,
-.sp-modal .sp-report-form-actions > .sp-btn { flex: 1 1 140px; }
+.sp-modal__actions > .sp-btn,
+.sp-modal .sp-actions--form > .sp-btn { flex: 1 1 140px; }
 /* A trash (icon) button rides on the same line instead of wrapping to a row of its own. */
 /* (JS spTidyActionRows turns any Delete in these rows into this icon and moves it to the end.) Always a
    fixed circle — the high specificity beats every row's own "buttons grow to fill" rule (e.g. the pop-up
    form's flex: 1 1 140px), so the text buttons take the rest of the line. */
-body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions, .sp-form-actions, .sp-sheet__foot) > .sp-btn.sp-btn--icon {
+body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot) > .sp-btn.sp-btn--icon {
 	flex:                                                      none;
 	align-self:                                                center;
 	width:                                                     var(--sp-control-h);
@@ -1682,13 +1738,13 @@ body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions,
 	/* a circle, never stretched to the row's height */
 }
 /* With a trash button the row never wraps: the text buttons share what's left, however narrow. */
-:is(.sp-actions, .sp-modal-actions, .sp-report-form-actions, .sp-form-actions, .sp-sheet__foot):has(> .sp-btn--icon) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-space-3); }
-body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions, .sp-form-actions, .sp-sheet__foot):has(> .sp-btn--icon) > .sp-btn:not(.sp-btn--icon) { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
+:is(.sp-actions, .sp-modal__actions, .sp-sheet__foot):has(> .sp-btn--icon) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-space-3); }
+body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot):has(> .sp-btn--icon) > .sp-btn:not(.sp-btn--icon) { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
 
 @media (min-width: 861px) {
-	.sp-modal-backdrop { align-items: center; padding: var(--sp-space-6); }
+	.sp-modal__backdrop { align-items: center; padding: var(--sp-space-6); }
 	.sp-modal {
-		width:                                                    min(640px, 100%);
+		width:                                                    min(1030px, 100%);   /* every pop-up one width: as wide as the screen allows */
 		max-height:                                               86vh;
 		max-height:                                               86dvh;
 		padding-bottom:                                           var(--sp-card-padding);
@@ -1697,18 +1753,14 @@ body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions,
 		animation-duration:                                       220ms;
 	}
 	.sp-modal::before { content: none; }
-	.sp-form-modal-backdrop > .sp-modal { width: min(1030px, 100%); }
-	.sp-modal.sp-modal-wide { width: min(960px, 100%); }
 }
-
-/* The receipt and toll viewers show a picture or a statement, not a form: always centered. */
 
 @keyframes sp-scrim-in { from { opacity: 0; } }
 @keyframes sp-sheet-up { from { transform: translateY(100%); } }
 @keyframes sp-dialog-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 @media (prefers-reduced-motion: reduce) {
 	.sp-modal,
-	.sp-modal-backdrop { animation: none; }
+	.sp-modal__backdrop { animation: none; }
 }
 
 /* --------------------------------------------------------------------------
@@ -1737,7 +1789,7 @@ body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions,
 }
 .sp-msg-list { overflow-y: auto; overscroll-behavior: contain; }
 .sp-msg-thread { display: flex; flex-direction: column; overflow: hidden; }
-.sp-msg-empty { display: grid; place-items: center; min-height: 160px; height: 100%; padding: var(--sp-space-6); color: var(--sp-ink-2); text-align: center; }
+.sp-empty-msg { align-content: center; min-height: 160px; height: 100%; }   /* centred in the empty pane */
 
 /* Conversation rows */
 .sp-msg-convo {
@@ -1779,14 +1831,9 @@ body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions,
 	flex:                                                      none;
 	align-items:                                               center;
 	gap:                                                       var(--sp-space-3);
-	width:                                                     auto;
-	margin:                                                    0;
 	padding:                                                   var(--sp-space-3) var(--sp-space-4);
-	border:                                                    0;
 	border-bottom:                                             1px solid var(--sp-line);
-	border-radius:                                             0;
 	background:                                                var(--sp-surface);
-	text-transform:                                            none;
 }
 .sp-msg-back { display: none; }
 .sp-msg-thread-heading { display: grid; flex: 1; min-width: 0; }
@@ -1804,7 +1851,7 @@ body.has-site-pulse :is(.sp-actions, .sp-modal-actions, .sp-report-form-actions,
 mark.sp-msg-search-hit { padding: 0 1px; border-radius: 2px; background: var(--sp-mark-soft); color: var(--sp-ink); }
 mark.sp-msg-search-hit.current { background: var(--sp-mark); color: var(--sp-mark-ink); }
 /* Outline, not border: nothing reflows, and it's the only cue when the match is an attachment name. */
-.sp-msg-bubble.sp-msg-current-hit { outline: 2px solid var(--sp-mark); outline-offset: 3px; border-radius: var(--sp-radius-sm); }
+.sp-msg-bubble.is-current { outline: 2px solid var(--sp-mark); outline-offset: 3px; border-radius: var(--sp-radius-sm); }
 
 /* Messages */
 .sp-msg-bubbles {
@@ -1886,37 +1933,25 @@ mark.sp-msg-search-hit.current { background: var(--sp-mark); color: var(--sp-mar
 	flex:                                                      none;
 	align-items:                                               flex-end;
 	gap:                                                       var(--sp-space-2);
-	width:                                                     auto;
-	margin:                                                    0;
 	padding:                                                   var(--sp-space-3);
-	border:                                                    0;
 	border-top:                                                1px solid var(--sp-line);
-	border-radius:                                             0;
 	background:                                                var(--sp-surface);
 }
 .sp-msg-composer .sp-msg-input { --_pad: 12px 16px; --_radius: 24px; flex: 1; min-width: 0; min-height: var(--sp-control-h); max-height: 140px; resize: none; }
 .sp-msg-mic-btn { display: none; }
 .sp-msg-mic-btn.listening { --_btn-bg: var(--sp-danger); --_btn-bg-hover: var(--sp-danger); --_btn-fg: var(--sp-surface); --_btn-fg-hover: var(--sp-surface); animation: sp-mic-pulse 1.2s ease-in-out infinite; }
 
-/* Customer messages: the platform's own colour on its tag. */
-.sp-cm-tag { display: inline-block; flex: none; padding: 0 8px; border-radius: var(--sp-radius-pill); background: #1877f2; color: #fff; font-size: 11px; font-weight: bold; line-height: 20px; vertical-align: middle; }
-.sp-cm-tag.sp-cm-instagram { background: #c13584; }
+/* Customer messages: the platform's own colour on its chip. */
+.sp-chip-platform { flex: none; background: #1877f2; color: #fff; }
+.sp-chip-platform[data-platform="instagram"] { background: #c13584; }
 
-/* New message / group people pickers */
-.sp-msg-contacts { display: grid; gap: 2px; max-height: 50vh; max-height: 50dvh; overflow-y: auto; }
-.sp-msg-contact-pick.sp-msg-contact-pick { padding: 10px 8px; border-radius: var(--sp-radius-sm); }
-.sp-msg-contact-pick:hover { background: var(--sp-hover); }
-.sp-msg-contact-name { font-weight: bold; }
-.sp-msg-member { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-space-3); padding: var(--sp-space-2) 0; border-bottom: 1px solid var(--sp-line); }
-.sp-msg-addrow .sp-select { flex: 1; }
-
-/* Attachment viewer (an .sp-modal) */
-.sp-attach-modal-name { overflow: hidden; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
-.sp-attach-modal-body { display: flex; justify-content: center; margin-bottom: var(--sp-space-4); }
-.sp-attach-modal-img { display: block; max-width: 100%; max-height: 70vh; max-height: 70dvh; border-radius: var(--sp-radius-md); image-orientation: from-image; }
-.sp-attach-modal-frame { width: 100%; height: 70vh; height: 70dvh; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-md); }
-.sp-attach-modal-fileonly { padding: var(--sp-space-6); color: var(--sp-ink-2); text-align: center; }
-.sp-attach-rotate { font-size: 20px; line-height: 1; }
+/* New message / group people pickers: a scrolling list of tappable check rows. Group members: a tight list. */
+.sp-options-contacts { gap: 2px; max-height: 50vh; max-height: 50dvh; overflow-y: auto; }
+.sp-check-row.sp-check-row-contact { padding: var(--sp-space-2); border-radius: var(--sp-radius-sm); }
+.sp-check-row-contact:hover { background: var(--sp-hover); }
+.sp-list-members > .sp-row { min-height: 0; padding: var(--sp-space-2) 0; background: none; }
+.sp-toolbar-member-add .sp-select { flex: 1; }
+.sp-btn-rotate { font-size: var(--sp-text-lg); line-height: 1; }   /* the image viewer's ↺ ↻ glyphs */
 
 @media (max-width: 860px) {
 	.sp-msg-list-search { max-width: none; }
@@ -1971,11 +2006,8 @@ mark.sp-msg-search-hit.current { background: var(--sp-mark); color: var(--sp-mar
 /* Site Fleet: a site name (moves to the Fleet section in its own pass). */
 .sp-fleet-name { overflow: hidden; color: var(--sp-ink); font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
 
-/* AI settings rows (voices, prompts, criteria): spaced in a plain list (moves with the Settings pass). */
-.sp-settings-tile { margin-bottom: var(--sp-space-3); }
-
 /* Directory: an inactive person reads quieter; detail values keep their line breaks. */
-.sp-dir-inactive .sp-row__title { color: var(--sp-ink-3); }
+.sp-row.is-inactive .sp-row__title { color: var(--sp-ink-3); }
 .sp-dir-detail-val { white-space: pre-line; overflow-wrap: anywhere; }
 
 /* --------------------------------------------------------------------------
@@ -2117,8 +2149,7 @@ body.has-site-pulse .sp-input--locked { background: var(--sp-line); opacity: 0.8
 /* Multi-option confirm dialog (spChoiceDialog) — e.g. delete-for-everyone vs just-remove-me. */
 .sp-choice-dialog { width: min(100%, 460px); }
 .sp-choice-msg { margin: var(--sp-space-1) 0 var(--sp-space-4); color: var(--sp-ink); }
-.sp-choice-actions { display: flex; flex-direction: column; gap: var(--sp-space-2); }
-.sp-choice-actions .sp-btn { width: 100%; }
+.sp-stack-choice .sp-btn { width: 100%; }
 
 /*--------------------------------------------------------------
 # Help affordance — spHelp() in the JS
@@ -2178,6 +2209,14 @@ body.has-site-pulse .sp-input--locked { background: var(--sp-line); opacity: 0.8
 	letter-spacing:                                            0;
 	text-align:                                                left;
 }
+/* ⓘ — help behind a tap, everywhere in Site Pulse (spInfoPair() / spInfoize() in script-site-pulse.js).
+   The button sits at the end of a label or heading; its panel opens right under it. */
+/* Same filled "?" disc as .sp-help, so every hint looks alike. */
+.sp-info { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 6px; padding: 0; border: none; border-radius: 50%; background: var(--sp-ink-2); color: var(--sp-surface); font-family: var(--sp-font); font-size: 11px; font-weight: bold; line-height: 1; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: pointer; user-select: none; transition: background var(--sp-ease); }
+.sp-info:hover, .sp-info:focus-visible, .sp-info.active, .sp-info.tab-focus, .sp-info[aria-expanded="true"] { background: var(--sp-mark); }
+.sp-info__text { margin: var(--sp-space-1) 0 var(--sp-space-2); padding: var(--sp-space-2) var(--sp-space-3); border-radius: var(--sp-radius-sm); background: var(--sp-brand-soft); color: var(--sp-ink-2); font-size: var(--sp-text-sm); font-weight: normal; line-height: 1.5; text-align: left; }
+.sp-info__text[hidden] { display: none; }
+label > .sp-info + .sp-field__hint, label > .sp-field__hint + .sp-info { margin-left: 6px; }
 
 /*==============================================================================
   Base & layout
@@ -2194,8 +2233,6 @@ body.sp-has-god-bar { --sp-god-h: 44px; }
 
 body.sp-has-god-bar .sp-god-bar { display: grid; }
 
-/* (God-bar offsets for the sidebar / main / mobile header are now folded into those elements'
-   own rules via calc(... + var(--sp-god-h)) — see .sp-sidebar, .sp-topbar, .sp-main, .sp-mobile-header.) */
 #sp-login-wrap {
 	display:                                                   grid;
 	place-items:                                               center;
@@ -2304,9 +2341,6 @@ body.sp-doc-page article a { color: var(--sp-brand); }
 
 .sp-topbar-btn .sp-icon { width: 18px; height: 18px; }
 
-/* Instruction / intro text inside ANY .sp-meta-bar — kept consistent (the smaller size) across
-   every Site Pulse page. Catches sp-toll-intro, sp-vexp-intro and any future *-intro box, so all
-   "instructions" boxes read the same. */
 
 /* Reviews infinite-scroll sentinel + its compact "loading more" spinner. */
 #sp-reviews-sentinel { min-height: 1px; }
@@ -2422,20 +2456,6 @@ input + span { margin-left: 0; }
 	min-height:                                                100vh;
 }
 
-.sp-header {
-	display:                                                   flex;
-	align-items:                                               center;
-	justify-content:                                           space-between;
-	gap:                                                       var(--sp-space-3);
-	flex-wrap:                                                 wrap;
-}
-
-.sp-header-grid { display: grid; grid-template-columns: 1fr auto; align-items: center; }
-
-/* Two or more buttons in a panel header. They share the grid's single "auto" column, so they need their
-   own row box. flex, not grid: the buttons are different widths and should each size to their label. */
-
-/* Keep the list's rating/reply filters on one line too (same width:100% stacking issue). */
 
 /*==============================================================================
   Sidebar & navigation
@@ -2461,6 +2481,62 @@ input + span { margin-left: 0; }
 	right:                                                     0;
 	z-index:                                                   300;
 }
+.sp-god-label {
+	font-weight:                                               bold;
+	text-transform:                                            uppercase;
+	letter-spacing:                                            1px;
+	font-size:                                                 var(--sp-text-xs);
+	background:                                                rgba(255,255,255,0.2);
+	padding:                                                   2px var(--sp-space-2);
+	border-radius:                                             var(--sp-radius-sm);
+}
+
+.sp-god-viewing { color: rgba(255,255,255,0.8); }
+
+/* Back to wp-admin, pinned to the bar's last column. Same chip treatment as the Odin Mode label. */
+.sp-god-admin,
+a.sp-god-admin.sp-button {
+	grid-column:                                               -2;
+	font-weight:                                               bold;
+	text-transform:                                            uppercase;
+	letter-spacing:                                            1px;
+	font-size:                                                 var(--sp-text-xs);
+	color:                                                     var(--sp-brand-ink);
+	text-decoration:                                           none;
+	background:                                                rgba(255,255,255,0.2);
+	padding:                                                   var(--sp-space-1) var(--sp-space-2);
+	border-radius:                                             var(--sp-radius-sm);
+	transition:                                                background 0.15s;
+}
+
+.sp-god-admin:hover,
+.sp-god-admin:focus-visible,
+a.sp-god-admin.sp-button:hover,
+a.sp-god-admin.sp-button:focus-visible {
+	color:                                                     var(--sp-brand-ink);
+	background:                                                rgba(255,255,255,0.35);
+}
+
+.sp-god-select {
+	/* Custom white-on-translucent look for the purple god bar. Driven through --input-* so the
+	   framework's :focus rules keep this treatment instead of snapping to the standard input colors.
+	   (The border-focus is pinned white here too, overriding the global orange focus border.) */
+	--input-padding:                                           4px 8px;
+	--input-font-size:                                         13px;
+	--input-border-radius:                                     var(--sp-radius-sm);
+	--input-border:                                            1px solid rgba(255,255,255,0.3);
+	--input-border-focus:                                      1px solid rgba(255,255,255,0.3);
+	--input-background:                                        rgba(255,255,255,0.15);
+	--input-color:                                             var(--sp-brand-ink);
+	font-family:                                               var(--sp-font);
+	width:                                                     min(100%, 350px);
+}
+
+/* Inverted dropdown list: white options / black text; the role dividers (optgroup labels) are the
+   inverse — black bars with white text — so they stand out as section headers. */
+.sp-god-select option { background: var(--sp-surface); color: #000000; }
+
+.sp-god-select optgroup { background: #000000; color: var(--sp-brand-ink); font-weight: bold; }
 
 .sp-sidebar {
 	grid-column:                                               1;
@@ -2487,9 +2563,10 @@ input + span { margin-left: 0; }
 	box-shadow:                                                inset 0 -300px 240px -130px rgba(0,0,0,0.45);
 }
 
-.sp-sidebar-header { padding: var(--sp-space-5) var(--sp-space-4) var(--sp-space-4); border-bottom: 1px solid var(--sp-primary-line); }
+.sp-sidebar-header { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: var(--sp-space-5) var(--sp-space-4) var(--sp-space-4); border-bottom: 1px solid var(--sp-primary-line); }
 
-.sp-sidebar-brand {
+.sp-sidebar-brand,
+.sp-mobile-brand {
 	display:                                                   flex;
 	flex-direction:                                            column;
 	align-items:                                               center;
@@ -2541,24 +2618,27 @@ input + span { margin-left: 0; }
 	min-height:                                                0;
 }
 
-.sp-nav-item {
+/* The menu's buttons (top-level items, sub-items, the "not installed" toggle): one plain-button reset. */
+:is(.sp-nav-item, .sp-nav-child, .sp-nav-inactive-toggle) {
 	display:                                                   grid;
-	grid-template-columns:                                     20px 1fr auto;
 	align-items:                                               center;
-	gap:                                                       var(--sp-space-3);
 	width:                                                     100%;
-	padding:                                                   var(--sp-space-1) var(--sp-space-1);
 	border:                                                    none;
 	background:                                                none;
-	color:                                                     var(--sp-sidebar-text, var(--sp-brand-ink));
 	font-size:                                                 var(--sp-text-base);
 	font-weight:                                               normal;
 	font-family:                                               var(--sp-font);
+	text-align:                                                left;
 	cursor:                                                    pointer;
 	border-radius:                                             var(--sp-radius-sm);
 	transition:                                                all var(--sp-ease);
+}
+.sp-nav-item {
+	grid-template-columns:                                     20px 1fr auto;
+	gap:                                                       var(--sp-space-3);
+	padding:                                                   var(--sp-space-1) var(--sp-space-1);
+	color:                                                     var(--sp-sidebar-text, var(--sp-brand-ink));
 	position:                                                  relative;
-	text-align:                                                left;
 	margin-bottom:                                             0;
 }
 
@@ -2615,17 +2695,13 @@ input + span { margin-left: 0; }
 	display:                                                   grid;
 	grid-auto-rows:                                            min-content;
 	gap:                                                       1px;
-	overflow:                                                  hidden;
-	min-height:                                                0;
 	padding:                                                   0 0 var(--sp-space-1) var(--sp-space-5);
-	/* Even with overflow:hidden, a 0fr grid track can settle at a sub-pixel height that rounds
-	   up to a 1px sliver — enough for the active child's highlight to peek out below a collapsed
-	   (but still .active) parent. Hide the inner entirely once collapsed so nothing can paint;
-	   the 0.2s delay lets it stay visible through the close animation, then blanks it. */
-	visibility:                                                hidden;
-	transition:                                                visibility 0s linear 0.2s;
 }
 
+/* Both collapsing inners clip to their animated 0fr row. Even with overflow:hidden a 0fr track can settle at a
+   sub-pixel height that rounds to a 1px sliver (the active child's highlight peeking out below a collapsed
+   parent), so the inner is hidden once collapsed; the 0.2s delay keeps it visible through the close. */
+.sp-nav-children-inner, .sp-nav-inactive-inner { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s linear 0.2s; }
 .sp-nav-group.expanded > .sp-nav-children .sp-nav-children-inner, .sp-nav-inactive-wrap.expanded .sp-nav-inactive-inner { visibility: visible; transition-delay: 0s; }
 
 /* Not-installed modules — GOD ONLY (see the menu split in page-site-pulse-dashboard.php).
@@ -2642,25 +2718,13 @@ input + span { margin-left: 0; }
 }
 
 .sp-nav-inactive-toggle {
-	display:                                                   grid;
 	grid-template-columns:                                     1fr auto auto;
-	align-items:                                               center;
 	gap:                                                       var(--sp-space-2);
-	width:                                                     100%;
 	padding:                                                   var(--sp-space-2) var(--sp-space-3);
-	border:                                                    none;
-	background:                                                none;
 	color:                                                     var(--sp-sidebar-text, var(--sp-brand-ink));
-	font-family:                                               var(--sp-font);
-	font-size:                                                 var(--sp-text-base);
-	font-weight:                                               normal;
-	text-align:                                                left;
 	text-transform:                                            uppercase;
 	letter-spacing:                                            0.5px;
-	cursor:                                                    pointer;
-	border-radius:                                             var(--sp-radius-sm);
 	opacity:                                                   0.6;
-	transition:                                                all var(--sp-ease);
 }
 
 .sp-nav-inactive-toggle:hover,
@@ -2690,11 +2754,6 @@ input + span { margin-left: 0; }
 	grid-auto-rows:                                            min-content;
 	gap:                                                       var(--sp-space-3);
 	padding-top:                                               var(--sp-space-2);
-	overflow:                                                  hidden;
-	min-height:                                                0;
-	/* Same sub-pixel guard as .sp-nav-children-inner: a 0fr track can settle at a 1px sliver. */
-	visibility:                                                hidden;
-	transition:                                                visibility 0s linear 0.2s;
 }
 
 /* Dimmed so "not installed" reads at a glance without labelling every row. Still fully usable. */
@@ -2707,21 +2766,9 @@ input + span { margin-left: 0; }
 }
 
 .sp-nav-child {
-	display:                                                   grid;
 	grid-template-columns:                                     1fr;
-	align-items:                                               center;
-	width:                                                     100%;
 	padding:                                                   var(--sp-space-1) var(--sp-space-3) var(--sp-space-2) var(--sp-space-5);
-	border:                                                    none;
-	background:                                                none;
 	color:                                                     var(--sp-brand-ink);
-	font-size:                                                 var(--sp-text-base);
-	font-weight:                                               normal;
-	font-family:                                               var(--sp-font);
-	cursor:                                                    pointer;
-	border-radius:                                             var(--sp-radius-sm);
-	transition:                                                all var(--sp-ease);
-	text-align:                                                left;
 	position:                                                  relative;
 }
 
@@ -2773,7 +2820,6 @@ input + span { margin-left: 0; }
 
 .sp-sidebar-actions .sp-topbar-btn:hover { color: var(--sp-brand-ink); background: rgba(255,255,255,0.15); }
 
-/* Nav unread badge (Messages item). */
 
 /* Sidebar nav badge */
 .sp-nav-label-with-badge {
@@ -2795,7 +2841,7 @@ input + span { margin-left: 0; }
 .sp-mobile-header { display: none; }
 
 /* Mobile header. At the top: the logo (+ "Powered by") centered, with the menu and bell centered
-   vertically beside it. Once scrolled (JS adds .sp-scrolled): the header shrinks to one short row — the
+   vertically beside it. Once scrolled (JS adds .is-scrolled): the header shrinks to one short row — the
    small site icon and the page title side by side, menu and bell still centered. The two centers swap
    with a fade; no offsets to keep in step. */
 .sp-mobile-header-bar {
@@ -2823,8 +2869,8 @@ input + span { margin-left: 0; }
 }
 .sp-mobile-header .sp-mobile-brand { flex-direction: column; gap: var(--sp-space-1); }
 .sp-mobile-header .sp-mobile-title-wrap { flex-direction: row; gap: var(--sp-space-2); opacity: 0; transform: translateY(12px); pointer-events: none; cursor: pointer; }
-.sp-mobile-header.sp-scrolled .sp-mobile-brand { opacity: 0; transform: translateY(-16px); pointer-events: none; }
-.sp-mobile-header.sp-scrolled .sp-mobile-title-wrap { opacity: 1; transform: none; pointer-events: auto; }
+.sp-mobile-header.is-scrolled .sp-mobile-brand { opacity: 0; transform: translateY(-16px); pointer-events: none; }
+.sp-mobile-header.is-scrolled .sp-mobile-title-wrap { opacity: 1; transform: none; pointer-events: auto; }
 
 .sp-mobile-title-icon {
 	display:                                                   block;
@@ -2850,15 +2896,21 @@ input + span { margin-left: 0; }
 	padding:                                                   var(--sp-space-2);
 }
 
-.sp-mobile-brand {
-	display:                                                   flex;
-	flex-direction:                                            column;
-	justify-content:                                           center;
-	gap:                                                       var(--sp-space-1);
-	min-width:                                                 0;
-}
 
 .sp-mobile-title { font-size: var(--sp-text-md); font-weight: bold; color: var(--sp-brand-ink); }
+.sp-mobile-page-title {
+	margin:                                                    0;
+	font-size:                                                 var(--sp-text-md);
+	font-weight:                                               bold;
+	line-height:                                               1.2;
+	color:                                                     var(--sp-brand-ink);
+	max-width:                                                 100%;
+	white-space:                                               nowrap;
+	overflow:                                                  hidden;
+	text-overflow:                                             ellipsis;
+	cursor:                                                    pointer;
+	/* tap to scroll back to top */
+}
 
 /* The title sits right beside the icon (like a bulleted line) and the pair is centered as one. Pinned to
    its own width: the theme's heading rules would otherwise stretch it and push the words toward the bell.
@@ -2878,7 +2930,7 @@ input + span { margin-left: 0; }
 .sp-overlay.active { display: block; }
 
 /*==============================================================================
-  Buttons
+  Buttons & panels
 ==============================================================================*/
 
 .sp-icon { display: inline-block; vertical-align: middle; }
@@ -2893,72 +2945,8 @@ input + span { margin-left: 0; }
 
 .sp-panel.active { display: block; }
 
-/* The older screens' header (h2, or a breadcrumb of section + page) reads exactly like .sp-page-head:
-   the section as a small line above, the page as the title, any buttons on the right. */
-.sp-panel-header { align-items: end; gap: var(--sp-space-3); margin-bottom: var(--sp-space-5); }
-
-/*--------------------------------------------------------------
-# THE CARD SYSTEM — the older card header / body / footer markup
-# (.sp-card-header, .sp-card > h3, .sp-card-body, .sp-card-footer) on the design system's
-# .sp-card. A header or footer band bleeds to the card's edge by --sp-card-padding, so card
-# padding is changed with that token, never on one card. Modifier classes (sp-settings-card,
-# sp-card-email …) are hooks: they never redeclare the box.
---------------------------------------------------------------*/
-
-/* The card header band. `.sp-card > h3` is in this list deliberately: a bare <h3> dropped
-   straight into ANY card IS that card's header, so it gets the same tinted, full-bleed band as
-   one wrapped in .sp-card-header. That is what makes the two ways of writing a card render
-   identically, instead of one looking finished and the other crammed in. */
-/* The card header: the card's title over a hairline, full width of the card. A table's head row and
-   the footer use the same edge-to-edge strip, on the page tint. */
-.sp-card-header,
-.sp-card > h3,
-.sp-card-footer {
-	gap:                                                       var(--sp-space-3);
-	box-sizing:                                                border-box;
-	width:                                                     calc(100% + (var(--sp-card-padding) * 2));
-	margin:                                                    calc(-1 * var(--sp-card-padding)) 0 var(--sp-card-padding) calc(-1 * var(--sp-card-padding));
-	padding:                                                   var(--sp-space-4) var(--sp-card-padding);
-	border-bottom:                                             1px solid var(--sp-line);
-	background:                                                transparent;
-}
-.sp-card-footer { margin: var(--sp-card-padding) 0 calc(-1 * var(--sp-card-padding)) calc(-1 * var(--sp-card-padding)); border-top: 1px solid var(--sp-line); border-bottom: none; background: var(--sp-canvas); }
-/* Every table head row in Site Pulse, whatever its table's own class: the one header tint. */
-
-.sp-card-header h3,
-.sp-card > h3 {
-	margin:                                                    0;
-	color:                                                     var(--sp-ink);
-	font-size:                                                 var(--sp-text-lg);
-	font-weight:                                               bold;
-	line-height:                                               1.25;
-	letter-spacing:                                            normal;
-	text-align:                                                left;
-	text-transform:                                            none;
-}
-
-/* Header & footer bands bleed to the card's edges (like the full-width panel-header bar in the mockup).
-   A <thead> or total row can't use the card-header negative-margin trick — table internals ignore
-   width/margin, which is why the band sat inset. Instead: zero the CARD's own padding so the table
-   fills it edge-to-edge (.sp-card's overflow:hidden + radius still clip the corners), and move the
-   spacing onto the CELLS — every cell gets a little side padding, and the first/last column carries the
-   full card-padding so content still clears the rounded edge. */
-
-.sp-card-item {margin: calc(var(--sp-card-padding) * 0.5) 0;
-}
-
-.sp-card-body .sp-card-body .sp-form-group.sp-card-item {
-	margin: 0; /* speed of service report */
-}
-
-.sp-card-body .sp-button {
-	--button-border-radius:                                    var(--sp-radius-sm);
-	--button-transition:                                       all var(--sp-ease);
-	--button-border-hover:                                     1px solid var(--sp-line-strong);
-	--button-border-radius-hover:                              var(--sp-radius-sm);
-	--button-box-shadow-hover:                                 var(--sp-button-shadow-hover);
-	--button-transform-hover:                                  none;
-}
+/* Older screens sit straight in the panel (no .sp-page gap), so their page head carries the space below it. */
+.sp-page-head-panel { margin-bottom: var(--sp-space-5); }
 
 .sp-form-group { margin-bottom: var(--sp-space-3); }
 
@@ -2968,14 +2956,6 @@ input + span { margin-left: 0; }
   Forms & inputs
 ==============================================================================*/
 
-.sp-form-row .sp-form-group { flex: 1 1 0; min-width: 120px; }
-
-.sp-form-row .sp-form-group.sp-grow2 { flex: 2 1 0; }
-
-/* Checkbox / radio + its label on ONE centered row. This is where the control lines up with the text —
-   align-items:center does it perfectly for the single-line labels these always are, at every font-size,
-   with zero manual nudging. (Was: a position:relative column with padding-left reserving space for an
-   absolutely-positioned box — the source of the endless translateY fights.) */
 
 .sp-select option { font-size: var(--sp-text-sm); }
 
@@ -2993,49 +2973,14 @@ input + span { margin-left: 0; }
 }
 
 /*==============================================================================
-  Report form — section cards + star ratings
+  Report form fields
 ==============================================================================*/
 
-/* Activity Log (Settings → Activity Log): filter bar + audit table. */
-.sp-activity-when { white-space: nowrap; color: var(--sp-ink-2); }
-.sp-activity-target { color: var(--sp-ink-2); font-style: italic; }
-.sp-activity-pager {
-	display:                                                   flex;
-	align-items:                                               center;
-	justify-content:                                           center;
-	gap:                                                       var(--sp-space-3);
-	margin-top:                                                var(--sp-space-3);
-}
-
-/* Action Items search box — sit inline in the filter row, not full-width. */
 
 /* Stopwatch field: the stamp button + the stamped "time (elapsed)" value sit on one row. */
 .sp-stopwatch { display: flex; align-items: center; gap: var(--sp-space-3); flex-wrap: wrap; }
 .sp-stopwatch-val { font-weight: bold; font-size: var(--sp-text-md); color: var(--sp-ink); }
 
-/* Rating field: stars sit UNDER the label (same as the mobile layout) — no wide dead space to the
-   right of the label on desktop. */
-.sp-card-item.sp-field-rating { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-space-2); }
-
-/*==============================================================================
-  Tables
-==============================================================================*/
-
-body.has-site-pulse .sp-table .sp-mileage-charge { text-align: center; }
-
-/*==============================================================================
-  Badges, pills & status
-==============================================================================*/
-
-.sp-status-reviewed { color: var(--sp-success-ink); }
-
-.sp-mileage-stop-remove:hover { color: var(--sp-danger-ink); }
-
-/* The older screens' status pill reads like .sp-chip: solid fill, light text. */
-
-/* Value on the left at its natural width, label beside it behind a hairline rule. Capped at
-   45% so a long number cannot squeeze the label to nothing, and min-width:0 on the label so a
-   long one wraps inside the tile instead of widening the grid column. */
 
 /*==============================================================================
   Reports
@@ -3045,35 +2990,16 @@ body.has-site-pulse .sp-table .sp-mileage-charge { text-align: center; }
 
 .sp-ger-col { flex: 1 1 160px; min-width: 0; }
 
-.sp-ger-col .sp-input,
-.sp-ger-col .sp-select,
-.sp-aai-col .sp-select,
-.sp-aai-col .sp-input {
+.sp-ger-col :is(.sp-input, .sp-select) {
 	width:                                                     100%;
 	box-sizing:                                                border-box;
 }
 
-/* Report header block (Payee / Period / Week Ending / Home Base). */
-.sp-rep-head { margin-bottom: var(--sp-space-5); }
 
-.sp-rep-head-title { font-size: var(--sp-text-lg); font-weight: bold; color: var(--sp-ink); margin-bottom: var(--sp-space-3); }
+.sp-toolbar-filters { margin-bottom: var(--sp-space-5); }
 
-.sp-report-form-actions { margin-top: var(--sp-space-3); }
+.sp-toolbar-filters > .sp-select { flex: 0 1 220px; }
 
-.sp-report-filters {
-	display:                                                   flex;
-	grid-template-columns:                                     repeat(auto-fill, minmax(220px, 1fr));
-	flex-wrap:                                                 nowrap;
-	align-items:                                               center;
-	gap:                                                       var(--sp-space-3);
-	margin-bottom:                                             var(--sp-space-5);
-}
-
-.sp-report-filters > .sp-select { flex: 0 1 220px; }
-
-/* Action Items carries the most filters of any panel (search, scope, status, labels, due, sort) —
-   let that row wrap rather than squeeze six controls onto one line. */
-#sp-panel-action-items .sp-report-filters { flex-wrap: wrap; }
 /* A report's header line (period · week · date · store · who) — the report view and the report form.
    Larger and in full ink: it says which report this is. */
 .sp-meta.sp-report-meta { margin-top: 0; margin-bottom: 0; color: var(--sp-ink); font-size: var(--sp-text-md); font-weight: bold; }
@@ -3092,53 +3018,10 @@ body.has-site-pulse .sp-table .sp-mileage-charge { text-align: center; }
 	.sp-report-view-nav { grid-column: 2; grid-row: 1; }
 }
 
-.sp-answer-group { margin: var(--sp-space-5) 0; padding-bottom: var(--sp-space-5); border-bottom: 1px solid var(--sp-line); }
-.sp-answer-group:first-child { margin-top: 0; }
+/* A report's answers: the question as a quiet label over the answer, one hairline between them. */
+.sp-stack-answer { padding-bottom: var(--sp-space-4); border-bottom: 1px solid var(--sp-line); }
+.sp-stack-answer > .sp-field__label { color: var(--sp-ink-2); }
 
-.sp-answer-group:last-child { border-bottom: none; margin-bottom: 0; }
-
-/* A question reads as a quiet label and its answer as the text you came for (no all-caps blocks). */
-.sp-answer-label { margin-bottom: var(--sp-space-1); color: var(--sp-ink-2); font-size: var(--sp-text-sm); font-weight: bold; }
-
-.sp-answer-text { color: var(--sp-ink); font-size: var(--sp-text-base); line-height: 1.6; white-space: pre-wrap; }
-/* The blanks of a section (or the sections left empty), in one line. */
-.sp-answer-blank { margin: var(--sp-space-4) 0 0; color: var(--sp-ink-3); }
-
-.sp-report-form-actions button { margin-right: var(--sp-space-2); margin-bottom: var(--sp-space-2); }
-
-.sp-rep-field-label { text-transform: uppercase; }
-
-.sp-rep-field-value { color: var(--sp-ink); font-size: var(--sp-text-md); }
-.sp-ask-stat { display: flex; align-items: center; gap: var(--sp-space-4); }
-.sp-ask-stat > .sp-stat__value { flex: none; max-width: 45%; font-size: var(--sp-text-xl); }
-
-.sp-rep-section-title { font-size: var(--font-size-h4); }
-
-.sp-rep-content .sp-rep-section-title { margin: var(--sp-space-4) 0 var(--sp-space-2); }
-
-.sp-rep-summary thead th { text-align: left; }
-
-.sp-rep-summary .sp-rep-total td,
-.sp-rep-content .sp-table-card .sp-rep-total-line {
-	font-weight:                                               bold;
-	font-size:                                                 var(--sp-text-lg);
-	background:                                                var(--sp-canvas);
-	color:                                                     var(--sp-ink);
-	border-top:                                                1px solid var(--sp-line);
-}
-
-/* The section-total band must span the WHOLE row — including the trailing receipt-button column, whose
-   empty <td> otherwise leaves a white gap on the right. Give every cell in the grand-total row the band. */
-.sp-table-card .sp-vexp-grand td { background: var(--sp-canvas); border-top: 1px solid var(--sp-line); }
-
-/* Charge To column: sits right after Date on every expense section and is centered, matching A-Mileage.
-   High-specificity so it wins on the list tables (which carry .sp-mileage-table's own cell rules). */
-body.has-site-pulse .sp-table th.sp-charge-col,
-body.has-site-pulse .sp-table td.sp-charge-col {
-	text-align:                                                center;
-}
-
-.sp-rep-content .sp-table-card .sp-rep-total-line { text-align: right; padding-right: var(--sp-space-7); }
 
 /* Auto-calculated "Math" report field — read-only, visibly derived. */
 .sp-math-field { font-weight: bold; background: var(--sp-well); cursor: default; }
@@ -3146,45 +3029,24 @@ body.has-site-pulse .sp-table td.sp-charge-col {
 /*==============================================================================
   Mileage
 ==============================================================================*/
+body.has-site-pulse .sp-table .sp-mileage-charge { text-align: center; }
+.sp-mileage-stop-remove:hover { color: var(--sp-danger-ink); }
+
 
 /* --- Duplicate destinations ------------------------------------------------
    One card per candidate set; the radio picks the record that survives the merge. */
-.sp-dupe-results { margin-top: var(--sp-space-4); }
-
-/* Grid, not flex: the radio is a fixed rail and the three text lines stack in one column
-   beside it, which is two dimensions — exactly what grid is for. */
-.sp-dupe-option {
+.sp-check-row.sp-check-row-dupe {   /* the radio on a rail, name / address / notes stacked beside it */
 	display:                                                   grid;
 	grid-template-columns:                                     auto 1fr;
-	column-gap:                                                var(--sp-space-2);
+	gap:                                                       2px var(--sp-space-2);
 	align-items:                                               baseline;
-	padding:                                                   var(--sp-space-2) var(--sp-space-2);
+	padding:                                                   var(--sp-space-2);
 	border-radius:                                             var(--sp-radius-sm);
-	cursor:                                                    pointer;
 }
-
-.sp-dupe-option:hover,
-.sp-dupe-option.active,
-.sp-dupe-option.tab-focus {
-	background:                                                var(--sp-brand-soft);
-}
-
-.sp-dupe-option:has(input:checked) { background: var(--sp-canvas); }
-
-.sp-dupe-name,
-.sp-dupe-addr,
-.sp-dupe-tags {
-	grid-column:                                               2;
-	display:                                                   block;
-}
-
-.sp-dupe-name { color: var(--sp-ink); }
-
-.sp-dupe-addr { color: var(--sp-ink-2); font-size: var(--sp-text-sm); }
-
-.sp-dupe-tags { color: var(--sp-ink-2); font-size: var(--sp-text-xs); font-style: italic; margin-top: 2px; }
-
-.sp-dupe-merge { margin-top: var(--sp-space-2); }
+.sp-check-row-dupe > :not(input) { grid-column: 2; }
+.sp-check-row-dupe > small { color: var(--sp-ink-2); font-size: var(--sp-text-sm); }
+.sp-check-row-dupe:is(:hover, .tab-focus) { background: var(--sp-brand-soft); }
+.sp-check-row-dupe:has(input:checked) { background: var(--sp-canvas); }
 
 /* --- Distance matrix -------------------------------------------------------
    The grid is one row and one column per approved destination, so it is always
@@ -3305,9 +3167,6 @@ body.has-site-pulse .sp-table td.sp-charge-col {
 
 .sp-mileage-row-actions { display: flex; gap: var(--sp-space-1); }
 
-/* Expense entry forms (Sections B–F all share these inner classes). They were plain blocks, so the
-   inputs sat flush against each other — lay them out as grids with a gap, like the site's other forms
-   (spacing via gap, not margins). */
 
 .sp-mileage-day-total td.sp-mileage-day-total-label,
 .sp-mileage-day-total td.sp-num {
@@ -3319,22 +3178,53 @@ body.has-site-pulse .sp-table td.sp-charge-col {
 /*==============================================================================
   Expenses
 ==============================================================================*/
+/* The printable expense report: header block, field lines, section titles, totals. */
+/* Report header block (Payee / Period / Week Ending / Home Base). */
+.sp-rep-head { margin-bottom: var(--sp-space-5); }
+
+.sp-rep-head-title { font-size: var(--sp-text-lg); font-weight: bold; color: var(--sp-ink); margin-bottom: var(--sp-space-3); }
+.sp-rep-field-label { text-transform: uppercase; }
+
+.sp-rep-field-value { color: var(--sp-ink); font-size: var(--sp-text-md); }
+.sp-rep-section-title { font-size: var(--font-size-h4); }
+
+.sp-rep-content .sp-rep-section-title { margin: var(--sp-space-4) 0 var(--sp-space-2); }
+
+.sp-rep-summary thead th { text-align: left; }
+
+.sp-rep-summary .sp-rep-total td,
+.sp-rep-content .sp-table-card .sp-rep-total-line {
+	font-weight:                                               bold;
+	font-size:                                                 var(--sp-text-lg);
+	background:                                                var(--sp-canvas);
+	color:                                                     var(--sp-ink);
+	border-top:                                                1px solid var(--sp-line);
+}
+/* The section-total band must span the WHOLE row — including the trailing receipt-button column, whose
+   empty <td> otherwise leaves a white gap on the right. Give every cell in the grand-total row the band. */
+.sp-table-card .sp-vexp-grand td { background: var(--sp-canvas); border-top: 1px solid var(--sp-line); }
+
+/* Charge To column: sits right after Date on every expense section and is centered, matching A-Mileage.
+   High-specificity so it wins on the list tables (which carry .sp-mileage-table's own cell rules). */
+body.has-site-pulse .sp-table th.sp-charge-col,
+body.has-site-pulse .sp-table td.sp-charge-col {
+	text-align:                                                center;
+}
+
+.sp-rep-content .sp-table-card .sp-rep-total-line { text-align: right; padding-right: var(--sp-space-7); }
+
 
 /* Receipt scan control (reusable across expense modules) */
-.sp-receipt-row {
-	display:                                                   flex;
-	align-items:                                               center;
+.sp-toolbar-receipt {
 	justify-content:                                           center;
 	gap:                                                       var(--sp-space-3);
-	flex-wrap:                                                 wrap;
-	margin-bottom:                                             var(--sp-space-3);
 	padding-bottom:                                            var(--sp-space-3);
 	border-bottom:                                             1px dashed var(--sp-line);
 }
 
 .sp-receipt-status { margin: 0; }
 
-.sp-receipt-status.sp-receipt-err { color: var(--sp-danger-ink); }
+.sp-receipt-status.is-error { color: var(--sp-danger-ink); }
 
 .sp-toll-file,
 input[type="file"].sp-input {
@@ -3430,20 +3320,6 @@ input[type="file"].sp-input::file-selector-button:hover {
 }
 .sp-toll-applied-label { font-size: var(--sp-text-base); color: var(--sp-ink-2); text-transform: uppercase; letter-spacing: 0.5px; }
 
-.sp-toll-apply-row { display: flex; justify-content: flex-end; gap: var(--sp-space-2); align-items: center; }
-
-/* Recurring Other Expenses — the "Make recurring" toggle on the form + the tap-to-add strip. */
-/* RECURRING EXPENSE: label + checkbox on ONE row. The <label> keeps the standard uppercase field-
-   label look (identical to CHARGE TO); the checkbox sits inline right after it. Override the theme's
-   absolute checkbox positioning so it flows in the row instead of overlapping the label. */
-/* position:relative (not static) so the input stays in the inline flex row AND remains the containing
-   block for its own ::after checkmark — static let the checkmark size against a huge ancestor. */
-
-/* Radio group — e.g. the Business / Personal meal-type toggle on the Business Meals form. Stacked
-   one per line. The theme's native radio is position:absolute (top-left of its positioned parent),
-   so each label is position:relative with left padding to seat it. Specificity (0,2,0) beats the
-   uppercase/700 `.sp-form-group label` rule so these read as normal-case option labels, and there's
-   no hover/transition state change. */
 
 /* Expense Reports settings — Chart of Accounts + Categories editors (Settings → Expense Reports). */
 .sp-exp-acct-row .sp-exp-acct-num-in,
@@ -3489,7 +3365,6 @@ input[type="file"].sp-input::file-selector-button:hover {
 }
 .sp-purpose-edit-input { width: 100%; min-width: 0; }
 
-/* Add-a-purpose row: input + button inline, not stacked. */
 
 .sp-receipt-thumb {
 	width:                                                     52px;
@@ -3520,11 +3395,9 @@ input[type="file"].sp-input::file-selector-button:hover {
 }
 .sp-rep-total-doc { display: inline-flex; vertical-align: middle; margin-left: var(--sp-space-2); }
 
-/* Full-screen toll statement (the "CSV"), modelled on the receipt image modal but sized for a table. */
 
 /* Report review — action bar + read-only report host. */
-.sp-approve-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-3); }
-.sp-approve-actionbar-title { flex: 1 1 auto; font-weight: bold; color: var(--sp-ink); min-width: 180px; }
+.sp-toolbar-approve > strong { flex: 1 1 180px; color: var(--sp-ink); }   /* who · which report · total takes the room */
 .sp-approve-report { margin-top: var(--sp-space-1); }
 
 /* Archive rows — clickable to open, PDF button on the right. */
@@ -3558,95 +3431,6 @@ input[type="file"].sp-input::file-selector-button:hover {
 
 .sp-card-review:has(.sp-fb-name) .sp-row__title-review[contenteditable="true"] { outline: none; border-bottom-color: var(--sp-mark); }
 
-/* Access / System Roles page (Settings → Roles) — cards with a per-module capability grid. */
-.sp-arole-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-2); }
-.sp-arole-head .sp-tier-count { flex: 0 0 auto; color: var(--sp-ink-2); font-size: var(--sp-text-sm); }
-.sp-arole-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(305px, 100%), 1fr)); gap: var(--sp-space-3); }
-.sp-arole-modgroup { overflow: hidden; }
-
-.sp-arole-modhead {
-	display:                                                   flex;
-	align-items:                                               center;
-	justify-content:                                           space-between;
-	gap:                                                       var(--sp-space-2);
-	padding:                                                   var(--sp-space-2) var(--sp-space-3);
-	border-bottom:                                             1px solid var(--sp-line, var(--sp-line-strong));
-	background:                                                var(--sp-card-band, var(--sp-canvas));
-	/* edge to edge: pulled out by the inset card's own padding (.sp-card--inset), clipped by its radius */
-	margin:                                                    calc(-1 * var(--sp-space-3)) calc(-1 * var(--sp-space-3)) 0;   /* the card's gap spaces the list below */
-}
-.sp-arole-modcaps { display: flex; flex-direction: column; gap: var(--sp-space-2); }
-.sp-tier-cap.sp-cap-admin { color: var(--sp-mark-strong); }
-
-/* Role card head (name + order + delete) reuses the access-role head layout. */
-.sp-arole-head .sp-tier-name { flex: 1 1 200px; min-width: 160px; }
-.sp-arole-head .sp-tier-count { flex: 0 0 auto; }
-
-/* Per-page Grant/Restrict bar (God + System Admin only), pinned to the top of each gated page. */
-.sp-page-access-bar { margin-bottom: var(--sp-space-4); }
-/* Collapsed default: the whole bar is just this pill button. */
-.sp-pa-caret { transition: transform 0.15s ease; margin-left: var(--sp-space-2); }
-
-.sp-pa-master-toggle.open .sp-pa-caret { transform: rotate(180deg); }
-/* In the Page permissions sheet the pickers are always open; the sheet title replaces the toggle. */
-.sp-sheet .sp-pa-master-toggle { display: none; }
-/* Sheet layout: each permission is a heading, then Roles | People side by side, and the chosen list
-   opens full width underneath at its natural height (the sheet scrolls) — not a dropdown squeezed into
-   a corner. The picker wrapper steps aside (display: contents) so its button and list join the grid. */
-.sp-sheet .sp-page-access-bar { margin: 0; }
-.sp-sheet .sp-pa-body {margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.sp-sheet .sp-pa-inner { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-space-3); }
-.sp-sheet .sp-pa-inner + .sp-pa-inner { margin-top: var(--sp-space-5); padding-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); }
-.sp-sheet .sp-pa-label { grid-column: 1 / -1; color: var(--sp-ink); font-size: var(--sp-text-base); }
-.sp-sheet .sp-pa-picker { display: contents; }
-.sp-sheet .sp-pa-toggle { grid-row: 2; width: 100%; min-width: 0; padding: 0 var(--sp-space-8) 0 var(--sp-space-4) !important; }
-.sp-sheet .sp-pa-toggle.is-active { border-color: var(--sp-brand); box-shadow: var(--sp-focus); }
-.sp-sheet .sp-pa-panel { position: static; grid-row: 3; grid-column: 1 / -1; width: auto; padding: 0; border: 0; box-shadow: none; background: none; }
-.sp-sheet .sp-pa-list { max-height: none; }
-.sp-sheet .sp-pa-row { align-items: center; padding: var(--sp-space-2) var(--sp-space-2); }
-.sp-sheet .sp-pa-name { font-size: var(--sp-text-base); white-space: normal; }
-/* Expanded body: the accent card that used to always show now only appears when opened. */
-.sp-pa-inner + .sp-pa-inner { margin-top: var(--sp-space-1); padding-top: var(--sp-space-1); border-top: 1px solid var(--sp-mark-line); }
-.sp-pa-label {
-	font-weight:                                               bold;
-	font-size:                                                 var(--sp-text-sm);
-	text-transform:                                            none;
-	letter-spacing:                                            0;
-	color:                                                     var(--sp-mark-strong);
-}
-/* Report form "Who Submits / Who Views": a Roles picker + a People picker, side by side (like the
-   report screen's Grant bar). Wrap on narrow widths. */
-
-/* Drop Down field options editor: Custom-list vs Import-a-site-list radios (flow inline; the framework
-   otherwise absolute-positions radios and they'd overlap the labels). */
-
-.sp-pa-picker { position: relative; }
-.sp-pa-toggle { cursor: pointer; text-align: left; min-width: 120px; padding: var(--sp-space-1) var(--sp-space-2) !important; }
-.sp-pa-panel {
-	position:                                                  absolute;
-	z-index:                                                   40;
-	top:                                                       calc(100% + 4px);
-	left:                                                      0;
-	width:                                                     min(260px, 80vw);
-	background:                                                var(--sp-surface);
-	border:                                                    1px solid var(--sp-line);
-	border-radius:                                             var(--sp-radius-sm);
-	box-shadow:                                                var(--sp-shadow-2);
-	padding:                                                   var(--sp-space-2);
-}
-.sp-pa-search { margin-bottom: var(--sp-space-1); width: 100%; }
-.sp-pa-list { max-height: 260px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; }
-.sp-pa-row {align-items: flex-start; padding: var(--sp-space-1) var(--sp-space-2); border-radius: var(--sp-radius-sm);
-}
-.sp-pa-row:hover {background: var(--sp-brand-tint); }
-.sp-pa-name {
-	font-size:                                                 var(--sp-text-sm);
-	white-space:                                               nowrap;
-	overflow:                                                  hidden;
-	text-overflow:                                             ellipsis;
-	color:                                                     var(--sp-ink);
-}
-
 
 /* Comment cards (sp-card sp-card-survey): a grid of cards on wide screens, one column on phones. Their
    parts are shared: .sp-card__head, .sp-row__main, .sp-prose, .sp-pairs (ratings), .sp-count--score. */
@@ -3658,10 +3442,9 @@ input[type="file"].sp-input::file-selector-button:hover {
 
 
 /*==============================================================================
-  Feedback analytics (charts)
+  Dashboard news widget (.ga-* — the In the News feed)
 ==============================================================================*/
 
-/* In the News — Google News feed widget */
 /* Horizontal slider: one row of fixed-width slots that scrolls left/right (native touch / wheel,
    plus mouse drag-to-scroll wired in JS). Keeps the widget short vertically. */
 .ga-feed {
@@ -3742,17 +3525,11 @@ input[type="file"].sp-input::file-selector-button:hover {
 /* Customer emails use the review card's parts; a handled one reads quieter. */
 .sp-card-email.is-handled { opacity: .75; }
 
-/* Kept from the old Messages section: not chat. */
-.sp-brand-slot-label { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 1px; }
 
 /*==============================================================================
-  Jobsites (Jobsite GEO entries) — reuses the directory search row + shared tokens
+  Jobsites (Jobsite GEO entries)
 ==============================================================================*/
 
-/* Search takes the spare width; status / added-by / sort stay compact and wrap on phones. */
-#sp-panel-jobsites .sp-dir-searchrow { flex-wrap: wrap; }
-#sp-panel-jobsites .sp-dir-searchrow .sp-dir-search { flex: 1 1 260px; }
-#sp-panel-jobsites .sp-dir-searchrow .sp-select { flex: 0 1 190px; width: auto; min-width: 0; }
 
 /* Edit form: a field label with its AI Rewrite button on the right. */
 .sp-job-label-row {
@@ -3765,16 +3542,6 @@ input[type="file"].sp-input::file-selector-button:hover {
 
 .sp-job-label-row label { margin: 0; }
 .sp-job-label-row .sp-btn { flex: 0 0 auto; }
-
-/* Photo drag-to-reorder: grab cursor, the tile being dragged dims, the slot it would land in is outlined.
-   touch-action: none on the photo itself so a finger drag moves the photo instead of scrolling. */
-.sp-job-photo-img { cursor: grab; touch-action: none; }
-.sp-job-photo.is-dragging { opacity: 0.45; }
-.sp-job-photo.is-drop .sp-job-photo-img,
-.sp-job-photo-add.is-drop {
-	outline:                                                   3px solid var(--sp-brand);
-	outline-offset:                                            2px;
-}
 
 /* Add / edit modal */
 .sp-job-form { max-width: 760px; }
@@ -3791,39 +3558,17 @@ input[type="file"].sp-input::file-selector-button:hover {
 	border-radius:                                             var(--sp-radius-sm);
 }
 
-.sp-job-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-space-2); }
-
-.sp-job-photo { display: grid; gap: var(--sp-space-1); align-content: start; }
-
-.sp-job-photo-img { position: relative; aspect-ratio: 1; border-radius: var(--sp-radius-sm); background: var(--sp-brand-soft) center / cover no-repeat; }
-
-.sp-job-photo-add {
-	aspect-ratio:                                              1;
-	border:                                                    2px dashed var(--sp-line);
-	border-radius:                                             var(--sp-radius-sm);
-	background:                                                transparent;
-	color:                                                     var(--sp-ink-2);
-	font-size:                                                 var(--sp-text-base);
-	cursor:                                                    pointer;
-}
-
-.sp-job-photo-add:hover,
-.sp-job-photo-add.active,
-.sp-job-photo-add.tab-focus {
-	border-color:                                              var(--sp-brand);
-	color:                                                     var(--sp-brand);
-}
-
+.sp-grid-photos { grid-template-columns: repeat(4, 1fr); gap: var(--sp-space-2); }
 @media (max-width: 576px) {
-	.sp-job-photos { grid-template-columns: repeat(2, 1fr); }
+	.sp-grid-photos { grid-template-columns: repeat(2, 1fr); }
 }
 
 /*==============================================================================
   Events — the website's events, edited in a modal (dates or a repeating rule, venue, photo).
-  Reuses the Jobsites photo tile (.sp-job-photo-add / .sp-job-photo-x) for the one featured photo.
+  Its one featured photo is the base .sp-photo tile, 4:3.
 ==============================================================================*/
 
-.sp-evt-form { max-width: 760px; }
+.sp-evt-form { max-width: 760px; overflow-x: hidden; }   /* nothing in it may push it wider than the modal */
 
 .sp-evt-dates > .sp-btn { justify-self: start; }
 .sp-evt-dates { margin-bottom: var(--sp-space-4); }
@@ -3838,8 +3583,6 @@ input[type="file"].sp-input::file-selector-button:hover {
 
 .sp-evt-block-del { grid-column: 1 / -1; justify-self: end; }
 
-/* Nothing in the event form may push it wider than the modal. */
-.sp-evt-form { overflow-x: hidden; }
 
 .sp-evt-form .sp-form-row > .sp-form-group { min-width: 0; }
 
@@ -3849,21 +3592,10 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-evt-photo { max-width: 220px; }
 
-.sp-evt-photo .sp-job-photo-add { width: 100%; }
+.sp-evt-photo .sp-photo--add { width: 100%; }
 
-.sp-evt-photo-img {
-	position:                                                  relative;
-	aspect-ratio:                                              4 / 3;
-	border-radius:                                             var(--sp-radius-sm);
-	background:                                                var(--sp-brand-soft) center / cover no-repeat;
-}
+.sp-evt-photo .sp-photo__img { aspect-ratio: 4 / 3; cursor: default; }
 
-/* Bookable event: a bordered block so it reads as its own feature, not more event details. */
-.sp-evt-book { display: grid; gap: var(--sp-space-2); }
-
-.sp-evt-book-dates { display: grid; gap: var(--sp-space-1); margin-top: var(--sp-space-2); }
-
-.sp-evt-book-date { display: flex; justify-content: space-between; gap: var(--sp-space-3); font-size: var(--sp-text-sm); }
 
 /*==============================================================================
   Shift Scheduling — the CCSO scheduling app hosted in one panel (Phase 1)
@@ -3995,17 +3727,9 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
   Directory
 ==============================================================================*/
 
-/* Directory page — search bar + Clear on one line. */
-.sp-dir-searchrow { display: flex; align-items: center; gap: var(--sp-space-3); margin-bottom: var(--sp-space-2); }
-
-/* The standalone search has a bottom margin; drop it in the row so it centers with the Clear button. */
-.sp-dir-searchrow .sp-dir-search { margin: 0; }
-
-.sp-dir-searchrow .sp-btn { flex: 0 0 auto; }
-
-/* Filter dropdowns sit in one row above the search bar; the search bar spans full width
-   directly above the cards. */
-.sp-dir-search { margin-bottom: var(--sp-space-3); }
+/* Customer Connect → Customers: the search field takes the row, Clear sits beside it. */
+.sp-toolbar-search { margin-bottom: var(--sp-space-2); }
+.sp-toolbar-search > .sp-input { flex: 1 1 240px; }
 
 .sp-dir-count { color: var(--sp-ink-2); font-size: var(--sp-text-base); margin: 0 0 var(--sp-space-2); }
 
@@ -4025,7 +3749,7 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 .sp-dir-view-head { display: grid; justify-items: center; gap: var(--sp-space-3); text-align: center; }
 .sp-dir-view-head .sp-meta { justify-content: center; }
 
-.sp-dir-photo-empty {
+.sp-dir-photo.is-empty {
 	display:                                                   flex;
 	align-items:                                               center;
 	justify-content:                                           center;
@@ -4035,14 +3759,7 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 	background-color:                                          var(--sp-mark-soft);
 }
 
-/* Contact methods as ghost buttons (email + each phone), icon + value, stacked and centered. */
-.sp-dir-contact-btns {
-	display:                                                   flex;
-	flex-direction:                                            column;
-	align-items:                                               center;
-	gap:                                                       var(--sp-space-2);
-	width:                                                     100%;
-}
+/* Contact methods (email + each phone) are buttons stacked and centred: sp-stack--center. */
 
 .sp-dir-cbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
@@ -4050,26 +3767,19 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 .sp-dir-email-btn { grid-template-columns: auto minmax(0, 1fr); }
 
 .sp-dir-form-top { display: flex; gap: var(--sp-space-4); align-items: flex-start; }
+.sp-dir-form-top > .sp-stack { flex: none; }   /* the photo column keeps its width; the name fields take the rest */
 
-.sp-dir-photo-edit { display: flex; flex-direction: column; align-items: center; gap: var(--sp-space-3); }
 
-.sp-dir-days { display: flex; flex-wrap: nowrap; gap: var(--sp-space-1) var(--sp-space-3); }
+.sp-options-days { column-gap: var(--sp-space-3); }   /* seven short day names: tighter than a normal choice row */
 
-.sp-dir-day {
-	display:                                                   inline-flex;
-	align-items:                                               center;
-	gap:                                                       var(--sp-space-1);
-	font-size:                                                 var(--sp-text-base);
-	color:                                                     var(--sp-ink);
-}
 
 .sp-dir-detail-val { flex: 1 1 auto; color: var(--sp-ink); white-space: pre-line; }
 
 /*==============================================================================
   Action items
 ==============================================================================*/
-
-.sp-aai-col { flex: 1 1 0; min-width: 0; }
+.sp-aai-col { flex: 1 1 0; min-width: 0; margin-bottom: var(--sp-space-3); }
+.sp-aai-col :is(.sp-input, .sp-select) { width: 100%; box-sizing: border-box; }
 
 /* Phones: one field per row — Label, then Also assign to, then Urgency and Due date. */
 
@@ -4111,11 +3821,9 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 	color:                                                     var(--sp-ink-2);
 }
 
-.sp-summary-list { margin: 0; padding: 0; list-style: none; }
 
-.sp-summary-list li { padding: var(--sp-space-1) 0; border-bottom: 1px solid var(--sp-line); }
+.sp-list-summary > li { padding: var(--sp-space-1) 0; }
 
-.sp-summary-list li:last-child { border-bottom: none; }
 
 /* The clickable variant jumps to the source card, so it reads as a link rather than a button. */
 .sp-summary-line,
@@ -4136,30 +3844,7 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 .sp-summary-line:hover,
 .sp-summary-line.active,
 .sp-summary-line.tab-focus { color: var(--sp-mark-strong); text-decoration: underline; }
-.sp-aai-col { margin-bottom: var(--sp-space-3); }
 
-.sp-aai-people { position: relative; }
-
-.sp-aai-people-toggle { text-align: left; cursor: pointer; }
-
-#sp-aai-people-toggle.sp-aai-people-toggle { width: auto; height: 36px; }
-
-.sp-aai-people-panel {
-	position:                                                  absolute;
-	left:                                                      0;
-	top:                                                       0;
-	z-index:                                                   30;
-	width:                                                     100%;
-	background:                                                var(--sp-surface);
-	border:                                                    1px solid var(--sp-line);
-	border-radius:                                             var(--sp-radius-md);
-	box-shadow:                                                var(--sp-button-shadow);
-	padding:                                                   var(--sp-space-2);
-}
-
-.sp-aai-people-panel .sp-aai-people-search { margin-bottom: var(--sp-space-2); }
-
-.sp-aai-people-panel .sp-msg-contacts { max-height: 220px; }
 
 /* Action-item photo attachments — thumbnail strip at the bottom of the card, click to enlarge. */
 
@@ -4185,8 +3870,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
   Notes — the cards reuse the Action Items card (.sp-action-item + friends) and
   the Add/Edit modal pieces; only the differences live here.
 ==============================================================================*/
-
-#sp-panel-notes .sp-report-filters { flex-wrap: wrap; }
 
 /* ── The notepad (editor modal) ── */
 
@@ -4223,14 +3906,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-ne-entry-add .sp-input { width: 100%; box-sizing: border-box; }
 
-.sp-ne-entry-body {
-	font-size:                                                 var(--sp-text-base);
-	line-height:                                               1.5;
-	color:                                                     var(--sp-ink);
-	white-space:                                               pre-wrap;
-	overflow-wrap:                                             anywhere;
-	user-select:                                               text;
-}
 
 /* flex, not grid: the name/date runs as long as it needs and margin-auto pushes the two icon buttons right */
 .sp-ne-entry-meta {
@@ -4246,7 +3921,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-ne-entry-editor .sp-input { width: 100%; box-sizing: border-box; }
 
-/* flex, not grid: two buttons sized to their labels */
 
 @media (max-width: 576px) {
 	.sp-ne-entry-add { grid-template-columns: 1fr; }
@@ -4259,16 +3933,12 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 ==============================================================================*/
 
 /* AI Prompts rows (Settings → AI Prompts) — read-only view with edit/trash icons; edit mode shows the
-   form fields. Rows are .sp-settings-card; these style the view text + the icon action row. */
+   form fields. Rows are .sp-settings-card; the text is .sp-prose, the brand a quiet scope note. */
 
 .sp-ai-row-scope { font-weight: normal; color: var(--sp-ink-3); font-size: var(--sp-text-sm); }
 
-.sp-ai-row-text { color: var(--sp-ink); white-space: pre-wrap; }
-
-/* AI Assistant role tiles: name input + trash button side by side */
-.sp-airole-top {display: flex; gap: var(--sp-space-2); align-items: center; margin-bottom: var(--sp-space-2); }
-
-.sp-airole-top .sp-airole-name { flex: 1 1 auto; margin-bottom: 0; }
+/* AI Assistant role tiles: the name field takes the row, the trash button beside it. */
+.sp-toolbar-airole > .sp-input { flex: 1 1 auto; }
 
 .sp-ai-colors-title { margin: 0; font-size: var(--sp-text-base); }
 
@@ -4289,7 +3959,7 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 	pointer-events:                                            auto;
 }
 
-.sp-ai-overlay.sp-ai-show { opacity: 1; }
+.sp-ai-overlay.is-visible { opacity: 1; }
 
 .sp-ai-spinner {width: 56px; height: 56px; border-radius: 50%; border: 5px solid color-mix(in oklab, var(--sp-surface) 18%, transparent); border-top-color: var(--sp-mark); animation: sp-spin 0.9s linear infinite;
 }
@@ -4320,15 +3990,15 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 /*==============================================================================
   Ask AI — question box, live progress, report
 ==============================================================================*/
+.sp-ask-stat { display: flex; align-items: center; gap: var(--sp-space-4); }
+.sp-ask-stat > .sp-stat__value { flex: none; max-width: 45%; font-size: var(--sp-text-xl); }
 
-.sp-ask-intro { margin: 0 0 var(--sp-space-3); }
 
 .sp-ask-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-space-6); align-items: start; }
 
 /* flex, not grid: the textarea takes the slack and the button sizes to its label */
 .sp-ask-composer { display: flex; gap: var(--sp-space-2); align-items: flex-end; }
 
-/* Hidden while a conversation is open — the follow-up box under it takes over */
 
 /* Follow-up box: sits under the latest report, like the reply box in a chat */
 .sp-ask-followup { margin: var(--sp-space-6) 0 0; padding: var(--sp-space-5) 0 0; border-top: 1px solid var(--sp-line); }
@@ -4340,7 +4010,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-ask-input { flex: 1 1 auto; resize: vertical; min-height: 72px; }
 
-/* flex, not grid: example chips are different lengths and should wrap row by row */
 
 .sp-ask-run { margin-top: var(--sp-space-5); }
 
@@ -4413,8 +4082,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-ask-doc h3 { margin-bottom: var(--sp-space-6); }
 
-/* Report tiles: two across. AI labels run long ("Customer complaints read (reviews, surveys…"),
-   and four in a row crushed them into tall, narrow boxes. */
 
 .sp-ask-doc { overflow-wrap: anywhere; }
 
@@ -4483,7 +4150,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 /* After the color classes, so a line is never filled in */
 .sp-ask-line { fill: none; stroke-width: 2.5; }
 
-/* flex, not grid: legend entries are different widths and just flow in a row */
 
 .sp-ask-swatch {
 	display:                                                   inline-block;
@@ -4540,18 +4206,10 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 	grid-column:                                               1;
 }
 
+.sp-ask-hist-meta { grid-column: 1; }
 .sp-ask-hist-del {grid-column: 2; grid-row: 1 / span 2;
 }
 
-.sp-ask-index-bar {
-	height:                                                    8px;
-	border-radius:                                             var(--sp-radius-pill);
-	background:                                                var(--sp-brand-soft);
-	overflow:                                                  hidden;
-	margin-bottom:                                             var(--sp-space-1);
-}
-
-.sp-ask-index-bar > div { height: 100%; background: var(--sp-success); }
 
 .sp-ask-index-build { margin-top: var(--sp-space-2); }
 
@@ -4606,10 +4264,8 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 .sp-color-hex-input.invalid { border-color: var(--sp-danger); color: var(--sp-danger-ink); }
 
-/* The native color input is the picker target — hidden behind the swatch */
 .sp-color-status { font-size: var(--sp-text-base); color: var(--sp-success-ink); font-weight: bold; }
 
-.sp-brand-rows { display: flex; flex-direction: column; gap: var(--sp-space-2); margin-bottom: var(--sp-space-3); }
 
 .sp-brand-row {
 	position:                                                  relative;
@@ -4624,6 +4280,7 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 
 /* The role label (Dominant / Secondary / Accent) takes the leading space; the
    swatch + hex sit at the trailing edge. */
+.sp-brand-slot-label { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 1px; }
 .sp-brand-slot-name { font-weight: bold; font-size: var(--sp-text-base); color: var(--sp-ink); }
 
 .sp-brand-swatch { width: 34px; height: 34px; flex: 0 0 auto; }
@@ -4714,14 +4371,14 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 	font-size:                                                 var(--sp-text-xs);
 }
 .sp-sms-optin { font-weight: bold; color: var(--sp-ink); }
-.sp-sms-body { display: flex; flex-direction: column; gap: var(--sp-space-2); margin-top: var(--sp-space-3); }
+.sp-sms-alerts > .sp-stack { margin-top: var(--sp-space-3); }
 .sp-sms-quiet-times label { display: flex; align-items: center; gap: var(--sp-space-1); font-size: var(--sp-text-xs); color: var(--sp-ink-2); }
 
 /* The A2P opt-in screen (modal). The disclosure must stay fully readable — no fine print — so it uses
    body text colour at a readable size, sitting right beside its unchecked box. */
-.sp-sms-optin-screen { max-width: 520px; display: grid; gap: var(--sp-space-3); }
+.sp-sms-optin-screen { max-width: 520px; }
 .sp-sms-optin-lede { margin: 0; color: var(--sp-ink); font-size: var(--sp-text-sm); line-height: 1.5; }
-.sp-sms-consent { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-space-2); align-items: start; cursor: pointer; }
+.sp-check-row.sp-check-row-consent { align-items: start; }   /* a long disclosure: the box sits by its first line */
 .sp-sms-consent-text { color: var(--sp-ink); font-size: var(--sp-text-sm); line-height: 1.5; }
 .sp-sms-legal { font-size: var(--sp-text-sm); padding-left: var(--sp-space-6); }
 
@@ -4782,7 +4439,6 @@ body.has-site-pulse .sp-np__na { opacity: 0.35; cursor: default; }
 
 .sp-forms-search { flex: 0 0 auto; width: min(100%, 200px); }
 
-/* Upload / replace form card */
 
 /* Sortable headers */
 .sp-forms-table th.sp-forms-sort,
@@ -4835,46 +4491,14 @@ body.has-site-pulse .sp-forms-table tbody tr .sp-forms-name { padding: var(--sp-
 
 .sp-forms-set-help { margin: 0 0 var(--sp-space-4); }
 
-/* Action Item "Labels" multi-check: the label checkboxes wrap in a row; each sizes to its content
-   (overriding .checkbox-label's 90% width). */
-/* Even columns (not a ragged wrap), however long each label is. */
-.sp-cat-multi {
-	display:                                                   grid;
-	grid-template-columns:                                     repeat(auto-fill, minmax(130px, 1fr));
-	gap:                                                       var(--sp-space-2) var(--sp-space-4);
-	margin-bottom:                                             var(--sp-space-2);
-}
-/* Box beside the text, and a long name wraps beside the box — never back under it. These pickers
-   also open in pop-ups outside #sp-app, where the checkbox-label tag doesn't reach, so they carry
-   their own flex instead of relying on it. */
-body.has-site-pulse .sp-cat-multi .sp-cat-check,
-body.has-site-pulse .sp-msg-contact-pick {
-	display:                                                   flex;
-	align-items:                                               center;
-	/* not baseline: a face (no text) would sink */
-	gap:                                                       var(--sp-space-2);
-	width:                                                     auto;
-	min-width:                                                 0;
-	position:                                                  static;
-	cursor:                                                    pointer;
-}
-.sp-cat-multi .sp-cat-check > input,
-.sp-msg-contact-pick > input {
-	flex:                                                      none;
-	position:                                                  static;
-	margin:                                                    0;
-}
-.sp-cat-multi .sp-cat-check > span,
-.sp-msg-contact-pick > span {
-	min-width:                                                 0;
-	line-height:                                               1.3;
-}
+/* Checkbox choices in even columns, however long each label is: an action item's Labels, a report's
+   header items. */
+.sp-options-labels { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--sp-space-2) var(--sp-space-4); }
 
-.sp-forms-cat-rows { display: flex; flex-direction: column; gap: var(--sp-space-2); margin-bottom: var(--sp-space-4); }
 
-.sp-forms-cat-row.sp-dragging { opacity: 0.4; }
+.sp-forms-cat-row.is-dragging { opacity: 0.4; }
 
-.sp-forms-cat-row.sp-drag-over { border-top: 2px solid var(--sp-mark); padding-top: var(--sp-space-1); }
+.sp-forms-cat-row.is-drag-over { border-top: 2px solid var(--sp-mark); padding-top: var(--sp-space-1); }
 
 .sp-forms-cat-drag {
 	flex:                                                      0 0 auto;
@@ -4885,16 +4509,14 @@ body.has-site-pulse .sp-msg-contact-pick {
 	user-select:                                               none;
 }
 
-.sp-forms-cat-row.sp-dragging .sp-forms-cat-drag { cursor: grabbing; }
+.sp-forms-cat-row.is-dragging .sp-forms-cat-drag { cursor: grabbing; }
 
-/* Explicit flex-basis (not `auto`) so the name input sizes from the flex row, NOT from .sp-input's
-   width:100% — otherwise it demands the whole line and pushes the toggle/trash/sub-folders to wrap. */
 /* Basis 0 + min-width 0 so the name input NEVER crowds the toggle/trash off the line — it just fills
    the space left after the fixed items (count/toggle/trash), which stay on row 1. Sub-folders (basis
    100%) is the only thing that wraps to row 2. */
 .sp-forms-cat-label { flex: 1 1 0; min-width: 0; width: auto; }
 
-.sp-forms-cat-status.sp-forms-cat-err { color: var(--sp-danger-ink); }
+.sp-forms-cat-status.is-error { color: var(--sp-danger-ink); }
 
 .sp-forms-cat-count { flex: 0 0 auto; min-width: 80px; font-size: var(--sp-text-xs); color: var(--sp-ink-3); }
 
@@ -4905,6 +4527,10 @@ body.has-site-pulse .sp-msg-contact-pick {
 
 .sp-forms-cat-vis-input { position: absolute; opacity: 0; width: 0; height: 0; }
 
+/* The on/off switch (only the repository visibility toggle uses it). */
+.sp-switch { position: relative; width: 36px; height: 20px; border-radius: var(--sp-radius-pill); background: var(--sp-line); transition: background 0.15s; flex: 0 0 auto; }
+
+.sp-switch-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--sp-surface); box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform 0.15s; }
 .sp-forms-cat-vis-input:checked + .sp-switch { background: var(--sp-mark); }
 
 .sp-forms-cat-vis-input:checked + .sp-switch .sp-switch-thumb { transform: translateX(16px); }
@@ -4934,77 +4560,43 @@ body.has-site-pulse .sp-msg-contact-pick {
 
 .sp-forms-move-target { min-width: 200px; }
 
-/* Respect the [hidden] attribute — the picker only shows after "Move selected" is clicked.
-   (A bare display:flex would override [hidden]'s display:none, so it must be re-asserted.) */
 
 /*==============================================================================
   Settings & admin
 ==============================================================================*/
+/* Settings → Roles: a card per role (sp-card sp-card-role) — its head row, then a grid of inset cards, one per
+   module (sp-card sp-card--inset sp-card-role-group), each a list of permission checkboxes (sp-options sp-options-role). */
+.sp-card__head-role { flex-wrap: wrap; gap: var(--sp-space-2); }
+.sp-card__head-role > .sp-input { flex: 1 1 200px; min-width: 160px; }
+/* The module name + All / None ride a band across the top of the inset card, edge to edge. */
+.sp-card__head-role-group { gap: var(--sp-space-2); margin: calc(-1 * var(--sp-space-3)) calc(-1 * var(--sp-space-3)) 0; padding: var(--sp-space-2) var(--sp-space-3); border-bottom: 1px solid var(--sp-line); background: var(--sp-card-band, var(--sp-canvas)); }
+.sp-options-role .is-admin { color: var(--sp-mark-strong); }   /* the "Manage …" permissions */
 
-.sp-god-label {
-	font-weight:                                               bold;
-	text-transform:                                            uppercase;
-	letter-spacing:                                            1px;
-	font-size:                                                 var(--sp-text-xs);
-	background:                                                rgba(255,255,255,0.2);
-	padding:                                                   2px var(--sp-space-2);
-	border-radius:                                             var(--sp-radius-sm);
+/* Page permissions (More → Page permissions, God + System Admin): one sp-section per permission — its title,
+   then the Roles | People pickers side by side, and the open list full width underneath at its natural
+   height (the sheet scrolls). The picker steps aside (display: contents) so its button and list join the grid. */
+.sp-section-access { grid-template-columns: 1fr 1fr; }
+.sp-section-access + .sp-section-access { padding-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); }
+.sp-section-access > .sp-section__title { grid-column: 1 / -1; }
+.sp-picker-access { display: contents; }
+.sp-picker-access .sp-picker__toggle { grid-row: 2; width: 100%; min-width: 0; }
+.sp-picker-access .sp-picker__panel { position: static; grid-row: 3; grid-column: 1 / -1; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.sp-picker-access .sp-picker__list { max-height: none; }
+.sp-picker-access .sp-picker__name { font-size: var(--sp-text-base); white-space: normal; }
+
+/* Activity Log (Settings → Activity Log): filter bar + audit table. */
+.sp-activity-when { white-space: nowrap; color: var(--sp-ink-2); }
+.sp-activity-target { color: var(--sp-ink-2); font-style: italic; }
+.sp-activity-pager {
+	display:                                                   flex;
+	align-items:                                               center;
+	justify-content:                                           center;
+	gap:                                                       var(--sp-space-3);
+	margin-top:                                                var(--sp-space-3);
 }
 
-.sp-god-viewing { color: rgba(255,255,255,0.8); }
-
-/* Back to wp-admin, pinned to the bar's last column. Same chip treatment as the Odin Mode label. */
-.sp-god-admin,
-a.sp-god-admin.sp-button {
-	grid-column:                                               -2;
-	font-weight:                                               bold;
-	text-transform:                                            uppercase;
-	letter-spacing:                                            1px;
-	font-size:                                                 var(--sp-text-xs);
-	color:                                                     var(--sp-brand-ink);
-	text-decoration:                                           none;
-	background:                                                rgba(255,255,255,0.2);
-	padding:                                                   var(--sp-space-1) var(--sp-space-2);
-	border-radius:                                             var(--sp-radius-sm);
-	transition:                                                background 0.15s;
-}
-
-.sp-god-admin:hover,
-.sp-god-admin:focus-visible,
-a.sp-god-admin.sp-button:hover,
-a.sp-god-admin.sp-button:focus-visible {
-	color:                                                     var(--sp-brand-ink);
-	background:                                                rgba(255,255,255,0.35);
-}
-
-.sp-god-select {
-	/* Custom white-on-translucent look for the purple god bar. Driven through --input-* so the
-	   framework's :focus rules keep this treatment instead of snapping to the standard input colors.
-	   (The border-focus is pinned white here too, overriding the global orange focus border.) */
-	--input-padding:                                           4px 8px;
-	--input-font-size:                                         13px;
-	--input-border-radius:                                     var(--sp-radius-sm);
-	--input-border:                                            1px solid rgba(255,255,255,0.3);
-	--input-border-focus:                                      1px solid rgba(255,255,255,0.3);
-	--input-background:                                        rgba(255,255,255,0.15);
-	--input-color:                                             var(--sp-brand-ink);
-	font-family:                                               var(--sp-font);
-	width:                                                     min(100%, 350px);
-}
-
-/* Inverted dropdown list: white options / black text; the role dividers (optgroup labels) are the
-   inverse — black bars with white text — so they stand out as section headers. */
-.sp-god-select option { background: var(--sp-surface); color: #000000; }
-
-.sp-god-select optgroup { background: #000000; color: var(--sp-brand-ink); font-weight: bold; }
-
-.sp-switch { position: relative; width: 36px; height: 20px; border-radius: var(--sp-radius-pill); background: var(--sp-line); transition: background 0.15s; flex: 0 0 auto; }
-
-.sp-switch-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--sp-surface); box-shadow: 0 1px 2px rgba(0,0,0,0.25); transition: transform 0.15s; }
 
 /* Dashboard "install the app" reminder card (separate from the floating banner). */
-/* The explicit display below overrides the `hidden` attribute, so restore it or an empty/hidden
-   card shows as a stray band. */
 
 .sp-install-card {
 	display:                                                   flex;
@@ -5032,16 +4624,12 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-admin-content { min-height: 200px; }
 
-/* A settings screen's row of actions (Add user, Link existing user …). */
 
 /* Users table — search box + sortable headers (mirrors the Forms table) */
-.sp-users-toolbar { margin-bottom: var(--sp-space-3); }
 
 .sp-users-search { width: min(100%, 352px); }
 
-.sp-users-table td.sp-users-empty { text-align: center; color: var(--sp-ink-3); padding: var(--sp-space-5) 0; }
 
-/* Settings sections — each wrapped in a consistent card. */
 /* .sp-settings-card is a hook on .sp-card, not a second box. */
 
 .sp-settings-card:last-child { margin-bottom: 0; }
@@ -5059,43 +4647,16 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-tier-name { font-weight: bold; }
 
-.sp-tier-count { font-size: var(--sp-text-base); color: var(--sp-ink-3); white-space: nowrap; }
 
-.sp-tier-cap {
-	display:                                                   flex;
-	align-items:                                               center;
-	text-align:                                                left;
-	gap:                                                       var(--sp-space-2);
-	font-size:                                                 var(--sp-text-base);
-	line-height:                                               1.25;
-	color:                                                     var(--sp-ink);
-	cursor:                                                    pointer;
-	align-items:                                               flex-start;
-}
-
-.sp-tier-cap input { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--sp-mark); }
-
-/* Divider above the first "Manage …" capability — visually splits the regular caps from the admin
-   (manage) ones. The role grid has no row borders, so 1px reads clearly; the per-user override grid
-   already has 1px row lines, so its divider is 2px to stand out. */
-.sp-tier-cap.sp-cap-admin-start { margin-top: var(--sp-space-2); padding-top: var(--sp-space-3); border-top: 1px solid var(--sp-ink-2); }
+/* Divider above the first "Manage …" permission in the per-user override grid. */
 
 .sp-perm-row.sp-cap-admin-start { border-top: 2px solid var(--sp-ink-2); }
 
-/* Roles-page picker that jumps to one user's Edit popup for per-user permission overrides.
-   Sits below the role cards, separated by a divider. */
-.sp-roles-user-picker { margin: var(--sp-space-6) 0 var(--sp-space-2); padding-top: var(--sp-space-6); border-top: 1px solid var(--sp-line); }
 
-.sp-roles-user-picker label {
-	display:                                                   block;
-	font-size:                                                 var(--sp-text-base);
-	font-weight:                                               bold;
-	color:                                                     var(--sp-ink);
-	text-align:                                                left;
-}
-
-.sp-roles-user-picker select { display: block; width: min(100%, 340px); }
-
+/* Roles: below the role cards, a picker that opens one user's Edit pop-up for per-user overrides. */
+.sp-section-user-picker { margin-top: var(--sp-space-6); padding-top: var(--sp-space-6); border-top: 1px solid var(--sp-line); }
+.sp-section-user-picker > label { font-weight: bold; color: var(--sp-ink); }
+.sp-section-user-picker > .sp-select { width: min(100%, 340px); }
 /* Per-user permission override grid in the Edit User popup: label · role default · this user. */
 .sp-perm-grid { border: 1px solid var(--sp-line); border-radius: var(--sp-radius-sm); overflow: hidden; }
 
@@ -5145,19 +4706,15 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-perm-user-cb { cursor: pointer; }
 
-.sp-perm-row.sp-perm-changed { background: var(--sp-warning-soft); }
+.sp-perm-row.is-changed { background: var(--sp-warning-soft); }
 
-.sp-perm-row.sp-perm-changed .sp-perm-label { font-weight: bold; }
+.sp-perm-row.is-changed .sp-perm-label { font-weight: bold; }
 
-/* On narrow screens the tier grid simply collapses to a single full-width column. */
-.sp-template-card-header { margin-bottom: var(--sp-space-2); }
-
-.sp-template-meta { font-size: var(--sp-text-base); color: var(--sp-ink-2); margin-bottom: var(--sp-space-4); }
+.sp-template-meta { font-size: var(--sp-text-base); color: var(--sp-ink-2); }
 
 .sp-template-fields {display: grid; gap: var(--sp-space-3); border-top: 1px solid var(--sp-line); padding-top: var(--sp-space-3); }
 
 /* Report cards: drag-to-reorder handle + collapse-to-title. -------------------------------------- */
-.sp-template-list { display: block; }
 
 /* Left side of the header: drag handle + title/status; right side: chevron + edit + delete. */
 .sp-template-head-main {
@@ -5178,21 +4735,15 @@ a.sp-god-admin.sp-button:focus-visible {
 
 /* Collapse chevron rotates to point up when the card is open. */
 .sp-template-collapse-btn svg { width: 18px; height: 18px; display: block; transition: transform 0.2s ease; }
-.sp-template-card.sp-open .sp-template-collapse-btn svg { transform: rotate(180deg); }
+.sp-template-card.is-open .sp-template-collapse-btn svg { transform: rotate(180deg); }
 
 /* Collapsed: only the header (title + buttons) shows. Open: reveal the body. */
 .sp-template-body { display: none; }
-.sp-template-card.sp-open .sp-template-body { display: block; }
-/* When collapsed, drop the header's bottom gap so the card hugs the title row. */
-.sp-template-card:not(.sp-open) .sp-template-card-header { margin-bottom: 0; }
+.sp-template-card.is-open .sp-template-body { display: grid; }
 
-.sp-template-card.sp-dragging { opacity: 0.4; }
-.sp-template-card.sp-drag-over { border-top: 2px solid var(--sp-mark); }
+.sp-template-card.is-dragging { opacity: 0.4; }
+.sp-template-card.is-drag-over { border-top: 2px solid var(--sp-mark); }
 
-.sp-settings-card-header h3 { margin: 0; }
-
-/* flex, not grid: a row of buttons of differing widths that should size to their labels */
-.sp-settings-card-actions { display: flex; flex-wrap: wrap; gap: var(--sp-space-2); }
 
 .sp-settings-card-body > h4:first-child,
 .sp-settings-card-body > p:first-child {
@@ -5225,7 +4776,7 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-import-drop.is-locked { opacity: 0.5; }
 
-.sp-import-card-error { border-color: var(--sp-danger); }
+.sp-import-card.is-error { border-color: var(--sp-danger); }
 
 .sp-import-inc {
 	display:                                                   flex;
@@ -5240,36 +4791,33 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-import-warn { font-size: var(--sp-text-sm); font-weight: bold; color: var(--sp-danger-ink); }
 
-.sp-import-card-head .sp-import-remove { margin-left: auto; }
+.sp-card__head-import { justify-content: flex-start; }   /* name + warning left, Remove pushed right */
+.sp-card__head-import .sp-import-remove { margin-left: auto; }
 
-.sp-import-err { margin: var(--sp-space-2) 0 0; color: var(--sp-danger-ink); font-size: var(--sp-text-base); }
+.sp-import-err { margin: 0; color: var(--sp-danger-ink); font-size: var(--sp-text-base); }
 
-.sp-import-detected { margin: var(--sp-space-2) 0 0; font-size: var(--sp-text-sm); color: var(--sp-ink-2); }
+.sp-import-detected { font-size: var(--sp-text-sm); color: var(--sp-ink-2); }
 
-.sp-import-details { margin: var(--sp-space-3) 0 0; font-size: var(--sp-text-base); }
+.sp-import-details { font-size: var(--sp-text-base); }
 
 .sp-import-details summary { cursor: pointer; color: var(--sp-ink-2); }
 
-.sp-import-ans { margin: var(--sp-space-2) 0 0; display: grid; gap: var(--sp-space-1); }
+/* The values read from an imported report: label / value lines with a hairline under each. */
+.sp-pairs-import { margin-top: var(--sp-space-2); }
+.sp-pairs-import > .sp-pairs__row { padding: 3px 0; border-bottom: 1px solid var(--sp-line); }
+.sp-pairs-import .sp-pairs__label { color: var(--sp-ink-2); }
+.sp-pairs-import .sp-pairs__value { font-weight: bold; text-align: right; }
 
-.sp-import-ans-row {
-	display:                                                   flex;
-	gap:                                                       var(--sp-space-3);
-	justify-content:                                           space-between;
-	border-bottom:                                             1px solid var(--sp-line);
-	padding:                                                   3px 0;
-}
-
-.sp-import-ans-label { color: var(--sp-ink-2); }
-
-.sp-import-ans-val { font-weight: bold; text-align: right; }
-
-.sp-import-actions { margin: var(--sp-space-4) 0 0; }
 
 /* Settings → Profile: profile photo */
 .sp-pf-photo { display: flex; align-items: center; gap: var(--sp-space-5); margin: var(--sp-space-1) 0 60px; }
 .sp-pf-photo__side { min-width: 0; }
 .sp-pf-photo__label { font-weight: bold; }
+/* Settings → Profile: the read-only username line, and two-up name/password rows that wrap on phones. */
+.sp-profile-card .sp-form-row > .sp-form-group { min-width: 0; }
+.sp-profile-card .sp-actions { justify-content: flex-end; margin-top: var(--sp-space-2); }
+body.has-site-pulse .sp-profile-card .sp-actions .sp-btn { width: auto; flex: none; }
+body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 
 /*--------------------------------------------------------------
 # Site Fleet — agency/hub view: one card per Battle Plan site
@@ -5280,17 +4828,17 @@ a.sp-god-admin.sp-button:focus-visible {
 --------------------------------------------------------------*/
 
 /* Stat strip: four across on desktop, two by two on phones. */
-.sp-fleet-stats { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
+.sp-stats-fleet { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 576px) {
-	.sp-fleet-stats { grid-template-columns: 1fr 1fr; row-gap: var(--sp-space-3); }
-	.sp-fleet-stats > .sp-stat:nth-child(odd) { border-left: 0; }
+	.sp-stats-fleet { grid-template-columns: 1fr 1fr; row-gap: var(--sp-space-3); }
+	.sp-stats-fleet > .sp-stat:nth-child(odd) { border-left: 0; }
 }
 
 /* One card per site; the head opens the detail. */
-.sp-fleet-card { padding: 0; overflow: hidden; transition: border-color var(--sp-ease); }
-.sp-fleet-card:hover { border-color: var(--sp-line-strong); }
+.sp-card-fleet { padding: 0; overflow: hidden; transition: border-color var(--sp-ease); }
+.sp-card-fleet:hover { border-color: var(--sp-line-strong); }
 /* A site that has never reported is real but unverified — dim it rather than hide it. */
-.sp-fleet-silent { opacity: .72; }
+.sp-card-fleet.is-silent { opacity: .72; }
 .sp-fleet-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--sp-space-4); padding: var(--sp-space-4); cursor: pointer; }
 .sp-fleet-id { display: grid; gap: var(--sp-space-2); min-width: 0; }
 .sp-fleet-name a { color: inherit; text-decoration: none; }
@@ -5310,9 +4858,9 @@ a.sp-god-admin.sp-button:focus-visible {
 .sp-fleet-spark { display: block; width: 90px; height: 24px; }
 /* Trash at the far right of the head; only rendered for manage_fleet. */
 .sp-fleet-head:has(.sp-fleet-remove) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; }
-/* Detail — closed by default, opened by .sp-fleet-open on the card. */
+/* Detail — closed by default, opened by .is-open on the card. */
 .sp-fleet-detail { display: none; padding: 0 var(--sp-space-4) var(--sp-space-4); border-top: 1px solid var(--sp-line); }
-.sp-fleet-open .sp-fleet-detail { display: grid; gap: var(--sp-space-3); padding-top: var(--sp-space-3); }
+.sp-card-fleet.is-open .sp-fleet-detail { display: grid; gap: var(--sp-space-3); padding-top: var(--sp-space-3); }
 .sp-fleet-summary { margin: 0; color: var(--sp-ink-2); font-size: var(--sp-text-sm); line-height: 1.55; }
 
 @media (max-width: 1024px) {
@@ -5356,7 +4904,7 @@ a.sp-god-admin.sp-button:focus-visible {
 }
 
 /* Weekly hours — one row per weekday: toggle, start, end. */
-.sp-book-hours-grid { display: grid; gap: var(--sp-space-1); margin-bottom: var(--sp-space-3); }
+.sp-stack-hours { margin-bottom: var(--sp-space-3); }
 
 .sp-book-hours-row { display: grid; grid-template-columns: minmax(120px, 160px) auto max-content auto; align-items: center; gap: var(--sp-space-2); }
 
@@ -5382,9 +4930,7 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-book-slot-count {margin-inline-start: auto;
 }
-.sp-ask-hist-meta { grid-column: 1; }
 
-/* flex, not grid: slot pills are different widths and should wrap packed, not column-aligned. */
 
 .sp-book-slot {
 	padding:                                                   var(--sp-space-1) var(--sp-space-2);
@@ -5402,8 +4948,6 @@ a.sp-god-admin.sp-button:focus-visible {
 # and rows in time order, which behaves at every width with no layout arithmetic.
 --------------------------------------------------------------*/
 
-/* One more status tint than the shared set carries — a no-show is a negative
-   outcome, distinct from the warning tint that means "not finished yet". */
 
 /* Day view — a time column beside the booking. */
 
@@ -5430,8 +4974,8 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-book-col-head span { font-size: var(--sp-text-base); color: var(--sp-ink); }
 
-.sp-book-today .sp-book-col-head,
-.sp-book-month-cell.sp-book-today {
+.sp-book-col.is-today .sp-book-col-head,
+.sp-book-month-cell.is-today {
 	background:                                                var(--sp-canvas);
 	box-shadow:                                                inset 0 0 0 1px var(--sp-brand);
 }
@@ -5493,7 +5037,34 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-book-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* List rows open the same detail modal the chips do. */
+/* A class / event date: one entry per date (its picture, time + title, then Book or Sold out), not a
+   chip per person. Not itself clickable; only its Book button is. */
+.sp-book-chip--session {
+	background:                                                var(--sp-surface);
+	border:                                                    1px solid var(--sp-line);
+	cursor:                                                    default;
+}
+
+.sp-book-chip--session:hover,
+.sp-book-chip--session.active,
+.sp-book-chip--session.tab-focus {
+	filter:                                                    none;
+}
+
+.sp-book-chip--session .sp-book-chip-img {
+	grid-column:                                               1 / -1;
+	display:                                                   block;
+	width:                                                     100%;
+	aspect-ratio:                                              16 / 9;
+	object-fit:                                                cover;
+	border-radius:                                             var(--sp-radius-sm);
+}
+
+.sp-book-chip--session .sp-book-chip-state {
+	grid-column:                                               1 / -1;
+	justify-self:                                              start;
+}
+
 
 /* A picked slot in the New Booking / Reschedule pickers. */
 .sp-book-slot-pick { cursor: pointer; font-family: var(--sp-font); }
@@ -5504,7 +5075,6 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-book-slot-pick.active small { color: var(--sp-brand-ink); }
 
-/* flex, not grid: the action buttons are different widths and should wrap packed. */
 
 @media (max-width: 860px) {
 
@@ -5530,7 +5100,6 @@ a.sp-god-admin.sp-button:focus-visible {
 	color:                                                     var(--sp-ink-2);
 }
 
-.sp-book-templates { display: grid; gap: var(--sp-space-3); }
 
 .sp-book-template { display: grid; gap: var(--sp-space-1); }
 
@@ -5583,7 +5152,7 @@ a.sp-god-admin.sp-button:focus-visible {
    sentence rather than as three full-width form fields. */
 .sp-book-cal-fields .sp-input { width: 112px; flex: 0 0 auto; }
 
-.sp-book-advanced { margin-block-start: 18px; padding-block-start: 14px; border-block-start: 1px solid var(--sp-line); }
+.sp-book-advanced { margin-block-start: var(--sp-space-4); padding-block-start: var(--sp-space-3); border-block-start: 1px solid var(--sp-line); }
 
 .sp-book-advanced > summary {
 	cursor:                                                    pointer;
@@ -5600,6 +5169,100 @@ a.sp-god-admin.sp-button:focus-visible {
 	.sp-book-cal-fields .sp-input { width: 100%; }
 	.sp-book-cal-to { display: none; }
 }
+
+/* Booking forms, rows and schedules (moved here from the Store block). */
+/* Reserve two lines of label height across a booking form grid so every input starts
+   at the same y, whether or not its label carries a unit hint. min-height rather than
+   height: a label that wraps still grows instead of being clipped. Scoped to the
+   booking grids so no other Site Pulse form shifts. */
+.sp-book-form-grid .sp-form-group label { display: block; min-height: 40px; line-height: 1.25; }
+/* A checkbox as a grid cell (Offer a waitlist, beside Slots): the row is the inputs' height, so it sits level with them. */
+.sp-book-form-grid .sp-book-form-check > .sp-check-row { display: flex; min-height: var(--sp-control-h); }   /* beats the grid's label rule above */
+/* One arrival window being edited: label, start, end, remove. */
+.sp-book-window-row {
+	display:                                                   grid;
+	grid-template-columns:                                     minmax(0, 1fr) auto max-content auto auto;
+	align-items:                                               center;
+	gap:                                                       var(--sp-space-2);
+	margin-bottom:                                             var(--sp-space-1);
+}
+
+.sp-book-window-row .sp-input[type="time"] { max-width: 150px; }
+
+
+/* The span being shown, between its ‹ › arrows: reads like the BOOKING eyebrow above the title. */
+.sp-book-period { display: inline-flex; align-items: center; gap: var(--sp-space-1); }
+
+.sp-book-period__prev svg { transform: rotate(180deg); }
+
+.sp-book-period__label {
+	padding:                                                   0 var(--sp-space-1);
+	color:                                                     var(--sp-brand);
+	font-size:                                                 var(--sp-text-md);
+	font-weight:                                               bold;
+	letter-spacing:                                            1.5px;
+	text-transform:                                            uppercase;
+	white-space:                                               nowrap;
+}
+
+/* A booking row's lead: the date as a tile — day number over the month. */
+.sp-book-date-tile { display: grid; place-content: center; text-align: center; line-height: 1; }
+
+.sp-book-date-tile strong { font-size: var(--sp-text-lg); }
+
+.sp-book-date-tile small { margin-top: 2px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+/* Session schedule (a session service → Dates): weekly schedules + upcoming dates, one row each. */
+
+.sp-book-schedule-seats {
+	display:                                                   flex;
+	align-items:                                               center;
+	gap:                                                       var(--sp-space-1);
+	font-size:                                                 var(--sp-text-sm);
+	color:                                                     var(--sp-ink-2);
+}
+
+.sp-book-schedule-seats .sp-input { width: 72px; }
+
+@media (max-width: 576px) {
+	.sp-book-schedule-seats { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* A window slot is a labelled range, so it needs two lines where an exact-time chip needs one. */
+.sp-book-slot-window {
+	display:                                                   grid;
+	justify-items:                                             center;
+	gap:                                                       1px;
+	padding:                                                   var(--sp-space-1) var(--sp-space-3);
+	line-height:                                               1.3;
+}
+
+.sp-book-slot-window strong { font-size: var(--sp-text-base); }
+
+@media (max-width: 860px) {
+
+	/* The five-across editor row doesn't fit a phone: label on its own line, times beneath. */
+	.sp-book-window-row { grid-template-columns: 1fr auto max-content auto; }
+
+	.sp-book-window-row .sp-bf-wlabel { grid-column: 1 / -1; }
+}
+/* Emails: the Booking template blocks, plus this editor's own test button and subject. */
+.sp-book-template-head .sp-sn-test { margin-inline-start: auto; }
+.sp-agreement-row .sp-ag-title { flex: 1 1 280px; }
+
+/* Booking → Offerings form: a rule this offering changed from its Booking Type
+   (includes-site-pulse-booking-types.php). Shown under the field; clicking it goes back to the type. */
+.sp-bf-inh { display: block; }
+.sp-bf-inh:empty { display: none; }
+.sp-bf-inh__own { margin-top: var(--sp-space-1); padding: 0 var(--sp-space-2); border: 0; border-radius: 999px; background: var(--sp-brand-soft); color: var(--sp-brand); font-size: var(--sp-text-sm); line-height: 1.6; white-space: nowrap; cursor: pointer; }
+.sp-bf-inh__own:hover, .sp-bf-inh__own:focus-visible { text-decoration: underline; }
+.sp-book-subhead .sp-bf-inh, .sp-field__label .sp-bf-inh, label .sp-bf-inh { display: inline-block; margin-left: var(--sp-space-2); vertical-align: middle; }
+
+/* Booking service form: rarely-touched settings fold away. */
+.sp-bf-more { margin-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); padding-top: var(--sp-space-3); }
+.sp-bf-more > summary { cursor: pointer; font-weight: bold; color: var(--sp-ink-2); }
+.sp-bf-more[open] > summary { margin-bottom: var(--sp-space-3); }
+/* The theme's own textarea height (forms) reaches Site Pulse; a booking description is a sentence or two. */
+.sp-book-form .sp-textarea { height: auto; }
 
 /*--------------------------------------------------------------
 # Store — lists, order and customer sheets, settings
@@ -5620,7 +5283,6 @@ a.sp-god-admin.sp-button:focus-visible {
 /* Inventory: how many can sell, the number over its label, at the end of the row. */
 .sp-store-avail { display: grid; justify-items: end; line-height: 1.2; }
 
-/* Customer sheet: the actions on one membership, under its chips. */
 
 /* An accepted agreement on an order: one line, opening on the exact text. */
 .sp-store-agreement-rec > summary { cursor: pointer; }
@@ -5630,10 +5292,10 @@ a.sp-god-admin.sp-button:focus-visible {
 	overflow-y:                                                auto;
 	color:                                                     var(--sp-ink-2);
 	font-size:                                                 var(--sp-text-sm);
-	white-space:                                               pre-wrap;
 }
+.sp-store-agreement-body > :first-child { margin-top: 0; }
+.sp-store-agreement-body > :last-child { margin-bottom: 0; }
 
-/* "+ Add …" buttons sit at the right, under what they add to. */
 
 /* A card's save: the button, then the "Saved." note beside it. */
 .sp-actions.sp-store-save-row { align-items: center; }
@@ -5658,8 +5320,8 @@ a.sp-god-admin.sp-button:focus-visible {
 .sp-store-settings .sp-form-group { margin: 0; }
 
 /* Colour rows: swatch, label, hex, and a Reset once a colour is overridden. */
-.sp-store-color-row { display: flex; align-items: center; gap: var(--sp-space-3); padding: var(--sp-space-1) 0; }
-.sp-store-color-row > input.sp-store-swatch {
+.sp-toolbar-store-color { gap: var(--sp-space-3); padding: var(--sp-space-1) 0; }
+.sp-toolbar-store-color > input.sp-store-swatch {
 	/* beats the theme's input[type] width */
 	flex:                                                      none;
 	width:                                                     36px;
@@ -5673,8 +5335,7 @@ a.sp-god-admin.sp-button:focus-visible {
 .sp-store-color-label { flex: 1; min-width: 0; }
 
 /* Shipping rates: each rate is two labelled lines (what it is / what it costs), a rule between rates. */
-.sp-ship-row { display: grid; gap: var(--sp-space-3); padding: var(--sp-space-4) 0; }
-.sp-ship-row + .sp-ship-row { border-top: 1px solid var(--sp-line); }
+.sp-stack-ship { gap: var(--sp-space-3); padding: var(--sp-space-4) 0; }
 .sp-ship-line { display: grid; gap: var(--sp-space-3); align-items: end; }
 .sp-ship-line--about { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr) auto auto; }
 .sp-ship-line--price { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -5720,7 +5381,8 @@ a.sp-god-admin.sp-button:focus-visible {
 	background:                                                var(--sp-surface);
 }
 .sp-store-photo img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: var(--sp-radius-sm); }
-.sp-store-photo:first-child { border-color: var(--sp-brand); box-shadow: 0 0 0 1px var(--sp-brand); }   /* the main picture */
+.sp-store-photo:first-child,
+.sp-store-photo[aria-pressed="true"] { border-color: var(--sp-brand); box-shadow: 0 0 0 1px var(--sp-brand); }   /* the main picture; a picked image in the media picker */
 .sp-store-photo.is-uploading { min-height: 140px; place-items: center; }
 .sp-store-photo .sp-select { width: 100%; font-size: var(--sp-text-xs); }
 .sp-store-photo-move { display: flex; justify-content: space-between; }
@@ -5742,6 +5404,7 @@ a.sp-god-admin.sp-button:focus-visible {
 
 /* Description editor */
 .sp-store-rte-bar > .sp-btn { min-width: 44px; }   /* B and I stay a comfortable square, not a sliver */
+.sp-store-rte-bar > .sp-add-btn { margin-left: 0; }   /* the image buttons start their own line at the left, not pushed right */
 body.has-site-pulse .sp-store-rte.sp-input {
 	/* a contenteditable box, not a one-line field */
 	height:                                                    auto;
@@ -5752,9 +5415,24 @@ body.has-site-pulse .sp-store-rte.sp-input {
 	padding:                                                   var(--sp-space-2) var(--sp-space-3);
 	line-height:                                               1.5;
 	text-align:                                                left;
-	margin-top:                                                15px;
+	margin-top:                                                var(--sp-space-3);
 }
 .sp-store-rte[contenteditable="false"] { opacity: .6; }
+/* Images in the editor are shown small (their own shape, capped) so the box stays readable; the
+   website shows them at their real size. */
+.sp-store-rte img { display: block; width: auto; max-width: min(100%, 240px); height: auto; max-height: 180px; margin: var(--sp-space-2) 0; }
+/* [side-by-side] in the editor: a locked row of its images, saved as the shortcode. */
+.sp-rte-sbs {
+	display:                                                   flex;
+	gap:                                                       var(--sp-space-2);
+	width:                                                     fit-content;
+	margin:                                                    var(--sp-space-2) 0;
+	padding:                                                   var(--sp-space-1);
+	border:                                                    1px dashed var(--sp-line-strong);
+	border-radius:                                             var(--sp-radius-sm);
+	cursor:                                                    default;
+}
+.sp-rte-sbs img { height: 90px; max-height: none; max-width: none; margin: 0; }
 .sp-store-rte h3 { margin: var(--sp-space-3) 0 var(--sp-space-1); font-size: var(--sp-text-base); font-weight: bold; }
 .sp-store-rte ul,
 .sp-store-rte ol { margin: var(--sp-space-1) 0 var(--sp-space-1) var(--sp-space-5); }
@@ -5808,9 +5486,6 @@ body.has-site-pulse .sp-wc-rte.sp-input { min-height: 90px; margin-top: 0; }
 .sp-store-file .sp-btn { margin-inline-start: auto; }
 .sp-store-file.is-uploading { color: var(--sp-ink-2); }
 
-/* Emails: the Booking template blocks, plus this editor's own test button and subject. */
-.sp-book-template-head .sp-sn-test { margin-inline-start: auto; }
-.sp-agreement-row .sp-ag-title { flex: 1 1 280px; }
 
 @media (max-width: 576px) {
 	.sp-store-option { grid-template-columns: 1fr auto; }
@@ -5819,101 +5494,6 @@ body.has-site-pulse .sp-wc-rte.sp-input { min-height: 90px; margin-top: 0; }
 	.sp-store-photo-add { width: calc(50% - 6px); }
 }
 
-/* Server-rendered "the JavaScript did not run" notice. Removed by the main script on init,
-   so it is only ever visible when that script is stale, blocked, or missing. */
-
-/* Field-unit hint — "(in minutes)" on its own line under the label.
-   Kept inside the <label> so clicking it still focuses the field. */
-
-/* Reserve two lines of label height across a booking form grid so every input starts
-   at the same y, whether or not its label carries a unit hint. min-height rather than
-   height: a label that wraps still grows instead of being clipped. Scoped to the
-   booking grids so no other Site Pulse form shifts. */
-.sp-book-form-grid .sp-form-group label { display: block; min-height: 40px; line-height: 1.25; }
-
-/* Save + Cancel in the modal header, mirroring the pair in the footer so a short form can be
-   committed from either end without scrolling.
-   flex, not grid: both buttons size to their own labels and sit together at the end of the
-   bar — grid would stretch them into equal tracks. */
-
-/* One arrival window being edited: label, start, end, remove. */
-.sp-book-window-row {
-	display:                                                   grid;
-	grid-template-columns:                                     minmax(0, 1fr) auto max-content auto auto;
-	align-items:                                               center;
-	gap:                                                       var(--sp-space-2);
-	margin-bottom:                                             var(--sp-space-1);
-}
-
-.sp-book-window-row .sp-input[type="time"] { max-width: 150px; }
-
-/* Current Bookings: [hidden] must win over display rules (the list/calendar swap, the list-only search). */
-
-/* The span being shown, between its ‹ › arrows: reads like the BOOKING eyebrow above the title. */
-.sp-book-period { display: inline-flex; align-items: center; gap: var(--sp-space-1); }
-
-.sp-book-period__prev svg { transform: rotate(180deg); }
-
-.sp-book-period__label {
-	padding:                                                   0 var(--sp-space-1);
-	color:                                                     var(--sp-brand);
-	font-size:                                                 var(--sp-text-md);
-	font-weight:                                               bold;
-	letter-spacing:                                            1.5px;
-	text-transform:                                            uppercase;
-	white-space:                                               nowrap;
-}
-
-/* A booking row's lead: the date as a tile — day number over the month. */
-.sp-book-date-tile { display: grid; place-content: center; text-align: center; line-height: 1; }
-
-.sp-book-date-tile strong { font-size: var(--sp-text-lg); }
-
-.sp-book-date-tile small { margin-top: 2px; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
-
-/* Settings → Profile: the read-only username line, and two-up name/password rows that wrap on phones. */
-.sp-profile-card .sp-form-row > .sp-form-group { min-width: 0; }
-.sp-profile-card .sp-actions { display: flex; justify-content: flex-end; margin-top: var(--sp-space-2); }
-body.has-site-pulse .sp-profile-card .sp-actions .sp-btn { width: auto; flex: none; }
-body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
-
-/* Session schedule (a session service → Dates): weekly schedules + upcoming dates, one row each. */
-
-.sp-book-schedule-seats {
-	display:                                                   flex;
-	align-items:                                               center;
-	gap:                                                       var(--sp-space-1);
-	font-size:                                                 var(--sp-text-sm);
-	color:                                                     var(--sp-ink-2);
-}
-
-.sp-book-schedule-seats .sp-input { width: 72px; }
-
-@media (max-width: 576px) {
-	.sp-book-schedule-seats { grid-column: 1 / -1; grid-row: 2; }
-}
-
-/* A window slot is a labelled range, so it needs two lines where an exact-time chip needs one. */
-.sp-book-slot-window {
-	display:                                                   grid;
-	justify-items:                                             center;
-	gap:                                                       1px;
-	padding:                                                   var(--sp-space-1) var(--sp-space-3);
-	line-height:                                               1.3;
-}
-
-.sp-book-slot-window strong { font-size: var(--sp-text-base); }
-
-@media (max-width: 860px) {
-
-	/* The five-across editor row doesn't fit a phone: label on its own line, times beneath. */
-	.sp-book-window-row { grid-template-columns: 1fr auto max-content auto; }
-
-	.sp-book-window-row .sp-bf-wlabel { grid-column: 1 / -1; }
-}
-
-/* A slot that costs extra, or that nobody is near. Shown on the chip so a surcharge is
-   never agreed to without being seen. */
 
 /*==============================================================================
   Utilities & helpers
@@ -5954,19 +5534,6 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 
 .sp-spin-icon { animation: sp-spin 1s linear infinite; }
 
-.sp-mobile-page-title {
-	margin:                                                    0;
-	font-size:                                                 var(--sp-text-md);
-	font-weight:                                               bold;
-	line-height:                                               1.2;
-	color:                                                     var(--sp-brand-ink);
-	max-width:                                                 100%;
-	white-space:                                               nowrap;
-	overflow:                                                  hidden;
-	text-overflow:                                             ellipsis;
-	cursor:                                                    pointer;
-	/* tap to scroll back to top */
-}
 
 /*==============================================================================
   Animations (@keyframes)
@@ -5989,7 +5556,6 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 	50%      { box-shadow: 0 0 0 6px transparent; }
 }
 
-/* dashed reference line: no draw anim */
 @keyframes spBarGrow {
 	from { width: 0; }
 }
@@ -6020,7 +5586,6 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 
 	body #sp-app { --sp-mobile-header-h: 50px; }
 
-	.sp-card.sp-report-form-wrap .sp-card-body,
 	.sp-mobile-header-bar {
 		display:                                                  flex;
 		align-items:                                              center;
@@ -6049,7 +5614,7 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 		z-index:                                                  150;
 		transition:                                               height 0.3s ease;
 	}
-	.sp-mobile-header.sp-scrolled { height: 56px; }
+	.sp-mobile-header.is-scrolled { height: 56px; }
 
 	.sp-mobile-header-actions .sp-logout-btn-top span { display: none; }
 
@@ -6069,21 +5634,18 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 
 @media (max-width: 576px) {
 	/* Three controls plus the heading won't share a row on a phone — stack them under it. */
-	body .sp-summary-modal .sp-report-form-header { grid-template-columns: 1fr; gap: var(--sp-space-2); }
+	.sp-summary-modal > .sp-card__head--band { flex-direction: column; align-items: stretch; gap: var(--sp-space-2); }
 
-	.sp-dir-days { flex-wrap: wrap; }
 
 	body .sp-dir-form-top { flex-direction: column; align-items: stretch; }
-	body .sp-dir-photo-edit { align-self: center; }
 
 	/* Edit-employee fields go full width (one per row) on phones. */
 	body .sp-dir-form .sp-form-row .sp-form-group { flex: 1 1 100%; min-width: 0; }
 
 	.sp-sidebar { box-shadow: inset 0 -300px 240px -130px rgba(0, 0, 0, 0.25); }
 
-	.sp-report-filters { display: grid; grid-template-columns: 1fr 1fr; }
+	.sp-toolbar-filters { display: grid; grid-template-columns: 1fr 1fr; }
 
-	.sp-panel-header { grid-template-columns: 1fr; gap: var(--sp-space-3); }
 
 	#sp-mileage-list .sp-mileage-table th,
 	#sp-mileage-list .sp-mileage-table td {
@@ -6109,7 +5671,7 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 	body.sp-printing-mileage .sp-sidebar,
 body.sp-printing-mileage .sp-mobile-header,
 body.sp-printing-mileage .sp-god-bar,
-body.sp-printing-mileage .sp-report-filters,
+body.sp-printing-mileage .sp-toolbar-filters,
 body.sp-printing-mileage .sp-mileage-row-actions,
 body.sp-printing-mileage .sp-overlay,
 body.sp-printing-mileage .sp-notification-panel {
@@ -6136,27 +5698,3 @@ body.sp-printing-mileage .sp-notification-panel {
 		animation:                                                none;
 	}
 }
-
-/* Booking → Offerings form: a rule this offering changed from its Booking Type
-   (includes-site-pulse-booking-types.php). Shown under the field; clicking it goes back to the type. */
-.sp-bf-inh { display: block; }
-.sp-bf-inh:empty { display: none; }
-.sp-bf-inh__own { margin-top: var(--sp-space-1); padding: 0 var(--sp-space-2); border: 0; border-radius: 999px; background: var(--sp-brand-soft); color: var(--sp-brand); font-size: var(--sp-text-sm); line-height: 1.6; white-space: nowrap; cursor: pointer; }
-.sp-bf-inh__own:hover, .sp-bf-inh__own:focus-visible { text-decoration: underline; }
-.sp-book-subhead .sp-bf-inh, .sp-field__label .sp-bf-inh, label .sp-bf-inh { display: inline-block; margin-left: var(--sp-space-2); vertical-align: middle; }
-
-/* ⓘ — help behind a tap, everywhere in Site Pulse (spInfoPair() / spInfoize() in script-site-pulse.js).
-   The button sits at the end of a label or heading; its panel opens right under it. */
-/* Same filled "?" disc as .sp-help, so every hint looks alike. */
-.sp-info { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 6px; padding: 0; border: none; border-radius: 50%; background: var(--sp-ink-2); color: var(--sp-surface); font-family: var(--sp-font); font-size: 11px; font-weight: bold; line-height: 1; text-transform: none; letter-spacing: 0; vertical-align: middle; cursor: pointer; user-select: none; transition: background var(--sp-ease); }
-.sp-info:hover, .sp-info:focus-visible, .sp-info.active, .sp-info.tab-focus, .sp-info[aria-expanded="true"] { background: var(--sp-mark); }
-.sp-info__text { margin: var(--sp-space-1) 0 var(--sp-space-2); padding: var(--sp-space-2) var(--sp-space-3); border-radius: var(--sp-radius-sm); background: var(--sp-brand-soft); color: var(--sp-ink-2); font-size: var(--sp-text-sm); font-weight: normal; line-height: 1.5; text-align: left; }
-.sp-info__text[hidden] { display: none; }
-label > .sp-info + .sp-field__hint, label > .sp-field__hint + .sp-info { margin-left: 6px; }
-
-/* Booking service form: rarely-touched settings fold away. */
-.sp-bf-more { margin-top: var(--sp-space-5); border-top: 1px solid var(--sp-line); padding-top: var(--sp-space-3); }
-.sp-bf-more > summary { cursor: pointer; font-weight: bold; color: var(--sp-ink-2); }
-.sp-bf-more[open] > summary { margin-bottom: var(--sp-space-3); }
-/* The theme's own textarea height (forms) reaches Site Pulse; a booking description is a sentence or two. */
-.sp-book-form .sp-textarea { height: auto; }

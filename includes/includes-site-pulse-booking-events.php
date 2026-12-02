@@ -88,7 +88,7 @@ function sp_book_linkable_services(): array {
 	}
 	return array_map( static function ( $s ) use ( $upcoming ) {
 		$eid   = sp_book_service_event( $s );
-		$price = (int) $s['price_cents'];
+		$price = sp_book_service_price_cents( $s );
 		return [
 			'id'          => (int) $s['id'],
 			'name'        => (string) $s['name'],
@@ -96,6 +96,9 @@ function sp_book_linkable_services(): array {
 			'upcoming'    => $upcoming[ (int) $s['id'] ] ?? 0,
 			'price'       => $price && $s['requires_payment'] !== 'none' ? '$' . number_format( $price / 100, 2 ) : 'Free',
 			'series'      => sp_book_service_opts( $s )['series'],
+			// What the event editor fills in when it's linked (the description stays editable there).
+			'description' => (string) $s['description'],
+			'capacity'    => (int) $s['capacity'],
 			'event_id'    => $eid,
 			'event_title' => $eid ? html_entity_decode( get_the_title( $eid ), ENT_QUOTES ) : '',
 		];
@@ -339,7 +342,7 @@ function sp_book_event_acf_fields(): void {
 		'allow_null'    => 1,
 		'ui'            => 0,
 		'required'      => 0,
-		'instructions'  => 'Let people sign up for this event through an offering from Site Pulse → Booking → Offerings (a free RSVP is an offering with no price). The offering\'s dates replace the dates above when you save.',
+		'instructions'  => 'Let people sign up for this event through Site Pulse → Booking → ' . ( function_exists( 'site_pulse_term' ) ? site_pulse_term( 'service', 'many' ) : 'Services' ) . ' (a free RSVP is one with no price). Its dates replace the dates above when you save.',
 	] );
 }
 

@@ -1,4 +1,4 @@
-<?php /* The sidebar containing the main widget area */
+<?php defined( 'ABSPATH' ) || exit; /* The sidebar containing the main widget area */
 
 if ( in_array('sidebar-none', get_body_class()) ) { return; } ?>
 

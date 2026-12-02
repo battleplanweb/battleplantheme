@@ -21,7 +21,7 @@ SMS after the visitor leaves — the transcript lives server-side,
 keyed by the visitor's phone number once captured.
 --------------------------------------------------------------*/
 
-if ( ! defined( 'BP_CHAT_DB_VERSION' ) ) define( 'BP_CHAT_DB_VERSION', '1.2' );
+if ( ! defined( 'BP_CHAT_DB_VERSION' ) ) define( 'BP_CHAT_DB_VERSION', '1.3' );
 
 function bp_chat_table( string $name ): string {
 	return $GLOBALS['wpdb']->prefix . 'bp_chat_' . $name;
@@ -45,6 +45,7 @@ function bp_chat_install_db(): void {
 		consent_ip varchar(45) DEFAULT NULL,
 		human_at datetime DEFAULT NULL,
 		lead_sent_at datetime DEFAULT NULL,
+		transcript_sent_msgs int(11) NOT NULL DEFAULT 0,
 		created_at datetime NOT NULL,
 		updated_at datetime NOT NULL,
 		PRIMARY KEY  (id),
@@ -133,6 +134,7 @@ function bp_chat_msg_add( int $conv_id, string $role, string $body, string $chan
 		'created_at'      => current_time( 'mysql' ),
 	] );
 	bp_chat_conv_update( $conv_id, [] ); // touch updated_at
+	if ( function_exists( 'bp_chat_transcript_touch' ) ) bp_chat_transcript_touch( $conv_id ); // restart the idle-email timer
 }
 
 function bp_chat_msg_count( int $conv_id ): int {
@@ -477,8 +479,9 @@ function bp_chat_plain_links( string $text ): string {
 
 function bp_chat_run_sms( array $conv, array $customer, array $o ): string {
 	$o['company_knowledge'] = bp_chat_company_knowledge( $o );
+	if ( function_exists( 'bp_chat_site_knowledge_block' ) && ( $sk = bp_chat_site_knowledge_block() ) !== '' ) $o['company_knowledge'] .= "\n\n" . $sk;
 
-	$system = bp_chat_system_prompt( $o, $customer )
+	$system = bp_chat_system_prompt( $o, $customer, 'sms' )
 		. "\n\nYou are now continuing this conversation over SMS text messages. "
 		. "Keep every reply to one or two short sentences — texts must be brief. "
 		. "Texts can't show links, so give a full URL (https://…) instead of the [Page name](URL) format.";

@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Main
 
 /*--------------------------------------------------------------
@@ -14,7 +14,7 @@
 # Set Constants
 --------------------------------------------------------------*/
 
-if ( !defined('_BP_VERSION') ) define( '_BP_VERSION', 'v47.3' );
+if ( !defined('_BP_VERSION') ) define( '_BP_VERSION', 'v47.4' );
 update_option( 'battleplan_framework', _BP_VERSION, false );
 
 /**

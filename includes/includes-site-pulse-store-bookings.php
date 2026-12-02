@@ -142,6 +142,7 @@ function sp_store_booking_cart_lines( int $cart_id ): array {
 			'kind'       => 'booking',
 			'line_id'    => (int) $row['id'],
 			'session_id' => (int) $row['session_id'],
+			'service_id' => (int) $svc['id'],   // its agreements (sp_store_agreements_for_lines)
 			'variant_id' => 0,
 			'product_id' => 0,
 			'title'      => sp_store_plain_text( $info['title'] ),

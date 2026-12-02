@@ -59,7 +59,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 // The store owns its own schema version, separate from SITE_PULSE_DB_VERSION, so a
 // store schema change doesn't re-run dbDelta across all ~40 core Site Pulse tables
 // on every install in the fleet (and vice versa). Same idiom as Booking and Fleet.
-define( 'SITE_PULSE_STORE_DB_VERSION', '1.10' );
+define( 'SITE_PULSE_STORE_DB_VERSION', '1.12' );
 
 /** The post type that holds product CONTENT. Commerce lives in the tables below. */
 define( 'SITE_PULSE_STORE_CPT', 'bp_product' );
@@ -88,6 +88,7 @@ require_once get_template_directory() . '/includes/includes-site-pulse-store-pro
 require_once get_template_directory() . '/includes/includes-site-pulse-store-admin-orders.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-store-members.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-store-agreements.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-store-questions.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-store-downloads.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-store-import-woo.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-store-clover.php';
@@ -603,6 +604,7 @@ function sp_store_install_db(): void {
 		downloads int(11) NOT NULL DEFAULT 0,
 		source varchar(20) NOT NULL DEFAULT 'web',
 		customer_note text DEFAULT NULL,
+		customer_answers text DEFAULT NULL,
 		staff_notes text DEFAULT NULL,
 		placed_at datetime DEFAULT NULL,
 		cancelled_at datetime DEFAULT NULL,
@@ -829,12 +831,13 @@ function sp_store_install_db(): void {
 		KEY email (email)
 	) $charset;";
 
-	// ---- 1.5: Agreements accepted at checkout — a SNAPSHOT, one row per agreement per
+	// ---- 1.5 (booking_id 1.11): Agreements accepted at checkout, or with a free booking (order_id 0) — a SNAPSHOT, one row per agreement per
 	// order: the exact text shown, the typed signature, when, and from where. Editing
 	// the agreement later never changes what a past customer agreed to.
 	$sql .= "CREATE TABLE " . sp_store_table( 'order_agreements' ) . " (
 		id int(11) NOT NULL AUTO_INCREMENT,
 		order_id int(11) NOT NULL,
+		booking_id int(11) NOT NULL DEFAULT 0,
 		agreement_id int(11) NOT NULL DEFAULT 0,
 		title varchar(190) NOT NULL DEFAULT '',
 		body longtext DEFAULT NULL,
@@ -844,7 +847,8 @@ function sp_store_install_db(): void {
 		ip varchar(45) NOT NULL DEFAULT '',
 		user_agent varchar(255) NOT NULL DEFAULT '',
 		PRIMARY KEY  (id),
-		KEY order_id (order_id)
+		KEY order_id (order_id),
+		KEY booking_id (booking_id)
 	) $charset;";
 
 	dbDelta( $sql );

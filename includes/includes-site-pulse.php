@@ -23,6 +23,9 @@ require_once get_template_directory() . '/includes/includes-site-pulse-store.php
 require_once get_template_directory() . '/includes/includes-site-pulse-jobsites.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-events.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-content.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-media.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-waitlist.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-markup.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-profile.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-notif-prefs.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-schedules.php';
@@ -10030,11 +10033,21 @@ function site_pulse_ajax_upload_toll_csv(): void {
 	}
 
 	$ignored = 0;
+	$no_trip = []; // charges on days with no logged trip — listed back to the driver so they can spot a forgotten trip
 	foreach ( $rows as $r ) {
 		$eid = $entry_by_date[ $r['date'] ] ?? 0;
 		if ( $eid && isset( $applied[ $eid ] ) ) continue; // day already applied — keep it, don't duplicate
 		$status = $eid ? 'unprocessed' : 'no_trip';
-		if ( ! $eid ) $ignored++;
+		if ( ! $eid ) {
+			$ignored++;
+			$no_trip[] = [
+				'date'     => $r['date'],
+				'datetime' => $r['datetime'],
+				'road'     => $r['road'],
+				'gantry'   => $r['gantry'],
+				'amount'   => round( (float) $r['amount'], 2 ),
+			];
+		}
 		$wpdb->insert( site_pulse_table('mileage_toll_transactions'), [
 			'bill_id'             => $bill_id,
 			'user_id'             => $user_id,
@@ -10073,6 +10086,7 @@ function site_pulse_ajax_upload_toll_csv(): void {
 		'bill_id'         => $bill_id,
 		'days'            => $days,
 		'ignored_count'   => $ignored,
+		'no_trip'         => $no_trip, // in CSV order; the JS sorts by date/time
 		'skipped_invalid' => $skipped_invalid,
 		'skipped_dupes'   => $skipped_dupes,
 		'total_txns'      => count( $rows ),

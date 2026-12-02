@@ -1,4 +1,4 @@
-<?php /* Battle Plan Web Design: Customer Email Reports */
+<?php defined( 'ABSPATH' ) || exit; /* Battle Plan Web Design: Customer Email Reports */
 
 /*--------------------------------------------------------------
 >>> TABLE OF CONTENTS:

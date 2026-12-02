@@ -1,4 +1,4 @@
-<?php /* The template for displaying archive pages */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying archive pages */
 
 bp_inline_minified_css( get_template_directory() . '/style-posts.css' );
 get_header(); ?>

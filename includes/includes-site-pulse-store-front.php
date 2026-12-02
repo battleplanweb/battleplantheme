@@ -791,6 +791,22 @@ function sp_store_single_product( int $product_id ): string {
 		$out .= '<p class="store-notice">Checkout is not wired up on this site yet, so the Add to Cart button is hidden from customers. Only logged-in staff see this message.</p>';
 	}
 
+	// Waitlist (product editor: "Offer a waitlist when sold out"). Hidden until the chosen option is
+	// sold out; script-store.js shows it and joins for THAT option. The message is a div, not a p:
+	// script-pages.js deletes empty paragraphs.
+	if ( function_exists( 'sp_waitlist_product_on' ) && sp_waitlist_product_on( $product_id ) ) {
+		$out .= '<div class="store-waitlist" data-store-waitlist hidden>'
+			. '<p class="store-waitlist-note">Sold out. Join the waitlist and we&rsquo;ll email you as soon as it&rsquo;s back in stock.</p>'
+			. '<form class="store-waitlist-form" novalidate>'
+			. '<div class="store-field"><input type="text" name="name" placeholder="Name" autocomplete="name" aria-label="Name"></div>'
+			. '<div class="store-field"><input type="email" name="email" placeholder="Email" autocomplete="email" aria-label="Email"></div>'
+			. '<input type="text" name="website" class="store-waitlist-hp" tabindex="-1" autocomplete="off" aria-hidden="true">'
+			. '<button type="submit">Join Waitlist</button>'
+			. '</form>'
+			. '<div class="store-waitlist-msg" data-store-waitlist-msg role="status" hidden></div>'
+			. '</div>';
+	}
+
 	// The short description beside the buy button — only when the client actually WROTE
 	// one. Read the raw post_excerpt field, never get_the_excerpt(): that manufactures an
 	// excerpt by truncating the content when none is set, so on every product without a

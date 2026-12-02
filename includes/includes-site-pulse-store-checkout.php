@@ -734,7 +734,7 @@ function sp_store_settle_order( int $order_id, array $session ): bool {
 		    SET status = 'open', payment_status = 'paid',
 		        paid_cents = %d, total_cents = %d, tax_cents = %d, shipping_cents = %d,
 		        discount_cents = %d, provider_payment = %s, provider_customer = %s,
-		        customer_email = %s, customer_name = %s,
+		        customer_email = %s, customer_name = IF( customer_name = '', %s, customer_name ),
 		        placed_at = %s, updated_at = %s
 		  WHERE id = %d AND payment_status = 'unpaid'",
 		(int) ( $session['amount_total'] ?? 0 ),
@@ -759,19 +759,23 @@ function sp_store_settle_order( int $order_id, array $session ): bool {
 		$wpdb->update( sp_store_table( 'orders' ), [ 'provider_subscription' => $subscription ], [ 'id' => $order_id ] );
 	}
 
-	// ---- Addresses, where Stripe collected them.
-	$ship = $session['shipping_details']['address'] ?? ( $session['customer_details']['address'] ?? [] );
+	// ---- Addresses, where Stripe collected them. Only when our checkout didn't: an order that
+	// already has its delivery address must not have it replaced by the card's billing address,
+	// and the name / phone typed at checkout beat the payment page's.
+	$ship = $order['ship_address1'] === '' ? ( $session['shipping_details']['address'] ?? ( $session['customer_details']['address'] ?? [] ) ) : [];
 	if ( $ship ) {
 		$wpdb->update( sp_store_table( 'orders' ), [
-			'ship_name'     => (string) ( $session['shipping_details']['name'] ?? $session['customer_details']['name'] ?? '' ),
+			'ship_name'     => (string) ( $order['customer_name'] ?: ( $session['shipping_details']['name'] ?? $session['customer_details']['name'] ?? '' ) ),
 			'ship_address1' => (string) ( $ship['line1'] ?? '' ),
 			'ship_address2' => (string) ( $ship['line2'] ?? '' ),
 			'ship_city'     => (string) ( $ship['city'] ?? '' ),
 			'ship_state'    => (string) ( $ship['state'] ?? '' ),
 			'ship_zip'      => (string) ( $ship['postal_code'] ?? '' ),
 			'ship_country'  => substr( (string) ( $ship['country'] ?? 'US' ), 0, 2 ),
-			'customer_phone'=> (string) ( $session['customer_details']['phone'] ?? '' ),
 		], [ 'id' => $order_id ] );
+	}
+	if ( $order['customer_phone'] === '' && ! empty( $session['customer_details']['phone'] ) ) {
+		$wpdb->update( sp_store_table( 'orders' ), [ 'customer_phone' => (string) $session['customer_details']['phone'] ], [ 'id' => $order_id ] );
 	}
 
 	// ---- Reservation becomes a sale.

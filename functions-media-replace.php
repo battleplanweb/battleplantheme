@@ -307,6 +307,26 @@ function bp_mr_process($attach_id) {
 	$new_name    = sanitize_file_name($orig_name);
 	$target_path = $dir . $new_name;
 	$same_name   = ($target_path === $source_path);
+	// Same name: still give it a new one (photo.webp → photo-v2.webp → photo-v3.webp). Images go out
+	// cached for a year, so a new picture on the old address stays the old picture in every visitor's
+	// browser, and no purge reaches those. The link rewrite below points the site at the new address;
+	// the old files are deleted as always. The title stays as it was.
+	// Except when a child-theme file names it (a style-site.css background, functions-site.php): files
+	// aren't rewritten, so a new name would break that reference.
+	$in_theme = false;
+	if ($same_name && function_exists('bp_mc_theme_files')) {
+		$stem_re = '/' . preg_quote(pathinfo($new_name, PATHINFO_FILENAME), '/') . '(?=\.|-\d+x\d+(?!\d)|-scaled)/';
+		foreach (bp_mc_theme_files() as $text) { if (preg_match($stem_re, $text)) { $in_theme = true; break; } }
+	}
+	if ($same_name && !$in_theme) {
+		$ext  = pathinfo($new_name, PATHINFO_EXTENSION);
+		$stem = pathinfo($new_name, PATHINFO_FILENAME);
+		$n    = preg_match('/-v(\d+)$/', $stem, $m) ? (int) $m[1] + 1 : 2;
+		$new_name    = preg_replace('/-v\d+$/', '', $stem) . '-v' . $n . ($ext !== '' ? '.' . $ext : '');
+		$target_path = $dir . $new_name;
+	}
+	$keep_title = $same_name;
+	$same_name  = ($target_path === $source_path);
 	if (!$same_name) {
 		$new_name    = wp_unique_filename($dir, $new_name);
 		$target_path = $dir . $new_name;
@@ -371,7 +391,7 @@ function bp_mr_process($attach_id) {
 		'post_modified'     => $now,
 		'post_modified_gmt' => get_gmt_from_date($now),
 	];
-	if (!$same_name) {
+	if (!$same_name && !$keep_title) {
 		$title_base = pathinfo($new_name, PATHINFO_FILENAME);     // new filename, no extension
 		$post_update['post_title'] = $title_base;
 		$post_update['post_name']  = sanitize_title($title_base);  // wp_update_post makes it unique

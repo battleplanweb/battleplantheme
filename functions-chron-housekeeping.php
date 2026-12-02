@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Chron B — Housekeeping */
 
 function bp_run_chron_housekeeping(bool $force = false): void {
@@ -39,12 +39,16 @@ function bp_run_chron_housekeeping(bool $force = false): void {
 
 	if (function_exists('bp_cf7_sweep_content')) bp_cf7_sweep_content();
 
+	// Site Pulse image uploads that were never saved into an editor (functions-media-cleanup.php).
+	if (function_exists('bp_media_sweep_pending')) bp_media_sweep_pending();
+
 	bp_typeface_refresh();
 
 	if (function_exists('battleplan_remove_user_roles')) battleplan_remove_user_roles();
 	if (function_exists('battleplan_create_user_roles')) battleplan_create_user_roles();
 	if (function_exists('battleplan_updateSiteOptions')) battleplan_updateSiteOptions();
 	bp_check_for_post_updates();
+	if (function_exists('bp_chat_knowledge_nightly')) bp_chat_knowledge_nightly(); // AI chat: refresh what it knows from the site's pages
 
 	$customer_info = customer_info();
 

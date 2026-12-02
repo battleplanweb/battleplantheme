@@ -226,6 +226,7 @@ function sp_store_order_detail( array $o ): array {
 		'tracking_url'   => (string) $o['tracking_url'],
 		'shipped_at'     => sp_store_local_time( $o['shipped_at'] ),
 		'customer_note'  => (string) $o['customer_note'],
+		'answers'        => function_exists( 'sp_store_order_answers' ) ? sp_store_order_answers( $o ) : [],
 		'staff_notes'    => (string) $o['staff_notes'],
 		'cancel_reason'  => (string) $o['cancel_reason'],
 		'payments'       => $ledger,

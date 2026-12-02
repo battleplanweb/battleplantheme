@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Rovin specific websites */
 
 // MyRovin's URL; override per-environment with define('BP_ROVIN_SURVEY_URL', '…') if needed.

@@ -1,4 +1,4 @@
-<?php /* The template for displaying all single posts */
+<?php defined( 'ABSPATH' ) || exit; /* The template for displaying all single posts */
 
 bp_inline_minified_css( get_template_directory() . '/style-posts.css' );
 get_header(); ?>

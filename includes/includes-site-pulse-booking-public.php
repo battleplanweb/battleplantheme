@@ -86,6 +86,7 @@ function sp_book_public_session( int $session_id ) {
 	[ $earliest, $latest ] = sp_book_policy_bounds( $svc );
 	$start = sp_book_utc_ts( (string) $s['starts_at'] );
 	$open  = $start >= $earliest && $start <= $latest;
+	$opens = $start > $latest ? sp_book_opens_message( $svc, $start ) : '';   // on the schedule, not bookable yet
 	$left  = max( 0, (int) $s['capacity'] - (int) $s['seats_taken'] );
 	if ( $series ) {
 		$open = $open && ! $series['started'];
@@ -107,7 +108,9 @@ function sp_book_public_session( int $session_id ) {
 	return [
 		'id'          => (int) $s['id'],
 		'title'       => $eid ? html_entity_decode( get_the_title( $eid ), ENT_QUOTES ) : (string) $svc['name'],
-		'description' => $eid ? '' : (string) $svc['description'],
+		// HTML (the editor's formatting); wpautop also gives older plain-text descriptions their paragraphs,
+		// and do_shortcode runs the [side-by-side] images the editor's button inserts.
+		'description' => $eid ? '' : do_shortcode( wpautop( wp_kses_post( (string) $svc['description'] ) ) ),
 		'when'        => $when,
 		'left'        => $open ? $left : 0,
 		'open'        => $open,
@@ -122,7 +125,15 @@ function sp_book_public_session( int $session_id ) {
 		// Series only: how many dates the price covers, each date, and why it's closed once it has begun.
 		'series'      => $series ? count( $series['sessions'] ) : 0,
 		'dates'       => $series ? array_map( 'sp_book_session_when', $series['sessions'] ) : [],
-		'closed'      => $series && $series['started'] ? 'This class has already started, so enrollment is closed.' : '',
+		// Why it can't be booked, shown in place of the full label: a series that has begun, or a date
+		// past the "days ahead" window (when booking opens).
+		'closed'      => $series && $series['started'] ? 'This class has already started, so enrollment is closed.' : $opens,
+		// Full, with a waitlist: the dialog offers to join it. A series is waitlisted as a whole.
+		'waitlist'    => ! empty( $opts['waitlist'] ),
+		'wl_kind'     => $series ? 'series' : 'session',
+		'wl_id'       => $series ? (int) $svc['id'] : (int) $s['id'],
+		// To accept before booking. A paid seat is asked at checkout instead, so only a free one shows them.
+		'agreements'  => ! $price['checkout'] && function_exists( 'sp_book_agreements_public' ) ? sp_book_agreements_public( (int) $svc['id'] ) : [],
 	];
 }
 
@@ -197,12 +208,14 @@ function sp_book_event_block_html( string $html, int $post_id, array $block ): s
 	), ARRAY_A );
 	if ( ! $s ) return $html;
 
-	// A series: every date says which class it is and books the WHOLE series (the lead session);
-	// once the first class has begun nothing more can be booked, so the dates just show their number.
+	// A series: every date books the WHOLE series (the lead session) and, when there's more than one
+	// date, says which one it is ("2 of 4" — plain, since a series isn't always a class). Once the first
+	// date has begun nothing more can be booked, so the dates just show their number.
 	if ( sp_book_service_opts( $svc )['series'] ) {
 		$st  = sp_book_series_state( $svc );
 		$pos = array_search( (int) $s['id'], array_map( 'intval', array_column( $st['all'], 'id' ) ), true );
-		$btn = '<span class="event-series-label">Class ' . ( (int) $pos + 1 ) . ' of ' . count( $st['all'] ) . '</span>';
+		$cnt = count( $st['all'] );
+		$btn = $cnt > 1 ? '<span class="event-series-label">' . ( (int) $pos + 1 ) . ' of ' . $cnt . '</span>' : '';
 		if ( ! $st['started'] && $st['lead'] ) $btn .= sp_book_button_html( $st['lead'], $svc );
 		$at  = strrpos( $html, '</div>' );
 		return $at === false ? $html . $btn : substr( $html, 0, $at ) . $btn . substr( $html, $at );
@@ -336,7 +349,7 @@ function sp_book_series_page_html( array $svc, array $price ): string {
 	$out .= '<ul class="event-booking-list">';
 	foreach ( $st['sessions'] as $i => $s ) {
 		$out .= '<li class="event-booking-row"><span class="event-booking-when">' . esc_html( sp_book_session_when( $s ) ) . '</span>'
-			. ( $n > 1 ? '<span class="event-series-label">Class ' . ( $i + 1 ) . ' of ' . $n . '</span>' : '' ) . '</li>';
+			. ( $n > 1 ? '<span class="event-series-label">' . ( $i + 1 ) . ' of ' . $n . '</span>' : '' ) . '</li>';
 	}
 	$out .= '</ul>';
 	if ( $st['started'] ) {
@@ -381,13 +394,15 @@ function sp_book_ajax_seats_public(): void {
 			if ( ! isset( $series[ $sid ] ) ) $series[ $sid ] = sp_book_series_state( [ 'id' => $sid ] );
 			$st   = $series[ $sid ];
 			$open = $r['svc_status'] === 'active' && $r['status'] === 'scheduled' && ! $st['started'] && $st['lead'];
-			$out[ (int) $r['id'] ] = [ 'left' => $open ? $st['left'] : 0, 'open' => (bool) $open ];
+			$out[ (int) $r['id'] ] = [ 'left' => $open ? $st['left'] : 0, 'open' => (bool) $open, 'waitlist' => ! empty( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['waitlist'] ) ];
 			continue;
 		}
 		[ $earliest, $latest ] = sp_book_policy_bounds( [ 'lead_time_min' => $r['lead_time_min'], 'max_advance_days' => $r['max_advance_days'] ] );
 		$start = sp_book_utc_ts( (string) $r['starts_at'] );
 		$open  = $r['status'] === 'scheduled' && $r['svc_status'] === 'active' && $start >= $earliest && $start <= $latest;
-		$out[ (int) $r['id'] ] = [ 'left' => $open ? max( 0, (int) $r['capacity'] - (int) $r['seats_taken'] ) : 0, 'open' => $open ];
+		$out[ (int) $r['id'] ] = [ 'left' => $open ? max( 0, (int) $r['capacity'] - (int) $r['seats_taken'] ) : 0, 'open' => $open, 'waitlist' => ! empty( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['waitlist'] ) ];
+		// Not open yet (past the "days ahead" window): the button says when, not "Full".
+		if ( ! $open && $start > $latest ) $out[ (int) $r['id'] ]['opens'] = wp_date( 'M j', $start - (int) $r['max_advance_days'] * DAY_IN_SECONDS );
 	}
 	wp_send_json_success( $out );
 }
@@ -431,6 +446,18 @@ function sp_book_ajax_reserve_public(): void {
 	if ( $name === '' || ! is_email( $email ) ) wp_send_json_error( [ 'message' => 'Please enter your name and a valid email address.' ] );
 
 	$s = sp_book_get_session( $id );
+
+	// The offering's agreements: the SERVER decides which are needed, never the dialog.
+	$agreed = [ 'list' => [], 'name' => '' ];
+	if ( function_exists( 'sp_book_service_agreements' ) ) {
+		$agreed = sp_store_agreements_verify(
+			sp_book_service_agreements( (int) $s['service_id'] ),
+			array_map( 'intval', explode( ',', (string) ( $_POST['agree'] ?? '' ) ) ),
+			(string) wp_unslash( $_POST['sign_name'] ?? '' )
+		);
+		if ( is_wp_error( $agreed ) ) wp_send_json_error( [ 'message' => $agreed->get_error_message() ] );
+	}
+
 	$booking = sp_book_claim( [
 		'service_id'     => (int) $s['service_id'],
 		'session_id'     => $id,
@@ -451,6 +478,7 @@ function sp_book_ajax_reserve_public(): void {
 	}
 
 	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
+	if ( $agreed['list'] ) sp_store_agreements_record( 0, $agreed, (int) $booking['id'] );
 	if ( function_exists( 'sp_book_notify_created' ) ) sp_book_notify_created( $booking );
 	if ( function_exists( 'site_pulse_log' ) ) site_pulse_log( 'booking_web_reserved', sprintf( 'Website booking %s: %s × %d (%s)', $booking['code'], $info['title'], $seats, $name ) );
 

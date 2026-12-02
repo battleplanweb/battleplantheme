@@ -523,7 +523,7 @@ if ( $is_god ) {
 $printPage .= '<aside class="sp-sidebar" id="sp-sidebar">';
 
 // Sidebar Header — logo image (header_logo_url) OR icon + app name text, then a "powered by" attribution line
-$printPage .=   '<div class="sp-header-grid sp-sidebar-header">';
+$printPage .=   '<div class="sp-sidebar-header">';
 $printPage .=     '<div class="sp-sidebar-brand">';
 // The logo links to the public website (not Site Pulse) in a new tab.
 $sp_site_link = '<a class="sp-site-link" href="' . esc_url( home_url( '/' ) ) . '" target="_blank" rel="noopener" title="Open the website in a new tab">';
@@ -701,7 +701,7 @@ $printPage .=   '<div class="sp-mobile-header-bar">';
 $printPage .=     '<button type="button" class="unique sp-hamburger" id="sp-hamburger" aria-label="Open menu">' . $svg( $icons['menu'] ) . '</button>';
 $printPage .=     '<div class="sp-mobile-header-actions" id="sp-mobile-header-actions"></div>';
 $printPage .=   '</div>';
-// Second row: the LOGO at the top of the page; once scrolled (JS adds .sp-scrolled) it swaps to the
+// Second row: the LOGO at the top of the page; once scrolled (JS adds .is-scrolled) it swaps to the
 // current PAGE TITLE so you always know where you are. Title text is kept in sync by JS.
 $printPage .=   '<div class="sp-mobile-headline">';
 $printPage .=     '<div class="sp-mobile-brand">';
@@ -771,9 +771,14 @@ $sp_sort = function ( $id, $options, $selected = '', $aria = 'Sort' ) use ( $svg
 	return $html . '</select>' . $svg( $icons['chevron'] ) . '</label>';
 };
 
-$sp_crumb = function ( $parent, $current ) {
-	return '<div class="sp-crumb"><div class="sp-crumb-parent">' . esc_html( $parent )
-		. '</div><h2 class="sp-crumb-current">' . esc_html( $current ) . '</h2></div>';
+// An older screen's page head: the section as the eyebrow, the page as the title, optional buttons on
+// the right and an optional lead line (a <p class="sp-page-head__lead">) under the title. spSyncPageHeads() keeps both words in step with the menu.
+$sp_head = function ( $parent, $current, $actions = '', $lead = '' ) {
+	$out  = '<div class="sp-page-head sp-page-head-panel" data-sp-title="' . esc_attr( $current ) . '">';
+	$out .= $parent !== '' ? '<div class="sp-page-head__eyebrow">' . esc_html( $parent ) . '</div>' : '';
+	$h1   = '<h1 class="sp-page-head__title">' . esc_html( $current ) . '</h1>';
+	$out .= $actions !== '' ? '<div class="sp-page-head__row">' . $h1 . '<div class="sp-page-head__actions">' . $actions . '</div></div>' : $h1;
+	return $out . $lead . '</div>';
 };
 
 // Dashboard Panel — "Your day": a summary (next up, counts, shortcuts) above the user's sections.
@@ -990,10 +995,10 @@ if ( $sp_can_submit_any ) {
 // Review Reports Panel
 if ( $cap_view_other_reports ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-reports-review">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><div class="sp-crumb"><div class="sp-crumb-parent">Reports</div><h2 class="sp-crumb-current" id="sp-review-title">GM Reports</h2></div></div>';
+	$printPage .=   '<div class="sp-page-head sp-page-head-panel" data-sp-title="GM Reports" data-sp-list-view><div class="sp-page-head__eyebrow">Reports</div><h1 class="sp-page-head__title" id="sp-review-title">GM Reports</h1></div>';
 	// One Filter button (location + dates in its sheet), like every other screen. The row hides with the
-	// list while a report is open (.sp-report-filters).
-	$printPage .=   '<div class="sp-toolbar sp-report-filters"><button type="button" class="unique sp-filter" data-sp-review-list-filters>' . $svg( $icons['sliders'] ) . ' <span data-sp-review-list-filters-label>Filter</span> ' . $svg( $icons['chevron'] ) . '</button></div>';
+	// list while a report is open (.sp-toolbar-filters).
+	$printPage .=   '<div class="sp-toolbar sp-toolbar-filters"><button type="button" class="unique sp-filter" data-sp-review-list-filters>' . $svg( $icons['sliders'] ) . ' <span data-sp-review-list-filters-label>Filter</span> ' . $svg( $icons['chevron'] ) . '</button></div>';
 	$printPage .=   '<div hidden data-sp-review-list-filter-holder>';
 	$printPage .=     '<label class="sp-field" data-sp-filter-field><span class="sp-field__label">Location</span><select id="sp-review-filter-location" class="sp-select"><option value="">All Locations</option></select></label>';
 	$printPage .=     '<label class="sp-field" data-sp-filter-field><span class="sp-field__label">From</span><input type="date" id="sp-review-filter-start" class="sp-input"></label>';
@@ -1097,10 +1102,7 @@ if ( in_array( 'view_notes', $caps, true ) ) {
 // AI Assistant Panel — company-voiced AI chat (role + brand voice). Loads lazily on first open.
 if ( in_array( 'use_ai_assistant', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-ai-assistant">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>' . esc_html( $sp_ai_name ) . '</h2>';
-	$printPage .=     '<button type="button" class="unique sp-btn" id="sp-ai-new">New chat</button>';
-	$printPage .=   '</div>';
-	$printPage .=   '<p class="sp-help-text" style="margin:0 0 12px">Pick a role, then ask for what you need. Responses are written in your company\'s voice (Settings → AI Prompts).</p>';
+	$printPage .=   $sp_head( '', $sp_ai_name, '<button type="button" class="unique sp-btn" id="sp-ai-new">New chat</button>', '<p class="sp-page-head__lead">Pick a role, then ask for what you need. Responses are written in your company\'s voice (Settings → AI Prompts).</p>' );
 	$printPage .=   '<div class="sp-toolbar">';
 	$printPage .=     '<label class="sp-field-label" for="sp-ai-role">Role</label>';
 	$printPage .=     '<select id="sp-ai-role" class="sp-select"></select>';
@@ -1117,10 +1119,7 @@ if ( in_array( 'use_ai_assistant', $caps ) ) {
 // Ask AI Panel — question → AI investigates the permitted data → report. Runs step by step from JS.
 if ( $sp_ask_visible ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-ask-ai">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Ask AI</h2>';
-	$printPage .=     '<button type="button" class="unique sp-btn" id="sp-ask-new">New question</button>';
-	$printPage .=   '</div>';
-	$printPage .=   '<p class="sp-help-text sp-ask-intro">Ask anything about your company&#039;s data — reviews, comment cards, customer emails, manager reports, action items, expenses and mileage. The AI reads the actual records, not just keywords, and writes you a report. Bigger questions take a minute or two.</p>';
+	$printPage .=   $sp_head( '', 'Ask AI', '<button type="button" class="unique sp-btn" id="sp-ask-new">New question</button>', '<p class="sp-page-head__lead sp-ask-intro">Ask anything about your company&#039;s data — reviews, comment cards, customer emails, manager reports, action items, expenses and mileage. The AI reads the actual records, not just keywords, and writes you a report. Bigger questions take a minute or two.</p>' );
 	$printPage .=   '<div class="sp-ask-layout">';
 	$printPage .=     '<div class="sp-ask-main">';
 	$printPage .=       '<form class="sp-ask-composer" id="sp-ask-form">';
@@ -1144,7 +1143,7 @@ if ( $sp_ask_visible ) {
 // generated for imported reports. Gated by import_data.
 if ( $cap_import ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-import-reports">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Import Past Reports</h2></div>';
+	$printPage .=   $sp_head( '', 'Import Past Reports' );
 	$printPage .=   '<div class="sp-notice sp-notice--block"><div>First <strong>choose which report</strong> you\'re importing, then upload past copies of it (PDF, CSV, or image — JPG/PNG, one report per file). Claude reads each file and fills in that report\'s fields. Review the detected person, location and dates below, correct anything, then save. <strong>No action items are created</strong> for imported reports. <em>Location is optional — leave it blank for reports that aren\'t tied to a store.</em></div></div>';
 	$printPage .=   '<label class="sp-field sp-field__label sp-import-tpl"><span>Which report are you importing?</span><select class="sp-select" id="sp-import-template"><option value="0">Loading…</option></select></label>';
 	$printPage .=   '<div class="sp-import-drop is-locked" id="sp-import-drop">';
@@ -1153,7 +1152,7 @@ if ( $cap_import ) {
 	$printPage .=     '<span class="sp-import-hint">…or drop files here</span>';
 	$printPage .=   '</div>';
 	$printPage .=   '<div class="sp-stack" id="sp-import-list"></div>';
-	$printPage .=   '<div class="sp-import-actions" id="sp-import-actions" hidden>';
+	$printPage .=   '<div class="sp-actions sp-actions--form" id="sp-import-actions" hidden>';
 	$printPage .=     '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-import-save-all">Save All Checked Reports</button>';
 	$printPage .=   '</div>';
 	$printPage .= '</section>';
@@ -1164,7 +1163,7 @@ if ( $cap_import ) {
 // card" notification is fired for imported cards. Gated by import_data + the Surveys module being on.
 if ( $cap_import_cards ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-import-cards">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Import Comment Cards</h2></div>';
+	$printPage .=   $sp_head( '', 'Import Comment Cards' );
 	$printPage .=   '<div class="sp-notice sp-notice--block"><div>Upload photos or scans of <strong>customer comment cards</strong> (JPG, PNG, or PDF — one card per file). Claude reads each card and fills in the <strong>star ratings, contact info, visit date, and comments</strong>. Review the detected info below, set the <strong>location</strong>, correct anything, then save. Cards are added to <strong>Reviews → Surveys</strong>; <strong>no notification</strong> is sent.</div></div>';
 	$printPage .=   '<div class="sp-import-drop" id="sp-card-import-drop">';
 	$printPage .=     '<input type="file" id="sp-card-import-files" accept=".jpg,.jpeg,.jpe,.jfif,.png,.pdf,image/jpeg,image/png,application/pdf" multiple hidden>';
@@ -1172,7 +1171,7 @@ if ( $cap_import_cards ) {
 	$printPage .=     '<span class="sp-import-hint">…or drop files here</span>';
 	$printPage .=   '</div>';
 	$printPage .=   '<div class="sp-stack" id="sp-card-import-list"></div>';
-	$printPage .=   '<div class="sp-import-actions" id="sp-card-import-actions" hidden>';
+	$printPage .=   '<div class="sp-actions sp-actions--form" id="sp-card-import-actions" hidden>';
 	$printPage .=     '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-card-import-save-all">Save All Checked Cards</button>';
 	$printPage .=   '</div>';
 	$printPage .= '</section>';
@@ -1223,7 +1222,7 @@ if ( $cap_x_mileage ) {
 // to the legs of the days you logged trips. Review the matches, then apply.
 if ( $cap_x_tolls ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-mileage-tolls">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Expense Report','Tolls' ) . '</div>';
+	$printPage .=   $sp_head( 'Expense Report','Tolls' );
 	$printPage .=   '<div class="sp-notice sp-notice--block"><div>Upload the CSV or Excel (.xlsx) export from your toll account (e.g. NTTA). We only look at the days you logged a trip — charges on any other date are ignored. AI matches each toll to a leg of that day\'s route; you review before anything is added.</div></div>';
 	$printPage .=   '<div class="sp-toolbar" id="sp-toll-toolbar">';
 	$printPage .=     '<div class="sp-toolbar">';
@@ -1243,7 +1242,7 @@ if ( $cap_x_tolls ) {
 // Mileage Map Panel (reached from the Mileage screen's Map button — shares the mileage capability).
 if ( $cap_x_mileage ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-mileage-map">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Expense Report','Mileage Map' ) . '</div>';
+	$printPage .=   $sp_head( 'Expense Report','Mileage Map' );
 	$printPage .=   '<div class="sp-toolbar" id="sp-mileage-map-toolbar">';
 	$printPage .=     '<div class="sp-toolbar">';
 	$printPage .=       '<select id="sp-mileage-map-category" class="sp-select"><option value="">All categories</option></select>';
@@ -1293,7 +1292,7 @@ if ( $cap_x_travel ) {
 // Approve Reports queue (supervisors) — submitted expense reports routed to this approver. Data lazy-loads.
 if ( $cap_x_approve ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-approve-expense">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Expense Report','Approve Reports' ) . '</div>';
+	$printPage .=   $sp_head( 'Expense Report','Approve Reports' );
 	$printPage .=   '<div class="sp-notice sp-notice--block"><div>Expense reports your team has submitted. Open one to review it, then Approve (emails it to accounting) or send it back.</div></div>';
 	$printPage .=   '<div class="sp-approve-content" id="sp-approve-content"></div>';
 	$printPage .=   '<div class="sp-approve-detail" id="sp-approve-detail" hidden></div>';
@@ -1303,7 +1302,7 @@ if ( $cap_x_approve ) {
 // Approved Reports archive — every approved expense report (special view capability). Data lazy-loads.
 if ( $cap_x_archive ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-approved-expense">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Expense Report','Accounting' ) . '</div>';
+	$printPage .=   $sp_head( 'Expense Report','Accounting' );
 	$printPage .=   '<div class="sp-notice sp-notice--block"><div>The archive of approved expense reports. Filter by date, then open the frozen PDF that was sent to accounting.</div></div>';
 	$printPage .=   '<div class="sp-toolbar sp-period-toolbar" id="sp-approved-toolbar">';
 	$printPage .=     '<div class="sp-toolbar">';
@@ -1321,7 +1320,7 @@ if ( $cap_x_archive ) {
 // reviews are ranked into. The editor renders client-side; data loads lazily on activation.
 if ( in_array( 'manage_reviews', $caps ) && ! $is_review_hub ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-review-settings">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Reviews' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Reviews' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-review-settings-content"><div class="sp-loading"></div></div>';
 	$printPage .= '</section>';
 }
@@ -1655,7 +1654,7 @@ if ( $cap_content ) {
 if ( $cap_schedules ) {
 	// Standard group breadcrumb; the current-view label (.sp-crumb-current) is swapped by JS per child.
 	$printPage .= '<section class="sp-panel" id="sp-panel-schedules">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Shift Scheduling', 'Claim OT' ) . '</div>';
+	$printPage .=   $sp_head( 'Shift Scheduling', 'Claim OT' );
 	$printPage .=   sp_schedules_panel_html();
 	$printPage .= '</section>';
 }
@@ -1666,9 +1665,9 @@ if ( $cap_schedules ) {
 --------------------------------------------------------------*/
 if ( $cap_cc_customers ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-customer-connect-customers">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Customers</h2></div>';
-	$printPage .=   '<div class="sp-dir-searchrow">';
-	$printPage .=     '<input type="search" id="sp-cc-cust-search" class="sp-input sp-dir-search" placeholder="Search name, phone, or email…">';
+	$printPage .=   $sp_head( '', 'Customers' );
+	$printPage .=   '<div class="sp-toolbar sp-toolbar-search">';
+	$printPage .=     '<input type="search" id="sp-cc-cust-search" class="sp-input" placeholder="Search name, phone, or email…">';
 	$printPage .=     '<button type="button" class="unique sp-btn" id="sp-cc-cust-clear">Clear</button>';
 	$printPage .=   '</div>';
 	$printPage .=   '<div class="sp-dir-count" id="sp-cc-cust-count"></div>';
@@ -1677,9 +1676,9 @@ if ( $cap_cc_customers ) {
 }
 if ( $cap_cc_send ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-customer-connect-send">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Send Notification</h2></div>';
+	$printPage .=   $sp_head( '', 'Send Notification' );
 	$printPage .=   '<div id="sp-cc-send-notice"></div>';
-	$printPage .=   '<div class="sp-card sp-cc-send-card"><div class="sp-card-body">';
+	$printPage .=   '<div class="sp-card sp-cc-send-card"><div class="sp-stack sp-stack--sm">';
 	$printPage .=     '<div class="sp-form-group"><label for="sp-cc-audience">Send to</label>';
 	$printPage .=       '<select id="sp-cc-audience" class="sp-select"><option value="">Loading…</option></select></div>';
 	$printPage .=     '<div class="sp-form-group"><label for="sp-cc-title">Title</label>';
@@ -1697,7 +1696,7 @@ if ( $cap_cc_send ) {
 }
 if ( $cap_cc_schedule ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-customer-connect-schedule">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header"><h2>Scheduling Requests</h2></div>';
+	$printPage .=   $sp_head( '', 'Scheduling Requests' );
 	$printPage .=   '<div id="sp-cc-schedule-list"><div class="sp-loading"></div></div>';
 	$printPage .= '</section>';
 }
@@ -1902,7 +1901,7 @@ $printPage .= '</div></section>';
 
 if ( $cap_store_settings || $cap_store_products ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-store">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Store' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Store' );
 	$printPage .=   $sp_book_tripwire;
 	$printPage .=   '<div id="sp-store-settings"><div class="sp-loading"></div></div>';
 	$printPage .= '</section>';
@@ -1911,7 +1910,7 @@ if ( $cap_store_settings || $cap_store_products ) {
 // (memberships, agreements, downloads). Same settings endpoint as Store, the other half of the fields.
 if ( $cap_store_settings ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-ecommerce">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'E-Commerce' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'E-Commerce' );
 	$printPage .=   $sp_book_tripwire;
 	$printPage .=   '<div id="sp-ecom-settings"><div class="sp-loading"></div></div>';
 	$printPage .= '</section>';
@@ -2088,7 +2087,7 @@ if ( $cap_book_services || in_array( 'manage_booking_settings', $caps ) ) {
 
 if ( $cap_book_services || in_array( 'manage_booking_settings', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-booking">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Booking' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Booking' );
 	$printPage .=   '<div id="sp-book-admin-notice"></div>';
 
 
@@ -2168,11 +2167,7 @@ if ( $cap_forms_area ) {
 		$sp_form_label = $sp_cat_data['label'];
 		$sp_subs       = $sp_cat_data['children'];   // [subKey => subLabel] for this repository
 		$printPage .= '<section class="sp-panel sp-forms-panel" id="sp-panel-forms-' . esc_attr( $sp_cat ) . '" data-forms-cat="' . esc_attr( $sp_cat ) . '">';
-		$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Forms', $sp_form_label );
-		if ( $cap_upload_forms ) {
-			$printPage .= '<button type="button" class="unique sp-btn sp-btn--primary sp-forms-upload-btn">+ Upload Form</button>';
-		}
-		$printPage .=   '</div>';
+		$printPage .=   $sp_head( 'Forms', $sp_form_label, $cap_upload_forms ? '<button type="button" class="unique sp-btn sp-btn--primary sp-forms-upload-btn">+ Upload Form</button>' : '' );
 		// Sub-folder filter chips — only when this repository has sub-folders.
 		if ( $sp_subs ) {
 			$printPage .= '<div class="sp-forms-subchips" data-forms-subchips>';
@@ -2238,7 +2233,7 @@ if ( $cap_forms_area ) {
 	// "All" — every repository's forms in one searchable list (read-only; locate-and-open). The
 	// big search box filters titles live; a Repository column shows where each form lives.
 	$printPage .= '<section class="sp-panel sp-forms-panel sp-forms-all" id="sp-panel-forms-all" data-forms-cat="all">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Forms', 'All' ) . '</div>';
+	$printPage .=   $sp_head( 'Forms', 'All' );
 	$printPage .=   '<div class="sp-toolbar sp-toolbar--end sp-forms-toolbar-all">';
 	$printPage .=     '<button type="button" class="unique sp-btn sp-forms-download-selected" disabled>Download selected</button>';
 	if ( $cap_upload_forms ) {
@@ -2275,7 +2270,7 @@ if ( $cap_forms_area ) {
 // Settings → Forms — manage the repositories (add / rename / delete). Content built by JS.
 if ( in_array( 'manage_form_repositories', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-forms">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Forms' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Forms' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-forms-content"></div>';
 	$printPage .= '</section>';
 }
@@ -2283,43 +2278,43 @@ if ( in_array( 'manage_form_repositories', $caps ) ) {
 // Admin Panels
 if ( in_array( 'manage_users', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-users">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Users' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Users' );
 	$printPage .=   '<div class="sp-admin-content sp-stack" id="sp-admin-users-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_roles', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-tiers">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Roles' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Roles' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-tiers-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_locations', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-locations">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Home Bases' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Home Bases' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-locations-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_templates', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-templates">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Reports' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Reports' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-templates-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_settings', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-settings">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Site Defaults' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Site Defaults' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-settings-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_settings', $caps ) && ( $cap_cc_customers || $cap_cc_send || $cap_cc_schedule ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-customer-connect">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Customer Connect' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Customer Connect' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-customer-connect-content"><div class="sp-loading"></div></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_ai_prompts', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-ai-prompts">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'AI Prompts' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'AI Prompts' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-ai-prompts-content"></div>';
 	// AI Assistant name + roles live in this same tab (below the review-reply prompts).
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-ai-roles-content"><div class="sp-loading"></div></div>';
@@ -2327,31 +2322,31 @@ if ( in_array( 'manage_ai_prompts', $caps ) ) {
 }
 { // everyone — personal notification choices (+ app-wide switches for god / System Admin)
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-notifications">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Notifications' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Notifications' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-notifications-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_api_keys', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-apikeys">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'API Keys' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'API Keys' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-apikeys-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'view_activity_log', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-activity">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Activity Log' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Activity Log' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-activity-content"></div>';
 	$printPage .= '</section>';
 }
 if ( $is_superadmin ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-modules">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Modules' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Modules' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-modules-content"></div>';
 	$printPage .= '</section>';
 }
 if ( in_array( 'manage_mileage', $caps ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-mileage">';
-	$printPage .=   '<div class="sp-header-grid sp-panel-header">' . $sp_crumb( 'Settings', 'Expense Reports' ) . '</div>';
+	$printPage .=   $sp_head( 'Settings', 'Expense Reports' );
 	$printPage .=   '<div class="sp-admin-content" id="sp-admin-mileage-content"></div>';
 	$printPage .= '</section>';
 }

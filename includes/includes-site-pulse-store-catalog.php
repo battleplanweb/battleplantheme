@@ -607,6 +607,8 @@ function sp_store_save_variant( array $data ) {
 
 	sp_store_flush_variant_cache( $product_id );
 	sp_store_refresh_sort_meta( $product_id );
+	// Saving can make a sold-out option buyable (Count stock switched off, backorders allowed).
+	if ( $id && function_exists( 'sp_waitlist_check' ) ) sp_waitlist_check( 'product', (int) $id );
 
 	return $id ?: new WP_Error( 'sp_store_save_failed', 'Could not save that variant.' );
 }
@@ -736,6 +738,7 @@ function sp_store_release_stock( int $variant_id, int $qty ): bool {
 	) );
 
 	sp_store_flush_variant_cache();
+	if ( function_exists( 'sp_waitlist_check' ) ) sp_waitlist_check( 'product', $variant_id );   // a sold-out option may be back
 	return false !== $ok;
 }
 
@@ -781,6 +784,7 @@ function sp_store_adjust_stock( int $variant_id, int $delta, string $reason = 'm
 	] );
 
 	sp_store_flush_variant_cache();
+	if ( $delta > 0 && function_exists( 'sp_waitlist_check' ) ) sp_waitlist_check( 'product', $variant_id );   // restocked: tell the waitlist
 	return true;
 }
 

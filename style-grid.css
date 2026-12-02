@@ -1931,7 +1931,9 @@ figure.col-inner {
 	.align-left.size-quarter-f,
 	.align-right.size-quarter-f,
 	.align-left.size-quarter-s,
-	.align-right.size-quarter-s {
+	.align-right.size-quarter-s,
+	.align-left.size-thumbnail,
+	.align-right.size-thumbnail {
 		width:                                                    calc(45% - var(--measure-base));
 		max-width: calc(45% - var(--measure-base));	}
 

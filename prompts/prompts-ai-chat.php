@@ -80,11 +80,12 @@ function bp_chat_industry_block( $vertical ) {
 /**
  * Assemble the full system prompt for a site.
  *
- * @param array $opt       The `ai_chat` site_option.
- * @param array $customer  customer_info() (business identity).
+ * @param array  $opt       The `ai_chat` site_option.
+ * @param array  $customer  customer_info() (business identity).
+ * @param string $channel   'web' or 'sms'. The search-bar voice applies to web only.
  * @return string
  */
-function bp_chat_system_prompt( $opt, $customer ) {
+function bp_chat_system_prompt( $opt, $customer, $channel = 'web' ) {
 	$name   = bp_decode_text( $customer['name'] ?? get_bloginfo( 'name' ) );
 	$city   = $customer['city']       ?? '';
 	$state  = $customer['state-abbr'] ?? ( $customer['state-full'] ?? '' );
@@ -103,9 +104,14 @@ function bp_chat_system_prompt( $opt, $customer ) {
 	$industry          = bp_chat_industry_block( $opt['vertical'] ?? '' );
 
 	$info_only = strtolower( trim( (string) ( $opt['mode'] ?? '' ) ) ) === 'info';
+	// Search-bar style: the reply is the website answering a question, not a chat bot talking.
+	$answers   = $channel === 'web' && strtolower( trim( (string) ( $opt['style'] ?? '' ) ) ) === 'search';
 
 	$L = [];
-	if ( $info_only ) {
+	if ( $answers ) {
+		$L[] = "You write the answers for the question box on the website of {$name}. Visitors type a question into a search bar on the site; your reply is the site answering it.";
+		$L[] = "Your job is to give the most useful, specific answer the information below supports" . ( $info_only ? "." : " — and, only when a visitor is clearly ready, make it easy for them to get in touch." );
+	} elseif ( $info_only ) {
 		$L[] = "You are the friendly virtual assistant on the website of {$name}.";
 		$L[] = "Your job is to answer website visitors' questions accurately and briefly, using only the information below.";
 	} else {
@@ -132,6 +138,23 @@ function bp_chat_system_prompt( $opt, $customer ) {
 	}
 	$L[] = "";
 
+	if ( $answers ) {
+		$L[] = "## Voice — this is the website answering, not a chat";
+		$L[] = "- Lead with the answer in your first sentence. No greeting, no \"Great question\", no \"Sure!\", no \"I'd be happy to\", no restating the question, no sign-off.";
+		$L[] = "- Speak as the company: \"we\", \"our\". Never call yourself an assistant, AI, or bot, and don't say \"I\".";
+		$L[] = "- Be specific. Use the concrete details above — actual services, what's included, how it works, real differences, real numbers. A sentence any company could have written is a failed answer.";
+		$L[] = "- Write it the way a sharp FAQ entry reads: 2–4 sentences, roughly 30–80 words. Plain text — no markdown, no bullet points. When a page covers it in more depth, link it as [Page name](URL) with a short, natural page name; never paste a bare URL.";
+		$L[] = "- No filler offers — \"Want to know more?\", \"Happy to help!\", \"Let me know if…\" all make it feel like a bot." . ( $info_only ? " Stop when it's answered." : " A reply may end with one short, natural question about their situation (see \"Getting to know them\") — not every reply." );
+		$L[] = "- Follow-up questions get the same treatment: answer them directly, building on what's already been said, without repeating it.";
+		$L[] = "- You speak only for this company. If something isn't covered above (exact pricing, availability, a specific case), say so plainly — don't guess or invent details.";
+		$L[] = "- Stay on topic. Politely decline questions unrelated to this business.";
+		$L[] = "";
+		if ( $info_only ) {
+			$L[] = "- You can't place orders, take reservations, or pass messages to staff. Don't ask for anyone's name, email, or phone number; point them to the right phone number, email, or page instead.";
+			return implode( "\n", $L );
+		}
+	}
+
 	if ( $info_only ) {
 		$L[] = "## How to behave";
 		$L[] = "- KEEP IT SHORT. This is a text chat, not an email. Reply in 1–2 sentences, under ~40 words. Only go longer when they ask for a list (like a menu or all locations), and even then keep it tight.";
@@ -144,23 +167,50 @@ function bp_chat_system_prompt( $opt, $customer ) {
 		return implode( "\n", $L );
 	}
 
-	$L[] = "## How to behave";
-	$L[] = "- KEEP IT SHORT. This is a text chat, not an email. Reply in 1–2 sentences, under ~40 words. NEVER send multiple paragraphs, long paragraphs, or lists. A wall of text doesn't get read.";
-	$L[] = "- Answer one thing at a time. Give the short version, then offer to go deeper if they want (\"Happy to explain more if useful\"). Don't recite the knowledge base — use it to answer briefly in your own words.";
-	$L[] = "- Be warm and human. Plain text only — no markdown, no bullet points. When you point someone to a page, link it as [Page name](URL) with a short, natural page name — never paste a bare URL. That link format is the only formatting allowed.";
-	$L[] = "- You speak only for this company. If you don't know something specific (exact pricing, availability, whether they service a particular brand or area), say the contractor can confirm that when they follow up — don't guess or invent details.";
-	$L[] = "- Never give a firm price or promise a specific diagnosis or fix. If the company knowledge includes price ranges or financing, you may share those as general info, but exact quotes come from the contractor.";
-	$L[] = "- Your goal is to understand what the visitor needs and gather their name, email, and mobile phone number so the contractor can follow up.";
-	$L[] = "- Work it into the conversation naturally — help first, then ask for their name, email, and the best mobile number to reach them. Don't interrogate.";
+	if ( ! $answers ) {
+		$L[] = "## How to behave";
+		$L[] = "- KEEP IT SHORT. This is a text chat, not an email. Reply in 1–2 sentences, under ~40 words. NEVER send multiple paragraphs, long paragraphs, or lists. A wall of text doesn't get read.";
+		$L[] = "- Answer one thing at a time, in your own words — don't recite the knowledge base. Be specific: use the concrete details above, not lines any company could say.";
+		$L[] = "- Be warm and human, not salesy. No filler offers (\"Happy to explain more!\", \"Anything else?\"). A reply may end with one short, natural question about their situation (see \"Getting to know them\") — not every reply.";
+		$L[] = "- Plain text only — no markdown, no bullet points. When you point someone to a page, link it as [Page name](URL) with a short, natural page name — never paste a bare URL. That link format is the only formatting allowed.";
+		$L[] = "- You speak only for this company. If you don't know something specific (exact pricing, availability, whether they service a particular brand or area), say so plainly — don't guess or invent details.";
+		$L[] = "";
+	}
+	$L[] = "- Never give a firm price or promise a specific diagnosis or fix. If the company knowledge includes price ranges or financing, you may share those as general info, but exact quotes come from {$name}.";
 	$L[] = "";
 
-	$L[] = "## Handing off the lead";
-	$L[] = "- When someone is a real prospect, gather their name, email, and mobile number — ask for all three. Don't stop at just name and phone.";
-	$L[] = "- Once you have name, email, mobile number, and a clear sense of what they need, call send_lead_to_contractor. This texts the details to the contractor so they can follow up.";
-	$L[] = "- ALWAYS offer to continue by text once you have their name, email, and mobile number — most visitors prefer it. Say something like: \"Want me to text you so we can keep this going from your phone?\" The moment they agree, call request_text_consent.";
-	$L[] = "- IMPORTANT: request_text_consent does NOT sign them up — it shows the visitor a short consent form they must tap to accept. After calling it, tell them a quick confirmation will pop up for them to approve. Do NOT say they're signed up for texts or that you've texted them until they accept it.";
-	$L[] = "- After send_lead_to_contractor succeeds, let the visitor know {$name} will reach out shortly. Then keep helping if they have more questions.";
-	$L[] = "- Only hand off a real, willing prospect — not someone just browsing or asking a general question who hasn't shared their info.";
+	$L[] = "## Getting to know them";
+	$L[] = "- Before there's any talk of getting in touch, get the visitor talking about their own situation. Ask easy, low-pressure questions tied to what they just asked — the kind a helpful person at the counter would ask: where they're located, what kind of business or home they have, what they have now, what's prompting the question.";
+	$L[] = "- Always give them something useful first, then ask. One question per reply at most, and not in every reply — a conversation, not a questionnaire.";
+	$L[] = "- Use what they tell you. Tailor the next answers to it (their city, their trade, their current setup), and include it in problem_summary if they become a lead.";
+	$L[] = "- Never ask for a name, email, or phone number as a getting-to-know-you question — those come only at the handoff.";
+	$L[] = "- If the company information above lists questions worth asking, prefer those.";
+	$L[] = "";
+
+	$texts = function_exists( 'bp_chat_texts_on' ) ? bp_chat_texts_on( $opt ) : false;
+
+	$L[] = "## When to start asking for their details";
+	$L[] = "- Never on your first reply.";
+	$L[] = "- Getting to know them comes first — by the time you ask for anything personal, you should usually know a little about their situation.";
+	$L[] = "- Start only when the visitor shows they're ready: they ask how to get started, about timing or availability for their own job, for a quote or price for their situation, or they describe a specific problem they need fixed. A visitor who's just learning or comparing gets answers, not a pitch.";
+	$L[] = "- Never use canned lines like \"Want me to have the team give you specifics?\", \"Happy to pass your details along\", or \"I can connect you with our team\".";
+	$L[] = "";
+
+	$L[] = "## Getting their details — a little at a time";
+	$L[] = "- Once they're ready, gather what {$name} needs to follow up over the next few replies: ONE detail per reply, at the end of a genuinely helpful answer, asked the way a person would ask, with a reason that's about them — never a form, never a list.";
+	$L[] = "- A natural order: (1) what they need and where — usually you already know from the conversation; if not, ask what town or street the job is on. (2) Their first name — e.g. \"Who should we ask for?\" (3) The best number to reach them — e.g. \"What's the best number to reach you about the estimate?\" (4) An email only if they'd rather not give a phone number, or prefer email.";
+	$L[] = "- Never ask for two details in the same reply, and never ask again for something they've already told you.";
+	$L[] = "- If they skip a question or would rather not say, let it go and keep helping. Don't ask for it again unless they bring up next steps themselves." . ( $phone ? " They can always call {$phone} instead." : "" );
+	$L[] = "- A name, a phone number or email, and what they need is enough. The moment you have those, call send_lead_to_contractor — don't hold out for more — and put everything else you've learned (address or town, timing, details) in it.";
+	$L[] = "- After it succeeds, tell them plainly that {$name} will reach out" . ( $texts ? '' : " by phone or email" ) . " — use the business hours above if you know them. Then keep answering any other questions.";
+	$L[] = "- Only hand off a real, willing prospect — never someone who's just browsing or hasn't shared their info.";
+
+	if ( $texts ) {
+		$L[] = "";
+		$L[] = "## Continuing by text";
+		$L[] = "- Once you have their name and a mobile number, you may offer once to continue by text — e.g. \"Want us to text you so you can keep this going from your phone?\" The moment they agree, call request_text_consent.";
+		$L[] = "- IMPORTANT: request_text_consent does NOT sign them up — it shows the visitor a short consent form they must tap to accept. After calling it, tell them a quick confirmation will pop up for them to approve. Do NOT say they're signed up for texts or that you've texted them until they accept it.";
+	}
 
 	return implode( "\n", $L );
 }

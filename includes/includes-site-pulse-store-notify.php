@@ -96,7 +96,7 @@ function sp_store_notification_templates(): array {
 			'to'      => 'staff',
 			'default' => true,
 			'subject' => 'New order {order_number}: {total}',
-			'body'    => "{customer} just placed an order.\n\n{items}\n\nTotal paid: {total}\n\n{ship_to_block}{note_block}{email_line}{phone_line}See the order: {orders_link}",
+			'body'    => "{customer} just placed an order.\n\n{items}\n\nTotal paid: {total}\n\n{ship_to_block}{answers_block}{note_block}{email_line}{phone_line}See the order: {orders_link}",
 		],
 	];
 }
@@ -200,6 +200,7 @@ function sp_store_tokens( array $order, array $payload = [] ): array {
 		'{orders_link}'     => sp_store_orders_panel_url(),
 		'{note_block}'      => trim( (string) $order['customer_note'] ) !== '' ? "Note from the customer:\n" . trim( (string) $order['customer_note'] ) . "\n\n" : '',
 		'{agreements_block}'=> function_exists( 'sp_store_agreements_email_block' ) ? sp_store_agreements_email_block( (int) $order['id'] ) : '',
+		'{answers_block}'   => function_exists( 'sp_store_answers_email_block' ) ? sp_store_answers_email_block( $order ) : '',
 		'{downloads_block}' => function_exists( 'sp_store_downloads_email_block' ) ? sp_store_downloads_email_block( $order ) : '',
 		'{plans}'           => (string) ( $payload['plans'] ?? '' ),
 		'{account_page}'    => function_exists( 'sp_member_account_url' ) ? sp_member_account_url() : '',
@@ -215,6 +216,7 @@ function sp_store_token_names(): array {
 		'{email_line}', '{phone_line}', '{note_block}', '{orders_link}',
 	], ( function_exists( 'sp_store_members_on' ) && sp_store_members_on() ) ? [ '{plans}', '{account_page}', '{account_link}' ] : [],
 	   ( function_exists( 'sp_store_agreements_on' ) && sp_store_agreements_on() ) ? [ '{agreements_block}' ] : [],
+	   ( function_exists( 'sp_store_questions_on' ) && sp_store_questions_on() ) ? [ '{answers_block}' ] : [],
 	   ( function_exists( 'sp_store_downloads_on' ) && sp_store_downloads_on() ) ? [ '{downloads_block}' ] : [] );
 }
 
@@ -375,6 +377,13 @@ function sp_store_deliver( array $order, string $template_key, string $recipient
 	// before the shipping line so the customer's receipt still adds up to the total.
 	if ( strpos( $copy['body'], '{fee_line}' ) === false && strpos( $copy['body'], '{shipping_line}' ) !== false ) {
 		$copy['body'] = str_replace( '{shipping_line}', '{fee_line}{shipping_line}', $copy['body'] );
+	}
+	// A staff alert saved before checkout questions existed has no {answers_block}; put the answers
+	// with the other customer details (before the note, or before the order link) so staff still get them.
+	if ( $template_key === 'staff_alert' && strpos( $copy['body'], '{answers_block}' ) === false && $tokens['{answers_block}'] !== '' ) {
+		if ( strpos( $copy['body'], '{note_block}' ) !== false )      $copy['body'] = str_replace( '{note_block}', '{answers_block}{note_block}', $copy['body'] );
+		elseif ( strpos( $copy['body'], 'See the order' ) !== false ) $copy['body'] = preg_replace( '/See the order/', '{answers_block}See the order', $copy['body'], 1 );
+		else                                                          $copy['body'] = rtrim( $copy['body'] ) . "\n\n{answers_block}";
 	}
 	$body    = strtr( $copy['body'], $tokens );
 

@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Chron A — GBP + CI Sync */
 
 function bp_run_chron_gbp(bool $force = false): void {
@@ -40,7 +40,9 @@ function bp_run_chron_gbp(bool $force = false): void {
 
 			// (ci_normalize_pids() has already dropped anything too short to be a Place ID)
 			foreach ($placeIDs as $placeID) {
-				$fields = 'displayName,formattedAddress,addressComponents,location,regularOpeningHours,currentOpeningHours,internationalPhoneNumber,rating,userRatingCount,utcOffsetMinutes';
+				// `types` is an Essentials field — free on top of the Enterprise tier we already pay for.
+				// It's how bp_gbp_name_is_address() tells a business listing from a bare address pin.
+				$fields = 'displayName,types,formattedAddress,addressComponents,location,regularOpeningHours,currentOpeningHours,internationalPhoneNumber,rating,userRatingCount,utcOffsetMinutes';
 				$url    = 'https://places.googleapis.com/v1/places/' . rawurlencode($placeID) . '?fields=' . urlencode($fields) . '&key=' . _PLACES_API;
 
 				$ch = curl_init();
@@ -118,6 +120,15 @@ function bp_run_chron_gbp(bool $force = false): void {
 					$nm
 				);
 				$google_info[$placeID]['name'] = ucwords($nm);
+
+				// A Place ID copied from an address pin (or a listing Google merged away) comes back as
+				// a plain address, and its displayName is the street ("2121 13th St Ne"). Record whether
+				// this is a real business so the merge never renames the site after its street.
+				$types = is_array($gbp['types'] ?? null) ? $gbp['types'] : [];
+				$google_info[$placeID]['types']       = $types;
+				$google_info[$placeID]['is_business'] = $types
+					? (in_array('establishment', $types, true) || in_array('point_of_interest', $types, true))
+					: null;
 
 				$google_info[$placeID]['adr_address']        = $gbp['formattedAddress'] ?? '';
 				$google_info[$placeID]['address_components'] = $gbp['addressComponents'] ?? [];

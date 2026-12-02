@@ -227,10 +227,13 @@ function sp_content_shortcodes( string $text ): array {
  * A text block as editor HTML: each shortcode becomes a locked chip carrying only its index. Text
  * with no block-level markup gets paragraphs, so its line breaks survive a visual editor.
  */
-function sp_content_to_editor( string $text ): string {
+function sp_content_to_editor( string $text, bool $plain = false ): string {
 	$codes = sp_content_shortcodes( $text );
 	$i = 0;
 	$html = $codes ? preg_replace_callback( '/' . get_shortcode_regex() . '/s', static function ( $m ) use ( &$i ) {
+		// [side-by-side] stays as text: the editor shows it as a row of its images (spRteToEditor) and
+		// hands the shortcode back on save. The index still counts it, so later chips map correctly.
+		if ( $m[2] === 'side-by-side' ) { $i++; return $m[0]; }
 		$label = sp_content_chip_label( $m );
 		// <code>, not <span>: the dashboard's markUniqueSpans() rewrites spans.
 		return '<code class="sp-wc-chip" contenteditable="false" data-sc="' . ( $i++ ) . '">' . esc_html( $label ) . '</code>';
@@ -238,6 +241,9 @@ function sp_content_to_editor( string $text ): string {
 
 	if ( ! preg_match( '#<(p|div|h[1-6]|ul|ol|table|blockquote|figure)[\s>]#i', $html ) && trim( $html ) !== '' ) {
 		$html = wpautop( trim( $html ) );
+	} elseif ( $plain ) {
+		// A plain post saved in the clean format (bare paragraphs between headings): paragraphs back.
+		$html = sp_markup_for_editor( $html );
 	}
 	return $html;
 }
@@ -287,7 +293,7 @@ function sp_content_area_for_editor( string $raw ): array {
 	$blocks = [];
 	foreach ( sp_content_split( $raw ) as $i => $seg ) {
 		if ( ! isset( $seg['text'] ) ) continue;
-		$blocks[] = [ 'i' => $i, 'label' => $seg['label'], 'html' => sp_content_to_editor( $seg['text'] ) ];
+		$blocks[] = [ 'i' => $i, 'label' => $seg['label'], 'html' => sp_content_to_editor( $seg['text'], ! sp_content_is_layout( $raw ) ) ];
 	}
 	return [ 'layout' => sp_content_is_layout( $raw ), 'blocks' => $blocks ];
 }
@@ -432,6 +438,10 @@ function sp_content_ajax_get(): void {
 		'excerpt'     => $post ? (string) $post->post_excerpt : '',
 		'has_excerpt' => post_type_supports( $type, 'excerpt' ) && $type === 'post',
 		'has_photo'   => post_type_supports( $type, 'thumbnail' ),
+		// Header image: the full-screen hero at the top of the page (#wrapper-top). Not on pages, which
+		// use Page Top there.
+		'has_header'  => $type !== 'page',
+		'header'      => $post && ( $hid = bp_header_image_id( $post->ID ) ) ? [ 'id' => $hid, 'url' => (string) wp_get_attachment_image_url( $hid, 'medium' ) ] : null,
 		'photo'       => $thumb_id ? [ 'id' => $thumb_id, 'url' => (string) wp_get_attachment_image_url( $thumb_id, 'medium' ) ] : null,
 		'categories'  => $cats,
 		'cats'        => $post && $cats ? array_map( 'intval', wp_get_post_categories( $post->ID ) ) : [],
@@ -491,6 +501,11 @@ function sp_content_ajax_save(): void {
 		'post_title'  => $title,
 		'post_status' => $want,
 	];
+	// A plain post (not a framework layout page) gets its markup tidied and its headings set for SEO
+	// (includes-site-pulse-markup.php). Layout pages keep their [txt] blocks exactly as edited.
+	if ( array_key_exists( 'content', $new ) && ! sp_content_is_layout( $areas['content'] ?? '' ) && ! sp_content_is_layout( $new['content'] ) ) {
+		$new['content'] = sp_markup_clean_for_save( $new['content'], (string) ( $areas['content'] ?? '' ) );
+	}
 	if ( array_key_exists( 'content', $new ) ) $fields['post_content'] = $new['content'];
 	if ( isset( $_POST['excerpt'] ) && post_type_supports( $type, 'excerpt' ) ) $fields['post_excerpt'] = sanitize_textarea_field( wp_unslash( $_POST['excerpt'] ) );
 
@@ -511,6 +526,7 @@ function sp_content_ajax_save(): void {
 	}
 
 	// Photo: only this post's own, or an unattached upload this person just made.
+	$old_imgs = [ (int) get_post_thumbnail_id( $id ), bp_header_image_id( $id ) ];
 	if ( isset( $_POST['photo_id'] ) && post_type_supports( $type, 'thumbnail' ) ) {
 		$photo = (int) $_POST['photo_id'];
 		if ( ! $photo ) {
@@ -527,6 +543,19 @@ function sp_content_ajax_save(): void {
 			}
 		}
 	}
+
+	// Header image: same ownership rule as the photo. None = no hero.
+	if ( isset( $_POST['header_id'] ) && $type !== 'page' ) {
+		$hid = (int) $_POST['header_id'];
+		$att = $hid ? get_post( $hid ) : null;
+		$ok  = $att && $att->post_type === 'attachment' && wp_attachment_is_image( $hid ) && (
+			(int) $att->post_parent === $id || bp_header_image_id( $id ) === $hid ||
+			( (int) $att->post_parent === 0 && (int) $att->post_author === $me )
+		);
+		bp_set_header_image( $id, $ok ? $hid : 0 );
+	}
+	// The image it replaced, and any other uploads tried in the editor, leave the media library (if unused).
+	bp_media_settle_uploads( $id, [ (int) get_post_thumbnail_id( $id ), bp_header_image_id( $id ) ], $old_imgs, $me, ! $post );
 
 	if ( isset( $_POST['cats'] ) && is_object_in_taxonomy( $type, 'category' ) ) {
 		$cats = array_values( array_filter( array_map( 'intval', (array) json_decode( wp_unslash( (string) $_POST['cats'] ), true ) ) ) );
@@ -571,6 +600,8 @@ function sp_content_ajax_trash(): void {
 
 // One photo → an unattached media-library image; saving the post makes it the featured image.
 add_action( 'wp_ajax_site_pulse_content_upload', 'sp_content_ajax_upload' );
+// Header images use the same handler; bp_upload_max_side() gives this action 1920px.
+add_action( 'wp_ajax_site_pulse_content_header_upload', 'sp_content_ajax_upload' );
 function sp_content_ajax_upload(): void {
 	[ $me, $type ] = sp_content_gate( sanitize_key( $_POST['type'] ?? '' ) );
 	if ( ! sp_content_can_create( $me, $type ) ) wp_send_json_error( [ 'message' => 'You can&rsquo;t add photos.' ] );
@@ -583,6 +614,7 @@ function sp_content_ajax_upload(): void {
 	$check = wp_check_filetype_and_ext( $file['tmp_name'], (string) $file['name'] );
 	if ( empty( $check['type'] ) || strpos( (string) $check['type'], 'image/' ) !== 0 ) wp_send_json_error( [ 'message' => 'That file is not a valid image.' ] );
 
+	$for = (int) ( $_POST['post_id'] ?? 0 );   // the post being edited (0 = a new one)
 	$_REQUEST['post_id'] = 0;
 	require_once ABSPATH . 'wp-admin/includes/file.php';
 	require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -599,6 +631,7 @@ function sp_content_ajax_upload(): void {
 	], $moved['file'] );
 	if ( is_wp_error( $aid ) || ! $aid ) wp_send_json_error( [ 'message' => 'Could not save the photo.' ] );
 	wp_update_attachment_metadata( $aid, wp_generate_attachment_metadata( $aid, $moved['file'] ) );
+	bp_media_mark_pending( (int) $aid, $for );   // until a save keeps it (bp_media_settle_uploads)
 
 	wp_send_json_success( [ 'id' => (int) $aid, 'url' => (string) ( wp_get_attachment_image_url( $aid, 'medium' ) ?: $moved['url'] ) ] );
 }

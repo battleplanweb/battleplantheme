@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design Functions: Chron Helpers
  *
  * Shared helper functions used across chron files.
@@ -102,9 +102,39 @@ function bp_get_google_access_token(array $credentials, array $scopes): ?string 
 # GBP vs CI Diff + Notify
 --------------------------------------------------------------*/
 
+/**
+ * True when the GBP record's "name" is really an address: the Place ID points at an address
+ * pin, not the business listing, so Google's displayName is the street ("2121 13th St Ne").
+ * Two checks:
+ *  - `is_business` === false: the place's `types` has no establishment / point_of_interest
+ *    (set at fetch time by Chron A; null on records fetched before `types` was requested).
+ *  - The name matches the street, or the start of the formatted address. This one works on
+ *    old stored records too, so affected sites heal on the next customer_info save, no API call.
+ */
+function bp_gbp_name_is_address(array $gbp): bool {
+	if (($gbp['is_business'] ?? null) === false) return true;
+
+	$squash = fn($v) => preg_replace('/[^a-z0-9]/', '', strtolower((string)$v));
+	$name   = $squash($gbp['name'] ?? '');
+	if ($name === '') return false;
+
+	foreach (['street', 'street_line1'] as $k) {
+		if ($name === $squash($gbp[$k] ?? '')) return true;
+	}
+
+	// formattedAddress = "2121 13th St NE, Jamestown, ND 58401, USA": compare its first part.
+	$adr = (string) ($gbp['adr_address'] ?? '');
+	return $adr !== '' && $name === $squash(strtok($adr, ','));
+}
+
 function gbp_diff_vs_ci_and_notify(array $ci, array $google_info, array $placeIDs): void {
 	$primePID    = $placeIDs[0] ?? null;
 	$gbp_primary = $primePID ? ($google_info[$primePID] ?? []) : [];
+
+	// An address-type Place ID: don't report its street as a "name" difference. Report the
+	// Place ID itself, since it's what needs fixing (the merge already keeps the site's name).
+	$pidIsAddress = $gbp_primary && bp_gbp_name_is_address($gbp_primary);
+	if ($pidIsAddress) unset($gbp_primary['name']);
 
 	$norm = fn($v, $mode) => match ($mode) {
 		'str'   => strtolower(trim(preg_replace('/\s+/', ' ', (string)$v))),
@@ -126,6 +156,15 @@ function gbp_diff_vs_ci_and_notify(array $ci, array $google_info, array $placeID
 		$diffs['phone_full'] = [
 			'current' => trim(($ci['area'] ?? '') . ' ' . ($ci['phone'] ?? '')),
 			'gbp'     => trim(($gbp_primary['area'] ?? '') . ' ' . ($gbp_primary['phone'] ?? '')),
+		];
+	}
+
+	if ($pidIsAddress) {
+		$diffs['place_id'] = [
+			'current' => $primePID . ' resolves to an ADDRESS, not a business listing (Google name: "'
+			           . ($google_info[$primePID]['name'] ?? '') . '"). Site name kept. Replace the pid '
+			           . 'with the business\'s own Place ID (search the business name, not the address).',
+			'gbp'     => implode(', ', (array)($google_info[$primePID]['types'] ?? [])) ?: '(types not fetched yet)',
 		];
 	}
 
@@ -161,6 +200,10 @@ function ci_merge_gbp_into_ci(array $ci, array $gbp_primary, bool $pid_sync): ar
 		'street' => 'street', 'city' => 'city', 'state-abbr' => 'state-abbr',
 		'state-full' => 'state-full', 'zip' => 'zip', 'lat' => 'lat', 'long' => 'long',
 	];
+
+	// Never take the name from an address-type Place ID: it's the street, and with pid-sync on it
+	// renamed the site (Site Title = "2121 13th St Ne"). gbp_diff_vs_ci_and_notify() reports it.
+	if (bp_gbp_name_is_address($gbp_primary)) unset($map['name']);
 
 	$diffs = [];
 	$new   = $ci;

@@ -843,9 +843,19 @@ function bp_audit_copy_schema(): array {
 /**
  * One proofread call. Returns [ by_url => [url => findings[]], dropped, usage ] or WP_Error. Every
  * finding's quote is checked against the page's actual text in code — a quote Claude can't point to
- * on the page is dropped, so a reported mistake is always really there.
+ * on the page is dropped, so a reported mistake is always really there. The scheduled (chron) run
+ * sends the same request through the Message Batches API instead: bp_audit_copy_payload() to submit,
+ * bp_audit_copy_parse() to read the reply.
  */
 function bp_audit_copy_review( array $batch ) {
+	$p   = bp_audit_copy_payload( $batch );
+	$raw = bp_audit_ai_call( $p['system'], $p['messages'][0]['content'][0]['text'], [], 6000, bp_audit_copy_schema(), BP_AUDIT_COPY_MODEL );
+	if ( is_wp_error( $raw ) ) return $raw;
+	return bp_audit_copy_parse( $batch, (string) $raw );
+}
+
+/** The proofread request (Messages body) for a batch of pages. */
+function bp_audit_copy_payload( array $batch ): array {
 	$system = "You are a meticulous copy editor proofreading a small local-service business's website for "
 		. "the owner. Read every word of each page and report REAL mistakes only:\n"
 		. "- typo: misspellings, wrong word (their/there, emanate for eminent), doubled words.\n"
@@ -895,9 +905,11 @@ function bp_audit_copy_review( array $batch ) {
 			. "\n=== TOP SEARCH QUERIES (90 days): " . ( $q ? implode( '; ', $q ) : 'no data' )
 			. "\n=== COPY" . ( $b['truncated'] ? ' (cut off at ' . (int) BP_AUDIT_COPY_WORDS . ' words)' : '' ) . ":\n" . $b['text'];
 	}
+	return bp_audit_ai_payload( $system, $user, [], 6000, bp_audit_copy_schema(), BP_AUDIT_COPY_MODEL );
+}
 
-	$raw = bp_audit_ai_call( $system, $user, [], 6000, bp_audit_copy_schema(), BP_AUDIT_COPY_MODEL );
-	if ( is_wp_error( $raw ) ) return $raw;
+/** Claude's proofread reply → [ by_url, seo, dropped, usage ] or WP_Error. Quotes are verified against the page text. */
+function bp_audit_copy_parse( array $batch, string $raw ) {
 	$usage = (array) ( $GLOBALS['bp_audit_last_usage'] ?? [] );
 
 	$json = preg_replace( '/^```(?:json)?\s*|\s*```$/', '', trim( (string) $raw ) );
@@ -3670,6 +3682,32 @@ function bp_audit_run_step() {
 		$state['step'] = $advance( $step );
 		bp_audit_run_save( $state );
 
+	} elseif ( 'copy' === $step && ! empty( $state['auto'] ) ) {
+		// Scheduled run (driven by bot visits, so there's no reply to hide a slow call behind): each group
+		// of pages goes to Claude as a Message Batch, and a later visit collects the reply.
+		$job = (array) ( $state['copy_job'] ?? [] );
+		if ( ! $job ) {
+			$batch = bp_audit_copy_next_batch( $state );
+			if ( $batch ) {
+				$id = bp_audit_batch_submit( bp_audit_copy_payload( $batch ) );
+				if ( is_wp_error( $id ) ) bp_audit_copy_store( $state, $batch, $id );
+				else $state['copy_job'] = [ 'id' => $id, 'at' => time(), 'batch' => $batch ];
+			}
+		} else {
+			$msg = bp_audit_batch_check( (string) $job['id'] );
+			if ( null === $msg && time() - (int) $job['at'] > DAY_IN_SECONDS ) $msg = new WP_Error( 'bp_audit_batch_stale', 'Proofread batch never finished.' );
+			if ( null !== $msg ) {
+				$raw = is_wp_error( $msg ) ? $msg : bp_audit_ai_read( $msg, 6000 );
+				bp_audit_copy_store( $state, (array) $job['batch'], is_wp_error( $raw ) ? $raw : bp_audit_copy_parse( (array) $job['batch'], (string) $raw ) );
+				unset( $state['copy_job'] );
+			}
+		}
+		if ( empty( $state['copy_job'] ) && empty( $state['copy_queue'] ) && isset( $state['copy_eligible'] ) ) $state['step'] = $advance( $step );
+		bp_audit_run_save( $state );
+		if ( 'copy' === $state['step'] ) {
+			return [ 'done' => false, 'step' => $step, 'label' => sprintf( 'Proofreading — %d done, %d to go', (int) ( $state['copy_done'] ?? 0 ), count( (array) ( $state['copy_queue'] ?? [] ) ) ), 'progress' => $progress( $step ) ];
+		}
+
 	} elseif ( 'copy' === $step ) {
 		// Fetch the next batch here (fast), proofread it after the reply (slow).
 		$batch = bp_audit_copy_next_batch( $state );
@@ -3777,6 +3815,91 @@ function bp_audit_run_step() {
 		'label'    => $steps[ $next ] ?? $next,
 		'progress' => $progress( $next ),
 	];
+}
+
+/*--------------------------------------------------------------
+# Scheduled audits — every site, every BP_AUDIT_AUTO_DAYS, driven by the nightly chron
+#
+# Chron F (functions-chron.php) calls bp_audit_auto_tick() on wp_loaded (after init, so post types and
+# taxonomies exist). Each bot visit runs ONE step of the same runner the Run Audit button uses, so a
+# run takes a few hours of ordinary bot traffic — fine for a once-every-60-days job, and no single
+# request comes near WP Engine's limits. Both Claude steps (proofread + final review) go through the
+# Message Batches API on this path. A site's first scheduled audit lands on a day spread across the
+# cycle (by domain), so the fleet doesn't all audit the same night. Any finished audit — manual or
+# scheduled — restarts the site's clock. Auto Fix is never applied by a scheduled run.
+#
+# Off switches: define( 'BP_AUDIT_AUTO', false ) or add_filter( 'bp_audit_auto', '__return_false' ).
+# Staging/development installs and sites without an Anthropic key never run it.
+--------------------------------------------------------------*/
+
+if ( ! defined( 'BP_AUDIT_AUTO_DAYS' ) ) define( 'BP_AUDIT_AUTO_DAYS', 60 );
+
+function bp_audit_auto_enabled(): bool {
+	if ( defined( 'BP_AUDIT_AUTO' ) && ! BP_AUDIT_AUTO ) return false;
+	if ( function_exists( 'wp_get_environment_type' ) && 'production' !== wp_get_environment_type() ) return false;
+	if ( '' === bp_audit_ai_key() ) return false;
+	return (bool) apply_filters( 'bp_audit_auto', true );
+}
+
+/** When this site's next scheduled audit is due (timestamp). */
+function bp_audit_auto_next(): int {
+	$first = (int) get_option( 'bp_audit_auto_first', 0 );
+	if ( ! $first ) {
+		$slot  = crc32( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) % max( 1, (int) BP_AUDIT_AUTO_DAYS );
+		$first = time() + $slot * DAY_IN_SECONDS;
+		update_option( 'bp_audit_auto_first', $first, false );
+	}
+	$last = (int) get_option( 'bp_audit_time', 0 );
+	return max( $first, $last ? $last + (int) BP_AUDIT_AUTO_DAYS * DAY_IN_SECONDS : 0 );
+}
+
+/** One scheduled-audit step. Returns a short status (for logs and the CLI). */
+function bp_audit_auto_tick(): string {
+	$run = bp_audit_run_state();
+	if ( $run && empty( $run['auto'] ) ) {
+		// Someone's manual run. Leave it — unless it was abandoned days ago.
+		if ( time() - (int) ( $run['started'] ?? 0 ) < 2 * DAY_IN_SECONDS ) return 'manual run in progress';
+		delete_option( 'bp_site_audit_run' );
+		$run = [];
+	}
+	if ( ! $run ) {
+		delete_option( 'bp_audit_auto_active' );
+		if ( ! bp_audit_auto_enabled() ) return 'disabled';
+		if ( time() < bp_audit_auto_next() ) return 'not due until ' . wp_date( 'M j, Y', bp_audit_auto_next() );
+		$run = bp_audit_run_start();
+		$run['auto'] = true;
+		bp_audit_run_save( $run );
+		update_option( 'bp_audit_auto_active', time(), false );
+		error_log( 'bp_audit_auto: started scheduled audit for ' . home_url( '/' ) );
+	}
+
+	// A run that can't finish in 4 days (site down, API failing) is dropped and retried in a week,
+	// rather than retrying — and paying — forever.
+	$give_up = static function ( string $why ) {
+		delete_option( 'bp_site_audit_run' );
+		delete_option( 'bp_audit_auto_active' );
+		update_option( 'bp_audit_auto_first', time() + 7 * DAY_IN_SECONDS, false );
+		error_log( 'bp_audit_auto: gave up on ' . home_url( '/' ) . ' — ' . $why . '; retrying in 7 days' );
+		return 'gave up: ' . $why;
+	};
+	if ( time() - (int) ( $run['started'] ?? time() ) > 4 * DAY_IN_SECONDS ) return $give_up( 'still unfinished after 4 days' );
+
+	$res = bp_audit_run_step();
+	if ( ! empty( $res['error'] ) ) {
+		$st = bp_audit_run_state();
+		if ( ! $st ) return $give_up( (string) $res['error'] );
+		$st['auto_errors'] = (int) ( $st['auto_errors'] ?? 0 ) + 1;
+		if ( $st['auto_errors'] >= 3 ) return $give_up( (string) $res['error'] );
+		bp_audit_run_save( $st ); // keep the run; the next visit retries the failed step
+		error_log( 'bp_audit_auto: step failed (' . $st['auto_errors'] . '/3) — ' . $res['error'] );
+		return 'step failed: ' . $res['error'];
+	}
+	if ( ! empty( $res['done'] ) ) {
+		delete_option( 'bp_audit_auto_active' );
+		error_log( 'bp_audit_auto: finished scheduled audit for ' . home_url( '/' ) );
+		return 'done';
+	}
+	return (string) ( $res['label'] ?? 'working' );
 }
 
 /** The final Claude call in one process (WP-CLI — no time limit): prompt → reply → stored report. Report or WP_Error. */
@@ -4530,7 +4653,10 @@ function bp_audit_ajax_fix(): void {
 # Email — the whole report, with every proposed fix
 --------------------------------------------------------------*/
 
-if ( ! defined( 'BP_AUDIT_EMAIL' ) ) define( 'BP_AUDIT_EMAIL', defined( 'BP_EMAIL_RECIPIENT' ) ? BP_EMAIL_RECIPIENT : 'gguttenfelder@gmail.com' );
+// Who gets the audit email. Never hard-code an address here — this file ships to every client site.
+// Set BP_AUDIT_EMAIL (or BP_EMAIL_RECIPIENT) in wp-config.php, or use the bp_audit_email_to filter;
+// with neither, no email is sent and the report is still in the journal.
+if ( ! defined( 'BP_AUDIT_EMAIL' ) ) define( 'BP_AUDIT_EMAIL', defined( 'BP_EMAIL_RECIPIENT' ) ? BP_EMAIL_RECIPIENT : '' );
 
 /** Nested data → readable nested list ("google_index" → "Google index"). Shared by the journal and the email. */
 function bp_audit_tree_html( $data, int $depth = 0 ): string {

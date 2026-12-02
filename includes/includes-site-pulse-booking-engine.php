@@ -482,6 +482,17 @@ function sp_book_policy_bounds( array $service, bool $ignore = false ): array {
 }
 
 /**
+ * A date that's on the schedule but past the "days ahead" window: the message saying when booking
+ * opens ("Booking for this event will begin on February 7, 2027."), or '' when $start is inside the
+ * window. Shown instead of the full label, which read as sold out.
+ */
+function sp_book_opens_message( array $service, int $start ): string {
+	$days = (int) $service['max_advance_days'];
+	if ( $start <= time() + $days * DAY_IN_SECONDS ) return '';
+	return 'Booking for this event will begin on ' . wp_date( 'F j, Y', $start - $days * DAY_IN_SECONDS ) . '.';
+}
+
+/**
  * APPOINTMENT MODE — lay a grid over each free window.
  *
  * The grid is aligned to the START OF EACH WINDOW, not to the top of the hour:
@@ -767,7 +778,7 @@ function sp_book_claim( array $args ) {
 		'intake'         => isset( $args['intake'] ) ? wp_json_encode( $args['intake'] ) : null,
 		'pass_id'        => (int) ( $args['pass_id'] ?? 0 ),
 		'party_size'     => max( 1, (int) ( $args['party_size'] ?? 1 ) ),
-		'price_cents'    => (int) ( $args['price_cents'] ?? $service['price_cents'] ),
+		'price_cents'    => (int) ( $args['price_cents'] ?? ( function_exists( 'sp_book_service_price_cents' ) ? sp_book_service_price_cents( $service ) : $service['price_cents'] ) ),
 		'deposit_cents'  => (int) ( $args['deposit_cents'] ?? $service['deposit_cents'] ),
 		'currency'       => (string) $service['currency'],
 		'created_by'     => (int) ( $args['created_by'] ?? 0 ),
@@ -995,6 +1006,11 @@ function sp_book_claim_timed( array $service, array $base, array $args, string $
 		$max    = max( $min, (int) $service['max_units'] );
 		$units  = max( $min, min( (int) ( $args['units'] ?? $min ), $max ) );
 		$end_ts = $start_ts + $units * DAY_IN_SECONDS;
+		// Per-night pricing multiplies; 'total' (All Inclusive) is one price for the whole stay.
+		// A caller that set its own price (a Store checkout total) is left alone.
+		if ( ! array_key_exists( 'price_cents', $args ) && (string) ( $service['price_mode'] ?? '' ) !== 'total' ) {
+			$base['price_cents'] = (int) $service['price_cents'] * $units;
+		}
 	} else {
 		$units  = 1;
 		$end_ts = $start_ts + max( 1, (int) $service['duration_min'] ) * 60;
@@ -1199,6 +1215,7 @@ function sp_book_release( int $booking_id, string $status, int $by_user = 0, str
 			 SET seats_taken = GREATEST(0, seats_taken - %d), updated_at = %s WHERE id = %d",
 			max( 1, (int) $booking['party_size'] ), $now, (int) $booking['session_id']
 		) );
+		if ( function_exists( 'sp_waitlist_check_session' ) ) sp_waitlist_check_session( (int) $booking['session_id'] );   // a full date may have room
 	}
 
 	// Anything still queued for a booking that is no longer happening must not send.

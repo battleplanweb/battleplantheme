@@ -348,7 +348,8 @@ function sp_store_product_for_editor( int $id ): array {
 		'id'          => $id,
 		'title'       => $post ? (string) $post->post_title : '',
 		'status'      => $post ? ( $post->post_status === 'publish' ? 'publish' : 'draft' ) : 'publish',   // a new product starts For Sale (was Hidden until 2026-11-21)
-		'content'     => $post ? (string) $post->post_content : '',
+		// Paragraphs back for the visual editor; block-editor content is passed through untouched.
+		'content'     => $post ? ( has_blocks( $post->post_content ) ? (string) $post->post_content : sp_markup_for_editor( (string) $post->post_content ) ) : '',
 		'menu_order'  => $post ? (int) $post->menu_order : 0,
 		'categories'  => is_wp_error( $terms ) ? [] : array_map( 'intval', $terms ),
 		'tags'        => is_wp_error( $tags ) ? [] : array_map( 'intval', $tags ),
@@ -357,6 +358,7 @@ function sp_store_product_for_editor( int $id ): array {
 		'gallery'     => $gallery,
 		'ships'       => $id ? sp_store_product_ships( $id ) : true,
 		'kind'        => sp_store_product_kind( $id ),
+		'waitlist'    => $id && function_exists( 'sp_waitlist_product_on' ) ? sp_waitlist_product_on( $id ) : false,
 		'seo_title'   => $id && defined( 'BP_SEO_TITLE' ) ? (string) get_post_meta( $id, BP_SEO_TITLE, true ) : '',
 		'seo_desc'    => $id && defined( 'BP_SEO_DESC' ) ? (string) get_post_meta( $id, BP_SEO_DESC, true ) : '',
 		'url'         => $id ? (string) get_permalink( $id ) : '',
@@ -647,6 +649,12 @@ function sp_store_save_product_from_site_pulse( array $data, int $user_id ) {
 		update_post_meta( $id, '_sp_store_kind', $data['kind'] );
 	}
 
+	// "Offer a waitlist when sold out" (includes-site-pulse-waitlist.php).
+	if ( array_key_exists( 'waitlist', $data ) ) {
+		if ( $data['waitlist'] ) update_post_meta( $id, '_sp_store_waitlist', '1' );
+		else                     delete_post_meta( $id, '_sp_store_waitlist' );
+	}
+
 	// The first photo doubles as the Featured Image, so cards, search results and
 	// social shares all show the same picture as the product page.
 	if ( $gallery ) set_post_thumbnail( $id, (int) $gallery[0]['id'] );
@@ -810,13 +818,15 @@ function sp_store_ajax_product_save(): void {
 		'id'         => (int) ( $_POST['id'] ?? 0 ),
 		'title'      => wp_unslash( (string) ( $_POST['title'] ?? '' ) ),
 		'status'     => sanitize_key( (string) ( $_POST['status'] ?? 'draft' ) ),
-		'content'    => wp_unslash( (string) ( $_POST['content'] ?? '' ) ),
+		// Tidy markup + SEO headings (includes-site-pulse-markup.php); unchanged text is kept as saved.
+		'content'    => sp_markup_clean_for_save( wp_unslash( (string) ( $_POST['content'] ?? '' ) ), ! empty( $_POST['id'] ) ? (string) get_post_field( 'post_content', (int) $_POST['id'] ) : '' ),
 		'menu_order' => (int) ( $_POST['menu_order'] ?? 0 ),
 		'categories' => $json( 'categories' ),
 		'tags'       => isset( $_POST['tags'] ) ? $json( 'tags' ) : null,
 		'seo_title'  => wp_unslash( (string) ( $_POST['seo_title'] ?? '' ) ),
 		'seo_desc'   => wp_unslash( (string) ( $_POST['seo_desc'] ?? '' ) ),
 		'ships'      => ! empty( $_POST['ships'] ),
+		'waitlist'   => ! empty( $_POST['waitlist'] ),
 		'kind'       => sanitize_key( (string) ( $_POST['kind'] ?? '' ) ),
 		'options'    => $json( 'options' ),
 		'variants'   => $json( 'variants' ),

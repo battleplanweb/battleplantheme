@@ -36,14 +36,16 @@ add_shortcode( 'product-overview', 'battleplan_product_overview' );
 function battleplan_product_overview( $atts, $content = null ) {
 	$a = shortcode_atts( array( 'type'=>'', ), $atts );
 	$type = esc_attr($a['type']);
-	$brands = array('amana', 'american standard', 'bryant', 'carrier', 'comfortmaker', 'lennox', 'lg', 'mitsubishi', 'rheem', 'ruud', 'tempstar', 'trane', 'york');
-	$file = 'generic';
+	$dir   = get_template_directory().'/elements/element-product-overview-';
+	$file  = 'generic';
+	$words = preg_split( '/\s+/', strtolower( trim( $a['type'] ) ), -1, PREG_SPLIT_NO_EMPTY );
 
-	foreach( $brands as $brand ) :
-		if (strpos($type, $brand) !== false) $file = str_replace( ' ', '-', $brand );
-	endforeach;
+	for ( $n = count( $words ); $n > 0; $n-- ) :
+		$slug = sanitize_title( implode( ' ', array_slice( $words, 0, $n ) ) );
+		if ( $slug && is_file( $dir.$slug.'.php' ) ) : $file = $slug; break; endif;
+	endfor;
 
-	include(get_template_directory().'/elements/element-product-overview-'.$file.'.php');
+	include( $dir.$file.'.php' );
 
 	if (is_file( $_SERVER['DOCUMENT_ROOT'].'/wp-content/uploads/'.$pic.'.webp' ) ) : $pic = $pic.".webp";
 	elseif (is_file( $_SERVER['DOCUMENT_ROOT'].'/wp-content/uploads/'.$pic.'.jpg' ) ) : $pic = $pic.".jpg";

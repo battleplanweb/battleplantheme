@@ -1,4 +1,4 @@
-<?php /*** The template for displaying search results pages */
+<?php defined( 'ABSPATH' ) || exit; /*** The template for displaying search results pages */
 
 get_header(); ?>
 

@@ -56,6 +56,13 @@ function sp_book_service_opts( array $service ): array {
 		'event_id'   => (int) ( $meta['event_id'] ?? 0 ),
 		// SERIES: one price buys a seat in every date (a 4-week class). Off = each date is booked on its own.
 		'series'     => ! empty( $meta['series'] ),
+		// EVENT: a dated offering selling slots, always bought whole (runs as a series). Priced per
+		// day or all inclusive by price_mode; see sp_book_service_price_cents().
+		'event'      => ! empty( $meta['event'] ),
+		// WAITLIST: when a date (or the whole series) is full, the website offers to join a waitlist.
+		'waitlist'   => ! empty( $meta['waitlist'] ),
+		// AGREEMENTS: the Store agreement ids a customer accepts to book (includes-site-pulse-store-agreements.php).
+		'agreements' => array_values( array_filter( array_map( 'intval', (array) ( $meta['agreements'] ?? [] ) ) ) ),
 	];
 }
 
@@ -71,13 +78,26 @@ function sp_book_service_set_opts( int $service_id, array $opts ): void {
 }
 
 /**
+ * The full price of one seat. An Event is always bought whole (a slot on every day); priced per day
+ * (price_mode 'night', the default) its price is multiplied by its upcoming days, all inclusive
+ * ('total') it is the price as entered. Everything else is the price as entered.
+ */
+function sp_book_service_price_cents( array $service ): int {
+	$cents = (int) ( $service['price_cents'] ?? 0 );
+	if ( ! $cents || ( $service['mode'] ?? '' ) !== 'session' || ! sp_book_service_opts( $service )['event'] ) return $cents;
+	if ( (string) ( $service['price_mode'] ?? '' ) === 'total' ) return $cents;
+	$days = function_exists( 'sp_book_series_state' ) ? count( sp_book_series_state( $service )['sessions'] ) : 0;
+	return $cents * max( 1, $days );
+}
+
+/**
  * What a customer pays for one seat, and whether it goes through checkout. A service that doesn't
  * require payment (or costs nothing) is reserved directly; otherwise the seat is sold through the
  * Store's cart — the full price, or the deposit when that's what the service asks for.
  */
 function sp_book_seat_price( array $service ): array {
 	$mode  = (string) ( $service['requires_payment'] ?? 'none' );
-	$cents = $mode === 'deposit' ? (int) $service['deposit_cents'] : (int) $service['price_cents'];
+	$cents = $mode === 'deposit' ? (int) $service['deposit_cents'] : sp_book_service_price_cents( $service );
 	return [ 'cents' => max( 0, $cents ), 'checkout' => $mode !== 'none' && $cents > 0 ];
 }
 
@@ -329,9 +349,26 @@ function sp_book_ajax_schedule(): void {
 		$service_id, sp_book_now()
 	), ARRAY_A ) ?: [];
 
+	$blocks = [];
+	foreach ( $sessions as $s ) {
+		if ( (int) $s['recurrence_id'] ) continue;
+		$d  = sp_book_to_local( (string) $s['starts_at'], 'Y-m-d' );
+		$st = sp_book_to_local( (string) $s['starts_at'], 'H:i' );
+		$et = sp_book_to_local( (string) $s['ends_at'], 'H:i' );
+		if ( $st === '00:00' && $et === '23:59' ) { $st = ''; $et = ''; }   // all day
+		$last = $blocks ? count( $blocks ) - 1 : -1;
+		if ( $last >= 0 && $blocks[ $last ]['s_time'] === $st && $blocks[ $last ]['e_time'] === $et
+			&& gmdate( 'Y-m-d', strtotime( $blocks[ $last ]['e_date'] . ' +1 day' ) ) === $d ) {
+			$blocks[ $last ]['e_date'] = $d;
+			continue;
+		}
+		$blocks[] = [ 's_date' => $d, 'e_date' => $d, 's_time' => $st, 'e_time' => $et ];
+	}
+
 	wp_send_json_success( [
 		'recurrences' => $recs,
 		'sessions'    => array_map( 'sp_book_session_shape', $sessions ),
+		'blocks'      => $blocks,   // the one-off dates, for prefilling the editor's Dates field
 		'horizon'     => sp_book_session_horizon_days( $service ),
 		'capacity'    => (int) $service['capacity'],
 		'duration'    => (int) $service['duration_min'],
@@ -388,7 +425,178 @@ function sp_book_ajax_schedule_add(): void {
 	wp_send_json_success( [ 'message' => 'Date added.' ] );
 }
 
+/**
+ * Dates entered in the offering editor (the Events-style blocks), read from $_POST['dates'] and
+ * checked BEFORE the offering is saved, so a bad date never leaves a half-saved offering.
+ *
+ *   specific  blocks of { s_date, e_date (blank = one day), s_time, e_time } — every day in a block
+ *             becomes a date; no From time = all day
+ *   weekly    { days[0–6], start, until (blank = ongoing), s_time, e_time } — a weekly schedule
+ *
+ * Returns null when nothing was entered, the plan when it's good, or WP_Error.
+ */
+function sp_book_dates_plan_from_post() {
+	$raw = json_decode( wp_unslash( (string) ( $_POST['dates'] ?? '' ) ), true );
+	if ( ! is_array( $raw ) ) return null;
+	$s_time = static fn( $v ) => sp_book_time_value( (string) $v );
+
+	if ( ( $raw['type'] ?? '' ) === 'weekly' ) {
+		$days = array_values( array_unique( array_filter( array_map( 'intval', (array) ( $raw['days'] ?? [] ) ), static fn( $d ) => $d >= 0 && $d <= 6 ) ) );
+		if ( ! $days ) return null;
+		$start = sp_book_date_value( (string) ( $raw['start'] ?? '' ) );
+		$until = sp_book_date_value( (string) ( $raw['until'] ?? '' ) );
+		if ( $until !== '' && $start !== '' && $until < $start ) return new WP_Error( 'dates', 'The Until date is before the Starting date.' );
+		$st = $s_time( $raw['s_time'] ?? '' );
+		$et = $s_time( $raw['e_time'] ?? '' );
+		if ( $st !== '' && $et === '' ) return new WP_Error( 'dates', 'Add a To time, or leave From blank for all day.' );
+		if ( $st !== '' && $et <= $st ) return new WP_Error( 'dates', 'The To time is before the From time. Overnight times aren’t supported.' );
+		return [ 'type' => 'weekly', 'days' => $days, 'start' => $start, 'until' => $until, 's_time' => $s_time( $raw['s_time'] ?? '' ), 'e_time' => $s_time( $raw['e_time'] ?? '' ) ];
+	}
+
+	$blocks = [];
+	foreach ( (array) ( $raw['blocks'] ?? [] ) as $b ) {
+		$s = sp_book_date_value( (string) ( $b['s_date'] ?? '' ) );
+		if ( $s === '' ) continue;
+		$e = sp_book_date_value( (string) ( $b['e_date'] ?? '' ) ) ?: $s;
+		if ( $e < $s ) return new WP_Error( 'dates', 'A block of dates ends before it starts.' );
+		if ( ( strtotime( $e ) - strtotime( $s ) ) / DAY_IN_SECONDS > 366 ) return new WP_Error( 'dates', 'A block of dates can be at most a year long. Use Repeats weekly for an ongoing class.' );
+		$st = $s_time( $b['s_time'] ?? '' );
+		$et = $s_time( $b['e_time'] ?? '' );
+		if ( $st !== '' && $et !== '' && $et <= $st ) return new WP_Error( 'dates', 'A To time is before its From time. Overnight times aren’t supported.' );
+		if ( $st !== '' && $et === '' ) return new WP_Error( 'dates', 'Add a To time for ' . date( 'M j', strtotime( $s ) ) . ', or leave From blank for an all-day date.' );
+		$blocks[] = [ 's_date' => $s, 'e_date' => $e, 's_time' => $st, 'e_time' => $et ];
+	}
+	return $blocks ? [ 'type' => 'specific', 'blocks' => $blocks, 'sync' => ! empty( $raw['sync'] ) ] : null;
+}
+
+/**
+ * Put a dates plan on the calendar. Returns how many dates were added (weekly: so far).
+ *
+ * A specific plan with 'sync' is the offering editor's prefilled date list: dates already there are
+ * left alone (an end time that changed is updated), and upcoming one-off dates that are no longer in
+ * the list come off the calendar. A date someone has booked is never taken off: it stays, and is
+ * counted in $report['kept']. $report also gets 'removed' and 'changed'.
+ */
+function sp_book_dates_plan_apply( int $service_id, array $plan, array &$report = [] ): int {
+	global $wpdb;
+	$service = sp_book_get_service( $service_id );
+	if ( ! $service || $service['mode'] !== 'session' ) return 0;
+	$cap = max( 1, (int) $service['capacity'] );
+	// From + To set the length; neither = all day. (From without To is refused when the plan is read.)
+	$len = static function ( string $st, string $et ) use ( $service ): array {
+		if ( $st === '' ) return [ '00:00:00', 1439 ];
+		$dur = $et !== '' ? (int) ( ( strtotime( '2000-01-01 ' . $et ) - strtotime( '2000-01-01 ' . $st ) ) / 60 ) : (int) $service['duration_min'];
+		return [ $st, max( 5, $dur ) ];
+	};
+	$made = 0;
+
+	if ( $plan['type'] === 'weekly' ) {
+		[ $time, $dur ] = $len( $plan['s_time'], $plan['e_time'] );
+		foreach ( $plan['days'] as $wd ) {
+			$now = sp_book_now();
+			$wpdb->insert( sp_book_table( 'recurrences' ), [
+				'service_id' => $service_id, 'resource_id' => 0, 'weekday' => $wd, 'start_time' => $time,
+				'duration_min' => $dur, 'capacity' => $cap,
+				'start_date' => $plan['start'] ?: null, 'end_date' => $plan['until'] ?: null,
+				'status' => 'active', 'created_at' => $now, 'updated_at' => $now,
+			] );
+			$rec = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM " . sp_book_table( 'recurrences' ) . " WHERE id = %d", (int) $wpdb->insert_id ), ARRAY_A );
+			if ( $rec ) $made += sp_book_roll_recurrence( $rec );
+		}
+	} else {
+		$report = [ 'removed' => 0, 'kept' => 0, 'changed' => 0 ];
+		$table  = sp_book_table( 'sessions' );
+		$want   = [];   // UTC start => true: every date the blocks describe
+		foreach ( $plan['blocks'] as $b ) {
+			[ $time, $dur ] = $len( $b['s_time'], $b['e_time'] );
+			for ( $d = $b['s_date']; $d <= $b['e_date']; $d = gmdate( 'Y-m-d', strtotime( $d . ' +1 day' ) ) ) {
+				$start = sp_book_to_utc( $d . ' ' . $time );
+				if ( $start === '' || $start <= sp_book_now() ) continue;   // past dates are skipped, not an error
+				$want[ $start ] = true;
+				$end = gmdate( 'Y-m-d H:i:s', strtotime( $start . ' UTC' ) + $dur * 60 );
+				$have = $wpdb->get_row( $wpdb->prepare(
+					"SELECT id, ends_at FROM {$table} WHERE service_id = %d AND resource_id = 0 AND starts_at = %s AND status = 'scheduled'",
+					$service_id, $start
+				), ARRAY_A );
+				if ( $have ) {
+					if ( $have['ends_at'] !== $end ) {
+						$wpdb->update( $table, [ 'ends_at' => $end, 'updated_at' => sp_book_now() ], [ 'id' => (int) $have['id'] ] );
+						$report['changed']++;
+					}
+					continue;
+				}
+				if ( sp_book_add_session( $service_id, $d . ' ' . $time, $dur, $cap ) ) $made++;
+			}
+		}
+		if ( ! empty( $plan['sync'] ) ) {
+			$old = $wpdb->get_results( $wpdb->prepare(
+				"SELECT id, starts_at FROM {$table} WHERE service_id = %d AND recurrence_id = 0 AND status = 'scheduled' AND starts_at > %s",
+				$service_id, sp_book_now()
+			), ARRAY_A ) ?: [];
+			foreach ( $old as $o ) {
+				if ( isset( $want[ $o['starts_at'] ] ) ) continue;
+				if ( is_wp_error( sp_book_remove_session( (int) $o['id'] ) ) ) $report['kept']++;
+				else $report['removed']++;
+			}
+		}
+		if ( $report['changed'] && ! $made ) {
+			sp_book_cache_bust();
+			do_action( 'sp_book_sessions_changed', $service_id );
+		}
+	}
+
+	if ( $made ) {
+		sp_book_cache_bust();
+		do_action( 'sp_book_sessions_changed', $service_id );
+		site_pulse_log( 'booking_schedule_added', sprintf( 'Added %d date%s to %s', $made, $made === 1 ? '' : 's', $service['name'] ) );
+	}
+	return $made;
+}
+
 /** Change one date's seats (never below what's already booked). */
+/**
+ * Who's attending an offering, for its editor's Attending section. Sold per date: one group per upcoming
+ * date. Sold as all dates (a series): one group, each enrollment once (its lead booking).
+ */
+add_action( 'wp_ajax_site_pulse_booking_attendees', 'sp_book_ajax_attendees' );
+function sp_book_ajax_attendees(): void {
+	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
+	if ( ! sp_book_admin_gate() ) return;
+	global $wpdb;
+
+	$service = sp_book_get_service( (int) ( $_POST['service_id'] ?? 0 ) );
+	if ( ! $service ) wp_send_json_error( [ 'message' => 'That no longer exists.' ] );
+	$series = ! empty( sp_book_service_opts( $service )['series'] );
+
+	$statuses = "'" . implode( "','", array_map( 'esc_sql', sp_book_active_statuses() ) ) . "'";
+	$rows = $wpdb->get_results( $wpdb->prepare(
+		"SELECT b.id, b.session_id, b.group_id, b.customer_name, b.customer_email, b.customer_phone, b.party_size, b.status, s.starts_at, s.ends_at
+		 FROM " . sp_book_table( 'bookings' ) . " b JOIN " . sp_book_table( 'sessions' ) . " s ON s.id = b.session_id
+		 WHERE b.service_id = %d AND b.status IN ($statuses) AND s.status = 'scheduled'"
+		 . ( $series ? ' AND ( b.group_id = 0 OR b.group_id = b.id )' : $wpdb->prepare( ' AND s.starts_at > %s', sp_book_now() ) ) . "
+		 ORDER BY s.starts_at ASC, b.id ASC",
+		(int) $service['id']
+	), ARRAY_A ) ?: [];
+
+	$groups = [];
+	foreach ( $rows as $r ) {
+		$key = $series ? 'all' : (string) $r['session_id'];
+		if ( ! isset( $groups[ $key ] ) ) {
+			$groups[ $key ] = [ 'label' => $series ? 'All dates' : sp_book_session_when( $r ), 'people' => 0, 'rows' => [] ];
+		}
+		$groups[ $key ]['people'] += max( 1, (int) $r['party_size'] );
+		$groups[ $key ]['rows'][]  = [
+			'id'     => (int) $r['id'],
+			'name'   => (string) $r['customer_name'],
+			'email'  => (string) $r['customer_email'],
+			'phone'  => (string) $r['customer_phone'],
+			'party'  => max( 1, (int) $r['party_size'] ),
+			'status' => (string) $r['status'],
+		];
+	}
+	wp_send_json_success( [ 'groups' => array_values( $groups ) ] );
+}
+
 add_action( 'wp_ajax_site_pulse_booking_session_capacity', 'sp_book_ajax_session_capacity' );
 function sp_book_ajax_session_capacity(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
@@ -400,6 +608,7 @@ function sp_book_ajax_session_capacity(): void {
 	if ( $cap < max( 1, (int) $s['seats_taken'] ) ) wp_send_json_error( [ 'message' => sprintf( '%d seats are already booked — seats can\'t go below that.', (int) $s['seats_taken'] ) ] );
 	$wpdb->update( sp_book_table( 'sessions' ), [ 'capacity' => $cap, 'updated_at' => sp_book_now() ], [ 'id' => (int) $s['id'] ] );
 	sp_book_cache_bust();
+	if ( function_exists( 'sp_waitlist_check_session' ) ) sp_waitlist_check_session( (int) $s['id'] );   // more seats may let the waitlist in
 	wp_send_json_success( [ 'message' => 'Seats updated.' ] );
 }
 

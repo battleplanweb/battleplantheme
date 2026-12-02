@@ -1,4 +1,4 @@
-<?php
+<?php defined( 'ABSPATH' ) || exit;
 /* Battle Plan Web Design: Keyword Rankings — DataForSEO Labs */
 
 /*--------------------------------------------------------------
@@ -2041,7 +2041,7 @@ function bp_kw_render_admin_page(): void {
 			$secondary= (int) ($result['secondary'] ?? 0);
 			$remaining= (int) ($result['remaining'] ?? 0);
 			$bootstrap= !empty($result['bootstrapping']);
-			$msg      = "Queued <strong>{$primary}</strong> primary + <strong>{$secondary}</strong> secondary keyword checks; collected <strong>" . (int) ($result[collected] ?? 0) . "</strong> results from earlier runs. New results arrive in a few minutes — click again to collect them.";
+			$msg      = "Queued <strong>{$primary}</strong> primary + <strong>{$secondary}</strong> secondary keyword checks; collected <strong>" . (int) ($result['collected'] ?? 0) . "</strong> results from earlier runs. New results arrive in a few minutes — click again to collect them.";
 			if ($remaining > 0) {
 				$msg .= " <strong>{$remaining}</strong> still due — click <em>Fetch Due Rankings</em> again to continue.";
 			}

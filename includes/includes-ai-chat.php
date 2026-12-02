@@ -2,6 +2,8 @@
 require_once get_template_directory() . '/prompts/prompts-ai-chat.php';
 require_once get_template_directory() . '/includes/includes-ai-chat-sms.php';
 require_once get_template_directory() . '/includes/includes-ai-chat-reviews.php';
+require_once get_template_directory() . '/includes/includes-ai-chat-transcripts.php';
+require_once get_template_directory() . '/includes/includes-ai-chat-knowledge.php';
 
 /* Battle Plan Web Design — AI Chat (Phase 1: chat widget → text the lead)
 
@@ -168,11 +170,41 @@ function bp_chat_reply_number( array $o = [] ): string {
  * destination + credentials are configured. Info-only mode needs just the key.
  */
 function bp_chat_ready(): bool {
-	if ( bp_chat_info_only() ) return bp_chat_api_key() !== '';
-	return bp_chat_api_key() !== ''
-		&& bp_chat_twilio( 'sid' ) !== '' && bp_chat_twilio( 'token' ) !== ''
-		&& bp_chat_twilio( 'number' ) !== ''
-		&& bp_chat_reply_number() !== '';
+	if ( bp_chat_api_key() === '' ) return false;
+	if ( bp_chat_info_only() ) return true;
+	return bp_chat_texts_on() || bp_chat_lead_emails() !== [];
+}
+
+/** Twilio fully configured (credentials + a number + someone to text). */
+function bp_chat_twilio_ready( array $o = [] ): bool {
+	return bp_chat_twilio( 'sid' ) !== '' && bp_chat_twilio( 'token' ) !== ''
+		&& bp_chat_twilio( 'number' ) !== '' && bp_chat_reply_number( $o ) !== '';
+}
+
+/**
+ * How leads go out: 'email', 'sms' or 'both'. Set with ai_chat 'lead_delivery'.
+ * Default: 'email' — or 'both' when Twilio is already set up, so sites that text
+ * leads keep texting and get the email too. Texting needs Twilio + an approved
+ * A2P campaign; without Twilio, 'sms'/'both' quietly fall back to 'email'.
+ */
+function bp_chat_lead_delivery( array $o = [] ): string {
+	if ( ! $o ) $o = bp_chat_config();
+	$twilio = bp_chat_twilio_ready( $o );
+	$want   = strtolower( trim( (string) ( $o['lead_delivery'] ?? '' ) ) );
+	if ( ! in_array( $want, [ 'email', 'sms', 'both' ], true ) ) $want = $twilio ? 'both' : 'email';
+	if ( $want !== 'email' && ! $twilio ) $want = 'email';
+	return $want;
+}
+
+function bp_chat_texts_on( array $o = [] ): bool { return in_array( bp_chat_lead_delivery( $o ), [ 'sms', 'both' ], true ); }
+function bp_chat_emails_on( array $o = [] ): bool { return in_array( bp_chat_lead_delivery( $o ), [ 'email', 'both' ], true ); }
+
+/** Who gets lead emails: ai_chat 'lead_email' (comma-separate several), else the business email. */
+function bp_chat_lead_emails( array $o = [] ): array {
+	if ( ! $o ) $o = bp_chat_config();
+	$raw = trim( (string) ( $o['lead_email'] ?? '' ) );
+	if ( $raw === '' && function_exists( 'customer_info' ) ) $raw = (string) ( customer_info()['email'] ?? '' );
+	return array_values( array_filter( array_map( 'trim', explode( ',', $raw ) ), 'is_email' ) );
 }
 
 
@@ -226,20 +258,36 @@ function bp_chat_enqueue_assets(): void {
 	if ( bp_chat_info_only( $o ) ) {
 		$default_greeting = "Hi! Have a question? Ask me anything and I'll help.";
 		$default_consent  = '';
+	} elseif ( ! bp_chat_texts_on( $o ) ) {
+		$default_consent  = ''; // leads go by email — no texting, so no SMS disclosure
 	}
 
 	wp_localize_script( 'bp-ai-chat', 'bpChat', [
 		'restUrl'     => esc_url_raw( rest_url( 'bp-chat/v1/message' ) ),
 		'consentUrl'  => esc_url_raw( rest_url( 'bp-chat/v1/consent' ) ),
 		'company'     => $company,
+		// Phone numbers in replies become [get-biz info="phone-link"] links; the business's own shows in this format.
+		'phone'       => function_exists( 'customer_info' ) ? (string) ( customer_info()['phone'] ?? '' ) : '',
 		'greeting'    => trim( (string) ( $o['greeting'] ?? '' ) ) ?: $default_greeting,
 		'launcher'    => trim( (string) ( $o['launcher'] ?? '' ) ) ?: 'Chat with us',
+		// 'bubble' (default) = round launcher + pop-up panel; 'search' = search bar above the Google badge.
+		'style'             => strtolower( trim( (string) ( $o['style'] ?? '' ) ) ) === 'search' ? 'search' : 'bubble',
+		'searchPlaceholder' => trim( (string) ( $o['search_placeholder'] ?? '' ) ) ?: "Can't find the answer you're looking for? Ask me.",
+		'searchLabel'       => trim( (string) ( $o['search_label'] ?? '' ) ),   // optional heading left of the input
+		// Reveal: bar sits in the page under the main content; scrolled to mid-screen it falls to the bottom.
+		// Not reached after N seconds → it reveals itself (fade/scale at center, then falls). 'search_reveal' => 'false' = no reveal.
+		'searchReveal'      => strtolower( trim( (string) ( $o['search_reveal'] ?? '' ) ) ) !== 'false',
+		'searchRevealDelay' => max( 1, (int) ( $o['search_reveal_delay'] ?? 15 ) ),
+		'searchButton'      => trim( (string) ( $o['search_button'] ?? '' ) ) ?: 'Find Answers',
 		// Always-visible SMS-consent notice under the input (links appended by the widget).
 		'consent'     => trim( (string) ( $o['consent'] ?? '' ) ) ?: $default_consent,
 		// The explicit SMS opt-in disclosure shown on the consent card before any text is sent.
 		'textConsent' => trim( (string) ( $o['text_consent'] ?? '' ) ) ?: $default_text_consent,
 		'privacyUrl'  => trim( (string) ( $o['privacy_url'] ?? '' ) ) ?: '/privacy-policy/',
 		'termsUrl'    => trim( (string) ( $o['terms_url'] ?? '' ) ) ?: '/terms-conditions/',
+		// "Clear Chat" testing link — battleplanweb only. Logged-in pages bypass
+		// EverCache, so this never ends up in a page a customer is served.
+		'canReset'    => is_user_logged_in() && wp_get_current_user()->user_login === 'battleplanweb',
 		'consentYes'  => 'Yes, text me',
 		'consentNo'   => 'No thanks',
 	] );
@@ -408,11 +456,23 @@ function bp_chat_run( array $messages, string $cid ) {
 	$o        = bp_chat_config();
 	$customer = function_exists( 'customer_info' ) ? customer_info() : [];
 
-	// Pull the (possibly file-based) knowledge into the option before building the prompt.
+	// Pull the (possibly file-based) knowledge into the option before building the prompt,
+	// then what the website itself says (auto-condensed pages + posts) after it.
 	$o['company_knowledge'] = bp_chat_company_knowledge( $o );
+	if ( function_exists( 'bp_chat_site_knowledge_block' ) && ( $sk = bp_chat_site_knowledge_block() ) !== '' ) $o['company_knowledge'] .= "\n\n" . $sk;
 
-	$system = bp_chat_system_prompt( $o, $customer );
+	$system = bp_chat_system_prompt( $o, $customer, 'web' );
 	$tools  = bp_chat_info_only( $o ) ? [] : bp_chat_tools();
+
+	// First question = answer only. No lead tools and an explicit per-turn rule,
+	// so asking for contact info on the opening reply can't happen.
+	$user_turns = count( array_filter( $messages, function ( $m ) { return ( $m['role'] ?? '' ) === 'user'; } ) );
+	$turn_note  = '';
+	if ( $user_turns <= 1 && $tools ) {
+		$tools     = [];
+		$turn_note = "This is the visitor's first question. Answer it. Do not offer to connect them or ask for any "
+			. "contact details. You may end with one short question about their situation if it fits naturally.";
+	}
 
 	// Persist the browser transcript so a handoff to SMS continues seamlessly.
 	$conv = bp_chat_conv_get_or_create_by_cid( $cid );
@@ -421,7 +481,7 @@ function bp_chat_run( array $messages, string $cid ) {
 	$lead_sent         = false;
 	$consent_requested = false;
 
-	$resp = bp_chat_call_claude( $system, $messages, $tools );
+	$resp = bp_chat_call_claude( $system, $messages, $tools, $turn_note );
 	if ( is_wp_error( $resp ) ) return $resp;
 
 	// Tool loop — capped at one round.
@@ -455,6 +515,9 @@ function bp_chat_run( array $messages, string $cid ) {
 
 	bp_chat_msg_add( (int) $conv['id'], 'assistant', $reply, 'web' );
 
+	// Catch other visitors' quiet conversations in case WP-Cron isn't firing.
+	if ( function_exists( 'bp_chat_transcript_sweep' ) ) bp_chat_transcript_sweep();
+
 	return [ 'reply' => $reply, 'lead_sent' => $lead_sent, 'request_consent' => $consent_requested ];
 }
 
@@ -463,12 +526,13 @@ function bp_chat_run( array $messages, string $cid ) {
  * both behave identically.
  */
 function bp_chat_tools(): array {
-	return [
+	$tools = [
 		[
 			'name'        => 'send_lead_to_contractor',
-			'description' => "Text the contractor the visitor's details so they can follow up. "
-				. "Call this once you have the visitor's name, email, a phone number, and a clear "
-				. "description of what they need. Do not call it for casual browsers.",
+			'description' => "Send the business the visitor's details so they can follow up. "
+				. "Call this as soon as you have the visitor's name, at least one way to reach them "
+				. "(phone or email), and a clear description of what they need. Include everything "
+				. "else you've learned (address or town, timing, details). Do not call it for casual browsers.",
 			'input_schema' => [
 				'type'       => 'object',
 				'properties' => [
@@ -479,9 +543,13 @@ function bp_chat_tools(): array {
 					'urgency'        => [ 'type' => 'string', 'description' => "How urgent (e.g. emergency, soon, flexible)." ],
 					'service_area'   => [ 'type' => 'string', 'description' => "City/area or address, if given." ],
 				],
-				'required' => [ 'customer_name', 'customer_phone', 'problem_summary' ],
+				'required' => [ 'customer_name', 'problem_summary' ],
 			],
 		],
+	];
+	if ( ! bp_chat_texts_on() ) return $tools; // email-only: no SMS opt-in tool
+
+	$tools[] =
 		[
 			'name'        => 'request_text_consent',
 			'description' => "Ask the visitor to opt in to SMS text messages. Call this ONLY after the visitor "
@@ -497,8 +565,8 @@ function bp_chat_tools(): array {
 				],
 				'required' => [ 'customer_name', 'customer_email', 'customer_phone' ],
 			],
-		],
-	];
+		];
+	return $tools;
 }
 
 /**
@@ -511,15 +579,29 @@ function bp_chat_handle_tool_block( array $block, array $customer, array $o, arr
 	$input = (array) ( $block['input'] ?? [] );
 
 	if ( $name === 'send_lead_to_contractor' ) {
-		if ( ! empty( $input['customer_email'] ) && ! empty( $conv['id'] ) ) {
-			bp_chat_conv_update( (int) $conv['id'], [ 'email' => sanitize_email( (string) $input['customer_email'] ) ] );
+		$email = sanitize_email( (string) ( $input['customer_email'] ?? '' ) );
+		$phone = trim( (string) ( $input['customer_phone'] ?? '' ) );
+		if ( ! is_email( $email ) && strlen( preg_replace( '/\D/', '', $phone ) ) < 10 ) {
+			return 'Not sent yet: you need a phone number or an email address first. Ask for one naturally (one question), then call this again.';
 		}
+
+		// Who they are, on the conversation (transcript header, SMS matching).
+		if ( ! empty( $conv['id'] ) ) {
+			$who = [];
+			if ( ! empty( $input['customer_name'] ) ) $who['name']  = sanitize_text_field( (string) $input['customer_name'] );
+			if ( is_email( $email ) )                 $who['email'] = $email;
+			$e164 = bp_chat_normalize_phone( $phone );
+			if ( $e164 !== '' && empty( $conv['phone'] ) ) $who['phone'] = $e164;
+			if ( $who ) { bp_chat_conv_update( (int) $conv['id'], $who ); $conv = array_merge( $conv, $who ); }
+		}
+
 		$ok = bp_chat_deliver_lead( $input, (string) ( $conv['cid'] ?? '' ), $customer, $o );
 		if ( $ok && ! empty( $conv['id'] ) ) bp_chat_conv_update( (int) $conv['id'], [ 'lead_sent_at' => current_time( 'mysql' ) ] );
 		$lead_sent = $lead_sent || $ok;
 		if ( ! $ok ) {
 			return 'Could not deliver the lead right now; ask the visitor to call the listed phone number.';
 		}
+		if ( ! bp_chat_texts_on( $o ) ) return 'Lead delivered by email.';
 
 		// Compliance safety net: once we have a lead with a usable mobile number,
 		// ALWAYS surface the SMS consent card (web only) — don't depend on the
@@ -621,7 +703,7 @@ function bp_chat_begin_text_thread( array &$conv, array $customer, string $raw_p
  * response array, or WP_Error. The system prompt is sent as a single
  * cache_control'd block so repeated turns read it from cache.
  */
-function bp_chat_call_claude( string $system, array $messages, array $tools ) {
+function bp_chat_call_claude( string $system, array $messages, array $tools, string $turn_note = '' ) {
 	$body = [
 		'model'      => bp_chat_model(),
 		'max_tokens' => 1024,
@@ -633,6 +715,8 @@ function bp_chat_call_claude( string $system, array $messages, array $tools ) {
 		'messages' => $messages,
 	];
 	if ( $tools ) $body['tools'] = $tools;
+	// Per-turn rule in its own uncached block, after the cached prompt.
+	if ( $turn_note !== '' ) $body['system'][] = [ 'type' => 'text', 'text' => $turn_note ];
 
 	// `effort` is Opus/Sonnet-only — it errors on Haiku. Low effort keeps the
 	// chat snappy and cheap; the task is light qualification, not deep reasoning.
@@ -677,15 +761,73 @@ function bp_chat_call_claude( string $system, array $messages, array $tools ) {
  * delivery, false on failure.
  */
 function bp_chat_deliver_lead( array $lead, string $cid, array $customer, array $o ): bool {
-	// Dedupe: only one lead text per conversation.
+	// Dedupe: only one lead per conversation.
 	$sent_key = $cid ? ( 'bp_chat_sent_' . $cid ) : '';
 	if ( $sent_key && get_transient( $sent_key ) ) return true;
 
+	$ok = false;
+	if ( bp_chat_emails_on( $o ) ) $ok = bp_chat_email_lead( $lead, $cid, $customer, $o ) || $ok;
+	if ( bp_chat_texts_on( $o ) )  $ok = bp_chat_text_lead( $lead, $cid, $customer, $o ) || $ok;
+
+	if ( $ok && $sent_key ) set_transient( $sent_key, 1, 6 * HOUR_IN_SECONDS );
+	return $ok;
+}
+
+/**
+ * The lead as an email: who, how to reach them, what they need, then the chat so
+ * far. Reply-To = the visitor, so the business can answer straight from the inbox.
+ */
+function bp_chat_email_lead( array $lead, string $cid, array $customer, array $o ): bool {
+	$to = bp_chat_lead_emails( $o );
+	if ( ! $to ) return false;
+
+	$name  = trim( (string) ( $lead['customer_name'] ?? '' ) ) ?: 'Website visitor';
+	$email = sanitize_email( (string) ( $lead['customer_email'] ?? '' ) );
+	$phone = trim( (string) ( $lead['customer_phone'] ?? '' ) );
+
+	$rows = [ 'Name' => esc_html( $name ) ];
+	if ( $phone !== '' )      $rows['Phone']   = bp_chat_phone_html( $phone );
+	if ( is_email( $email ) ) $rows['Email']   = '<a href="mailto:' . esc_attr( $email ) . '">' . esc_html( $email ) . '</a>';
+	if ( ! empty( $lead['problem_summary'] ) ) $rows['Needs']   = nl2br( esc_html( (string) $lead['problem_summary'] ) );
+	if ( ! empty( $lead['service_area'] ) )    $rows['Where']   = esc_html( (string) $lead['service_area'] );
+	if ( ! empty( $lead['urgency'] ) )         $rows['Urgency'] = esc_html( (string) $lead['urgency'] );
+
+	$h  = '<div style="font-family:Arial,sans-serif; font-size:15px; color:#222; max-width:680px;">';
+	$h .= '<p style="margin:0 0 14px;">A visitor asked to be contacted through the chat on your website.</p>';
+	$h .= '<table cellpadding="6" cellspacing="0" style="border-collapse:collapse; margin-bottom:18px;">';
+	foreach ( $rows as $label => $value ) {
+		$h .= '<tr><td style="font-weight:bold; vertical-align:top; padding-right:18px; white-space:nowrap;">' . esc_html( $label ) . '</td><td>' . $value . '</td></tr>';
+	}
+	$h .= '</table>';
+	if ( $cid !== '' && function_exists( 'bp_chat_conv_rows' ) ) {
+		$conv = bp_chat_conv_get_or_create_by_cid( $cid );
+		$msgs = bp_chat_conv_rows( (int) $conv['id'] );
+		if ( $msgs ) $h .= '<p style="margin:0 0 10px; font-weight:bold;">The chat so far</p>' . bp_chat_transcript_html( $msgs, 0, $name === 'Website visitor' ? '' : $name );
+	}
+	$h .= '</div>';
+
+	$summary = trim( (string) ( $lead['problem_summary'] ?? '' ) );
+	if ( mb_strlen( $summary ) > 60 ) $summary = mb_substr( $summary, 0, 57 ) . '…';
+	$subject = 'New website lead: ' . $name . ( $summary !== '' ? ' — ' . $summary : '' );
+
+	$headers = [ 'Content-Type: text/html; charset=UTF-8' ];
+	if ( function_exists( 'bp_chat_email_from' ) ) $headers[] = bp_chat_email_from();
+	if ( is_email( $email ) ) $headers[] = 'Reply-To: ' . $name . ' <' . $email . '>';
+	// copy_me (default on) covers lead emails too, same as transcripts.
+	if ( function_exists( 'bp_chat_copy_me' ) && bp_chat_copy_me( $o ) && ! in_array( 'email@bp-webdev.com', $to, true ) ) $headers[] = 'Bcc: email@bp-webdev.com';
+
+	$ok = wp_mail( $to, $subject, $h, $headers );
+	if ( ! $ok ) error_log( 'BP CHAT lead email failed (' . implode( ', ', $to ) . ')' );
+	return (bool) $ok;
+}
+
+/** The lead as a text to the business's notification number(s). */
+function bp_chat_text_lead( array $lead, string $cid, array $customer, array $o ): bool {
 	$company = bp_decode_text( $customer['name'] ?? get_bloginfo( 'name' ) );
 
 	$lines   = [];
 	$lines[] = "New lead from your {$company} website:";
-	$lines[] = trim( ( $lead['customer_name'] ?? 'Customer' ) . ' - ' . ( $lead['customer_phone'] ?? 'no number given' ) );
+	$lines[] = trim( ( $lead['customer_name'] ?? 'Customer' ) . ' - ' . ( ( $lead['customer_phone'] ?? '' ) ?: 'no number given' ) );
 	if ( ! empty( $lead['customer_email'] ) )  $lines[] = $lead['customer_email'];
 	if ( ! empty( $lead['problem_summary'] ) ) $lines[] = $lead['problem_summary'];
 	if ( ! empty( $lead['urgency'] ) )         $lines[] = 'Urgency: ' . $lead['urgency'];
@@ -704,12 +846,7 @@ function bp_chat_deliver_lead( array $lead, string $cid, array $customer, array 
 		}
 	}
 
-	$message = implode( "\n", $lines );
-
-	$ok = bp_chat_broadcast_to_contractors( $message, $o );
-
-	if ( $ok && $sent_key ) set_transient( $sent_key, 1, 6 * HOUR_IN_SECONDS );
-	return $ok;
+	return bp_chat_broadcast_to_contractors( implode( "\n", $lines ), $o );
 }
 
 /**

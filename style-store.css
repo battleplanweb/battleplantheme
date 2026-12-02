@@ -26,16 +26,16 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 	--store-gap:                                               var(--space-6);
 	--store-radius:                                            var(--radius-sm);
 
-	--store-border:                                            1px solid var(--lightest-grey);
-	--store-border-active:                                     1px solid var(--medium-grey);
+	--store-border:                                            1px solid var(--black-lowest);
+	--store-border-active:                                     1px solid var(--black-low);
 
 	--product-img-border:                                      var(--store-border);
 
-	--variation-tile-border:                                   2px solid var(--lightest-grey);
-	--variation-tile-border-active:                            2px solid var(--medium-grey);
+	--variation-tile-border:                                   2px solid var(--black-lowest);
+	--variation-tile-border-active:                            2px solid var(--black-low);
 
 	--store-card-bg:                                           var(--white);
-	--store-muted:                                             var(--medium-grey);
+	--store-muted:                                             var(--text-color);
 
 	--store-title-color:                                       var(--text-color);
 	--store-price-color:                                       var(--text-color);
@@ -109,7 +109,8 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 /* contain, not cover: a tall or wide product photo shows whole inside the square
    frame (the frame's grey fills the gap) instead of losing its ends to a crop. */
 .store-card-img,
-.store-card-media img {
+.store-card-media img,
+.store-slide img {
 	width:                                                     100%;
 	height:                                                    100%;
 	object-fit:                                                contain;
@@ -248,13 +249,6 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 }
 
 .store-slide.is-active {
-	display:                                                   block;
-}
-
-.store-slide img {
-	width:                                                     100%;
-	height:                                                    100%;
-	object-fit:                                                contain;
 	display:                                                   block;
 }
 
@@ -496,6 +490,47 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 
 .store-stock.is-out    { color: var(--warning); font-weight: bold; }
 .store-stock.is-low    { color: var(--warning); }
+
+/* Waitlist for a sold-out option (product editor: "Offer a waitlist when sold out"). The fields
+   are .store-field, so they look like checkout's; this only lays out the row. */
+.store-waitlist {
+	margin:                                                    0 0 var(--space-4);
+}
+
+.store-waitlist-form {
+	display:                                                   grid;
+	grid-template-columns:                                     1fr 1fr auto;
+	gap:                                                       var(--space-2);
+	align-items:                                               start;
+}
+
+.store-waitlist-form .store-field {
+	margin:                                                    0;
+}
+
+/* The honeypot: bots fill it, people never see it. */
+.store-waitlist-hp {
+	position:                                                  absolute;
+	left:                                                      -9999px;
+	width:                                                     1px;
+	height:                                                    1px;
+	overflow:                                                  hidden;
+}
+
+.store-waitlist-msg {
+	margin:                                                    var(--space-2) 0 0;
+	color:                                                     var(--warning);
+}
+
+.store-waitlist-msg.is-ok {
+	color:                                                     var(--store-muted);
+}
+
+@media screen and (max-width: 576px) {
+	.store-waitlist-form {
+		grid-template-columns:                                    1fr;
+	}
+}
 
 /* Standard: label stacked over a small quantity box, button alongside.
    align-items:flex-end keeps the button's baseline level with the input rather than
@@ -1107,6 +1142,10 @@ body.store-drawer-open { overflow: hidden; }
 
 /* Checkout agreements: the text scrolls in a fixed box so a long waiver never pushes
    the Pay button off the page, and the "I agree" line sits right under what it agrees to. */
+.store-agreements > .store-field-note {
+	margin-bottom:                                             var(--space-4);
+}
+
 .store-agreement {
 	margin:                                                    0 0 var(--space-4);
 }
@@ -1133,6 +1172,8 @@ body.store-drawer-open { overflow: hidden; }
 	outline:                                                   2px solid var(--store-btn-bg);
 }
 
+/* A yes/no checkout question: the box beside its words, like an agreement's "I agree". */
+.store-question-check,
 .store-agreement-check {
 	display:                                                   flex;
 	gap:                                                       var(--space-2);
@@ -1323,14 +1364,20 @@ body.store-drawer-open { overflow: hidden; }
 
 .store-checkout-section h2 {
 	margin:                                                    0 0 var(--space-3);
-	font-size:                                                 var(--font-size-h5);
+	font-size:                                                 var(--font-size-h3);
 }
 
 /* Checkout fields are framework form fields (.form-input.store-field, built by
    sp_store_field()), so the in-field floating label, field icon and padding all
    come from style-forms.css. Only the store's own box look is set here. */
+/* The usual gap plus the 10px a floated label rises above its field, so a risen label never
+   crowds the field above it. (Kept as one value: the rows below use the same.) */
+.store-checkout {
+	--store-field-gap:                                         calc(var(--space-3) + 10px);
+}
+
 .store-field {
-	margin:                                                    0 0 var(--space-3);
+	margin:                                                    0 0 var(--store-field-gap, var(--space-3));
 }
 
 /* Descendant selectors because style-forms.css sizes every bare input in the
@@ -1363,10 +1410,23 @@ body.store-drawer-open { overflow: hidden; }
 	outline-offset:                                            1px;
 }
 
+/* A row of fields spaces exactly like one field. A grid item's margins never collapse the way
+   stacked fields' do, so the row carries the margins and its fields carry none (#primary outranks
+   style-forms.css's :has() margin-top rule). Stacked on phones, the row gap is the field gap. */
 .store-field-row {
 	display:                                                   grid;
 	grid-template-columns:                                     2fr 1.4fr 1fr;
-	gap:                                                       var(--space-3);
+	gap:                                                       var(--store-field-gap, var(--space-3)) var(--space-3);
+	margin:                                                    10px 0 var(--store-field-gap, var(--space-3));
+}
+
+#primary .store-checkout .store-field-row > .store-field {
+	margin:                                                    0;
+}
+
+/* Two even halves: First name | Last name. (Stacks on phones with the rest, below.) */
+.store-field-row--half {
+	grid-template-columns:                                     1fr 1fr;
 }
 
 /* One field height for every one-line control, so the City / State / ZIP row lines up (a select
@@ -1404,7 +1464,7 @@ body.store-drawer-open { overflow: hidden; }
 
 .store-field-note {
 	margin:                                                    var(--space-1) 0 0;
-	font-size:                                                 13px;
+	font-size:                                                 16px;
 	color:                                                     var(--store-muted);
 }
 

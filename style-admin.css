@@ -1363,8 +1363,7 @@ div#submitpost div#yoast-seo-publishbox-section {
 
 /* Dialog box styling */
 dialog.bp-qtag-dialog {
-	width:                                                     70%;
-	max-width:                                                 900px;
+	width:                                                     min(70%, 900px);
 	border:                                                    1px solid #ccc;
 	border-radius:                                             4px;
 	padding:                                                   1rem;

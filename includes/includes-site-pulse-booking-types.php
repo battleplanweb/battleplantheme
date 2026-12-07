@@ -83,6 +83,9 @@ function sp_book_rule_defaults(): array {
 		'lead_time_min'         => 720,
 		'max_advance_days'      => 60,
 		'cancel_window_min'     => 720,
+		// Reminder email/text timing in hours before the start. 0 = the site setting
+		// (Settings → Booking → Notifications), -1 = this one sends no reminder. Lives in meta.
+		'reminder_hours'        => 0,
 		'capacity'              => 1,
 		'price_cents'           => 0,
 		'deposit_cents'         => 0,
@@ -133,6 +136,8 @@ function sp_book_rules_normalize( array $r ): array {
 			// Rentals only: 'night' (price × nights) or 'total' (one price for the whole stay).
 			// The column's old default 'flat' reads as per night, which is how rentals always priced.
 			$out[ $k ] = $v === 'total' ? 'total' : 'night';
+		} elseif ( $k === 'reminder_hours' ) {
+			$out[ $k ] = max( -1, (int) $v );
 		} elseif ( $k === 'service_area_miles' ) {
 			$out[ $k ] = ( $v === '' || $v === null ) ? '' : number_format( (float) $v, 1, '.', '' );
 		} elseif ( is_int( $def ) ) {
@@ -157,6 +162,7 @@ function sp_book_service_rules( array $svc ): array {
 	$r['taxable']      = $o['taxable'] ? 1 : 0;
 	$r['series']       = $o['series'] ? 1 : 0;
 	$r['waitlist']     = $o['waitlist'] ? 1 : 0;
+	$r['reminder_hours'] = $o['reminder_hours'];
 	$r['windows']      = (string) ( $svc['windows'] ?? '' );
 	$r['service_area_miles'] = $svc['service_area_miles'] ?? '';
 	$r['resource_ids'] = ! empty( $svc['id'] ) ? $wpdb->get_col( $wpdb->prepare(
@@ -207,6 +213,7 @@ function sp_book_rules_from_post(): array {
 		if ( $has( $k ) ) $r[ $k ] = empty( $_POST[ $k ] ) ? 0 : 1;
 	}
 	if ( $has( 'service_area_miles' ) ) $r['service_area_miles'] = sp_book_post( 'service_area_miles' );
+	if ( $has( 'reminder_hours' ) ) $r['reminder_hours'] = max( -1, (int) $_POST['reminder_hours'] );
 	if ( $has( 'book_label' ) ) $r['book_label'] = mb_substr( sp_book_post( 'book_label' ), 0, 40 );
 	if ( $has( 'full_label' ) ) $r['full_label'] = mb_substr( sp_book_post( 'full_label' ), 0, 40 );
 
@@ -238,7 +245,7 @@ function sp_book_rules_from_post(): array {
 function sp_book_write_rules( int $id, array $rules, string $mode, bool $series, string $kind = '' ): void {
 	global $wpdb;
 	$r    = sp_book_rules_normalize( $rules );
-	$skip = [ 'buffer_min', 'book_label', 'full_label', 'taxable', 'resource_ids', 'windows', 'service_area_miles', 'series', 'waitlist' ];
+	$skip = [ 'buffer_min', 'book_label', 'full_label', 'taxable', 'resource_ids', 'windows', 'service_area_miles', 'series', 'waitlist', 'reminder_hours' ];
 	// An event is always bought whole: a slot on every one of its days.
 	if ( $kind === 'event' ) $series = true;
 	// A class is paid per date, or once for all its dates (Pay for).
@@ -259,6 +266,7 @@ function sp_book_write_rules( int $id, array $rules, string $mode, bool $series,
 		'series'     => $mode === 'session' && $series,
 		'waitlist'   => $mode === 'session' && ! empty( $r['waitlist'] ),   // "Offer a waitlist when full" (includes-site-pulse-waitlist.php)
 		'event'      => $mode === 'session' && $kind === 'event',
+		'reminder_hours' => (int) $r['reminder_hours'],
 	] );
 
 	$wpdb->delete( sp_book_table( 'service_resources' ), [ 'service_id' => $id ] );

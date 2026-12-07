@@ -133,6 +133,7 @@ document.addEventListener('DOMContentLoaded', function () { 'use strict';
 		function showQuestion(id, focus) {
 			const q = byId[id];
 			state.current = id; state.done = false; save();
+			root.classList.remove('estimator-is-result');
 			actions.hidden = true;
 			progress(id);
 
@@ -257,53 +258,27 @@ document.addEventListener('DOMContentLoaded', function () { 'use strict';
 		}
 
 		function showResult(r, focus) {
+			root.classList.add('estimator-is-result');
 			const box = el('div', 'estimator-result estimator-result-' + r.outcome);
+			const h   = el('h2', 'estimator-heading', r.title);
+			h.tabIndex = -1;
+			box.append(h, recap(r.recap || []));
 
 			if (r.outcome === 'priced') {
-				box.append(el('p', 'estimator-result-system', r.type + ' · ' + r.tier + (r.series ? ' (' + r.series + ')' : '')));
+				// All tiers side by side, each led by its monthly figure. The asterisks tie every monthly
+				// figure to the one set of financing terms under the cards (screen readers skip the marks).
+				const list = el('div', 'estimator-options');
+				(r.options || []).forEach(o => list.append(optionCard(o)));
+				box.append(list);
 
-				const price = el('div', 'estimator-price');
-				const h = el('h2', 'estimator-heading estimator-monthly');
-				h.tabIndex = -1;
-				// The asterisk ties the monthly figure to the terms printed under the range (screen readers
-				// skip both marks; the terms are still read, right after the price).
-				const mark = () => { const m = el('span', 'estimator-mark', '*'); m.setAttribute('aria-hidden', 'true'); return m; };
-				// The heading's mark is a <sup>, not a <span>: the framework turns any span that is a direct child
-				// of a heading into a block subtitle, which dropped the * onto its own line. No space before it, so it
-				// can't wrap away from 'month'.
-				const sup = el('sup', 'estimator-mark', '*'); sup.setAttribute('aria-hidden', 'true');
-				h.append('As low as ', el('strong', '', r.monthly), '/month', sup);
-				const range = el('p', 'estimator-range');
-				range.append(el('span', 'estimator-range-label', 'Estimated installed price'), el('strong', 'estimator-range-amount', r.range));
 				const fin = el('p', 'estimator-financing');
 				fin.append(mark(), el('span', '', r.financing + (r.provider ? ' Financing through ' + r.provider + '.' : '')));
-				// The site's own product photo for this series, when the server found one (see bp_est_product()).
-				// Opens in a new tab so the estimate stays on screen.
-				if (r.product && r.product.img) {
-					const main = el('div', 'estimator-price-main');
-					main.append(h, range, fin);
-					const fig = el('figure', 'estimator-product');
-					const a = el('a', 'estimator-product-link');
-					a.href = r.product.url; a.target = '_blank'; a.rel = 'noopener';
-					const img = document.createElement('img');
-					img.src = r.product.img; img.alt = r.product.alt || '';
-					if (r.product.width) { img.width = r.product.width; img.height = r.product.height; }
-					img.loading = 'lazy'; img.decoding = 'async';
-					a.append(img, el('span', 'estimator-product-title', r.product.title));
-					fig.append(a);
-					price.classList.add('has-product');
-					price.append(main, fig);
-				} else {
-					price.append(h, range, fin);
-				}
-				box.append(price);
-
+				box.append(fin);
+				if (r.included) box.append(el('p', 'estimator-included', r.included));
 				if (r.load_calc) box.append(el('p', 'estimator-load-calc', r.load_calc));
 				box.append(el('p', 'estimator-note', r.note));
 			} else {
-				const h = el('h2', 'estimator-heading', r.title);
-				h.tabIndex = -1;
-				box.append(h, el('p', 'estimator-result-text', r.text));
+				box.append(el('p', 'estimator-result-text', r.text));
 				const call = el('p', 'estimator-result-call');
 				const a = telLink('button estimator-tel');
 				a.textContent = 'Call ' + cfg.phone;
@@ -311,20 +286,79 @@ document.addEventListener('DOMContentLoaded', function () { 'use strict';
 				box.append(call);
 			}
 
-			const nav  = el('div', 'estimator-nav estimator-result-nav');
-			// Change my answers: back to question 1 with every answer still selected, so they can step through and change any of them
-			const back = el('button', 'estimator-back', 'Change my answers'); back.type = 'button'; back.addEventListener('click', () => showQuestion(path(state.answers).ids[0], true));
-			const over = el('button', 'estimator-back', 'Start over'); over.type = 'button';
-			over.addEventListener('click', () => { state = fresh(); save(); resetForms(); showQuestion(Q[0].id, true); });
-			nav.append(back, over);
+			stage.replaceChildren(box);
 
-			stage.replaceChildren(box, nav);
-
-			// Optional actions — email-my-estimate only when there is an estimate to send.
+			// Optional actions. Email-my-estimate and "which option interests you" only when there are prices.
 			resetForms();
 			actions.hidden = false;
 			actions.querySelector('[data-open="email"]').hidden = r.outcome !== 'priced';
+			fillInterest(r.outcome === 'priced' ? r.options : []);
 			focusHeading(focus);
+		}
+
+		function mark(tag) {
+			const m = el(tag || 'span', 'estimator-mark', '*');
+			m.setAttribute('aria-hidden', 'true');
+			return m;
+		}
+
+		/* What they answered, with the two ways to change it. */
+		function recap(rows) {
+			const wrap = el('div', 'estimator-recap');
+			const dl   = el('dl', 'estimator-recap-list');
+			rows.forEach(row => {
+				const item = el('div', 'estimator-recap-item');
+				item.append(el('dt', '', row.label), el('dd', '', row.answer));
+				dl.append(item);
+			});
+			const tools = el('div', 'estimator-recap-tools');
+			// Change my answers: back to question 1 with every answer still selected
+			const change = el('button', 'estimator-utility', 'Change my answers'); change.type = 'button';
+			change.addEventListener('click', () => showQuestion(path(state.answers).ids[0], true));
+			const over = el('button', 'estimator-utility', 'Start over'); over.type = 'button';
+			over.addEventListener('click', () => { state = fresh(); save(); resetForms(); showQuestion(Q[0].id, true); });
+			tools.append(change, over);
+			wrap.append(el('p', 'estimator-recap-title', cfg.copy.recap_title || 'Your answers'), dl, tools);
+			return wrap;
+		}
+
+		/* One tier. The product photo is the site's own product for this series (bp_est_product()); its
+		   name is not shown, so the equipment keeps the one name the cards and emails use. */
+		function optionCard(o) {
+			const card = el('article', 'estimator-option estimator-option-' + o.tier + (o.badge ? ' is-featured' : ''));
+			if (o.badge) card.append(el('p', 'estimator-option-badge', o.badge));
+			card.append(el('p', 'estimator-option-tier', o.label));
+			if (o.name) card.append(el('h3', 'estimator-option-name', o.name));
+			card.append(el('p', 'estimator-option-equipment', o.equipment));
+
+			if (o.product && o.product.img) {
+				const a = el('a', 'estimator-option-photo');
+				a.href = o.product.url; a.target = '_blank'; a.rel = 'noopener';
+				a.setAttribute('aria-label', o.equipment + ' (opens in a new tab)');
+				const img = document.createElement('img');
+				img.src = o.product.img; img.alt = '';
+				if (o.product.width) { img.width = o.product.width; img.height = o.product.height; }
+				img.loading = 'lazy'; img.decoding = 'async';
+				a.append(img);
+				card.append(a);
+			}
+
+			const monthly = el('p', 'estimator-option-monthly');
+			monthly.append(el('span', 'estimator-option-aslow', 'As low as'), el('strong', '', o.monthly), '/month', mark('sup'));
+			const range = el('p', 'estimator-option-range');
+			range.append('Installed price ', el('strong', '', o.range));
+			card.append(monthly, range);
+			if (o.blurb) card.append(el('p', 'estimator-option-blurb', o.blurb));
+			return card;
+		}
+
+		function fillInterest(options) {
+			const wrap = actions.querySelector('.estimator-interest');
+			if (!wrap) return;
+			const sel = wrap.querySelector('select');
+			sel.replaceChildren(new Option('Not sure yet', ''));
+			options.forEach(o => sel.append(new Option(o.label + (o.name ? ': ' + o.name : '') + ' (' + o.monthly + '/month)', o.tier)));
+			wrap.hidden = !options.length;
 		}
 
 		/* ---------- optional contact actions ---------- */
@@ -370,7 +404,7 @@ document.addEventListener('DOMContentLoaded', function () { 'use strict';
 			form.addEventListener('submit', e => {
 				e.preventDefault();
 				const action = form.dataset.action;
-				const vals = { name: field('name').value.trim(), email: field('email').value.trim(), phone: field('phone') ? field('phone').value.trim() : '' };
+				const vals = { name: field('name').value.trim(), email: field('email').value.trim(), phone: field('phone') ? field('phone').value.trim() : '', interest: field('interest') ? field('interest').value : '' };
 
 				const bad = {};
 				if (vals.name.length < 2) bad.name = 'Please enter your name.';

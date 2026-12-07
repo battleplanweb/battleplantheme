@@ -356,7 +356,7 @@ $nav[] = [
 		[ 'slug' => 'booking-calendar',  'label' => 'Calendar',      'show' => $cap_book_view || $cap_book_own ],
 		[ 'slug' => 'booking-offerings', 'label' => site_pulse_term( 'service', 'many' ), 'show' => $cap_book_services ],
 		[ 'slug' => 'booking-staff',     'label' => 'Staff & Hours', 'show' => $cap_book_services || in_array( 'manage_booking_settings', $caps ) ],
-		[ 'slug' => 'booking-customers', 'label' => 'Customers',     'show' => ( $cap_book_view || $cap_book_own ) && ! site_pulse_module_on( 'store' ) ],
+		[ 'slug' => 'booking-customers', 'label' => 'Customers',     'show' => ( $cap_book_view || $cap_book_own ) && ! site_pulse_module_on( 'ecommerce' ) ],
 		[ 'slug' => 'booking-passes',    'label' => 'Memberships',   'show' => $cap_book_passes ],
 	],
 ];
@@ -387,7 +387,7 @@ $nav[] = [
 ];
 $nav[] = [
 	'slug'  => 'ecommerce',
-	'modules' => [ 'store' ],
+	'modules' => [ 'ecommerce' ],
 	'label' => 'E-Commerce',
 	'icon'  => 'dollar-sign',
 	'show'  => $cap_store_orders || $cap_store_payments,
@@ -469,8 +469,8 @@ $nav[] = [
 		[ 'slug' => 'admin-customer-connect', 'label' => 'Customer Connect', 'icon' => 'home', 'show' => in_array( 'manage_settings', $caps ) && ( $cap_cc_customers || $cap_cc_send || $cap_cc_schedule ), 'modules' => [ 'customer_connect' ] ],
 		[ 'slug' => 'admin-booking',   'label' => 'Booking',        'icon' => 'calendar', 'show' => $cap_book_services || in_array( 'manage_booking_settings', $caps ), 'modules' => [ 'booking' ] ],
 		// Store = how the shop LOOKS; E-Commerce = how it WORKS (payment, tax, shipping, emails, extras).
-		[ 'slug' => 'admin-store',     'label' => 'Store',          'icon' => 'store',    'show' => $cap_store_settings || $cap_store_products, 'modules' => [ 'store' ] ],
-		[ 'slug' => 'admin-ecommerce', 'label' => 'E-Commerce',     'icon' => 'dollar-sign', 'show' => $cap_store_settings, 'modules' => [ 'store' ] ],
+		[ 'slug' => 'admin-store',     'label' => 'Store',          'icon' => 'store',    'show' => ( $cap_store_settings || $cap_store_products ) && site_pulse_module_on( 'store' ), 'modules' => [ 'store' ] ],
+		[ 'slug' => 'admin-ecommerce', 'label' => 'E-Commerce',     'icon' => 'dollar-sign', 'show' => $cap_store_settings, 'modules' => [ 'ecommerce' ] ],
 		[ 'slug' => 'admin-settings',  'label' => 'Site Defaults',  'icon' => 'palette', 'show' => in_array( 'manage_settings', $caps ) ],
 		[ 'slug' => 'admin-apikeys',   'label' => 'API Keys',         'icon' => 'key',     'show' => in_array( 'manage_api_keys', $caps ) ],
 		[ 'slug' => 'admin-activity',  'label' => 'Activity Log',     'icon' => 'clipboard',   'show' => in_array( 'view_activity_log', $caps ) ],
@@ -1899,7 +1899,7 @@ $printPage .=   '<div class="sp-page-head" data-sp-title="Profile"><div class="s
 $printPage .=   '<div class="sp-stack" id="sp-profile"><div class="sp-loading"></div></div>';
 $printPage .= '</div></section>';
 
-if ( $cap_store_settings || $cap_store_products ) {
+if ( ( $cap_store_settings || $cap_store_products ) && site_pulse_module_on( 'store' ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-admin-store">';
 	$printPage .=   $sp_head( 'Settings', 'Store' );
 	$printPage .=   $sp_book_tripwire;
@@ -1970,7 +1970,7 @@ if ( $cap_book_services ) {
 	$printPage .= '</div></section>';
 }
 
-if ( ( $cap_book_view || $cap_book_own ) && ! site_pulse_module_on( 'store' ) ) {
+if ( ( $cap_book_view || $cap_book_own ) && ! site_pulse_module_on( 'ecommerce' ) ) {
 	// Customers — everyone who has booked (grouped by email). Only on a site WITHOUT the Store; with it,
 	// booking people are listed in E-Commerce → Customers (sp_store_customer_people filter).
 	$printPage .= '<section class="sp-panel" id="sp-panel-booking-customers"><div class="sp-page">';

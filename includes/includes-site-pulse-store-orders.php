@@ -681,7 +681,7 @@ function sp_store_order_log( array $order, string $what, int $user_id ): void {
  */
 function sp_store_orders_gate( callable $check, string $denied = 'You do not have permission to do that.' ): int {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
-	if ( ! sp_store_active() ) wp_send_json_error( [ 'message' => 'The store is not switched on for this site.' ] );
+	if ( ! sp_commerce_active() ) wp_send_json_error( [ 'message' => 'E-Commerce is not switched on for this site.' ] );
 	$me = site_pulse_effective_user_id();
 	if ( ! $check( $me ) ) wp_send_json_error( [ 'message' => $denied ] );
 	return $me;

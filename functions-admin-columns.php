@@ -2618,11 +2618,18 @@ add_action('admin_init', function() use ($bp_id, $bp_title, $bp_modified, $bp_or
 
 		if (isset($GLOBALS['bp_admin_columns_types'][$pt]) || in_array($pt, $skip, true)) continue;
 
+		// Taxonomies registered with show_admin_column keep their column (filterable + inline edit)
+		$taxCols = [];
+		foreach (get_object_taxonomies($pt, 'objects') as $tax) {
+			if (!empty($tax->show_admin_column) && !empty($tax->show_ui)) $taxCols += bp_taxonomy('bp-tax-' . $tax->name, $tax->name, $tax->labels->name);
+		}
+
 		$cols = apply_filters('bp_admin_columns_default', array_merge(
 			$bp_id,
 			$bp_title,
 			$bp_modified,
 			post_type_supports($pt, 'page-attributes') ? $bp_order : [],
+			$taxCols,
 			$bp_attachments
 		), $pt);
 

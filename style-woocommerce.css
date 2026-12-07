@@ -331,8 +331,7 @@ input[type="number"] {
 
 .woocommerce #page .woocommerce form.login,
 .woocommerce #page .woocommerce form.register {
-	width:                                                     100%;
-    max-width:                                              750px;
+	width:                                                     min(100%, 750px);
     margin:                                                 0 auto;
 	background:                                                none;
 }
@@ -646,8 +645,7 @@ input[type="number"] {
 .woocommerce #page .cart-collaterals .cart_totals,
 .woocommerce #page .col-1,
 .woocommerce #page .col-2 {
-    width:                                                  98%;
-	max-width:                                                 600px;
+    width:                                                  min(98%, 600px);
 	margin:                                                    0 auto var(--measure-base);
 	float:                                                     none;
 }

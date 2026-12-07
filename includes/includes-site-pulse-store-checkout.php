@@ -292,7 +292,7 @@ add_action( 'wp_ajax_nopriv_sp_store_checkout', 'sp_store_start_checkout' );
  * same whoever takes the money; everything below it is the provider's business.
  */
 function sp_store_start_checkout(): void {
-	if ( ! sp_store_active() || ! sp_store_provider_ready() ) {
+	if ( ! sp_commerce_active() || ! sp_store_provider_ready() ) {
 		wp_die( 'Checkout is not available on this site yet.', 'Checkout', [ 'response' => 503 ] );
 	}
 
@@ -909,7 +909,7 @@ function sp_store_webhook_route(): void {
 	// permalinks are ever flushed badly, because a webhook that 404s loses orders.
 	if ( ! isset( $_GET['sp_store_webhook'] ) ) return;
 
-	if ( ! sp_store_active() || sp_store_webhook_provider() === '' ) {
+	if ( ! sp_commerce_active() || sp_store_webhook_provider() === '' ) {
 		status_header( 404 );
 		exit;
 	}
@@ -1033,7 +1033,7 @@ function sp_store_handle_webhook(): void {
 
 add_action( 'template_redirect', 'sp_store_thanks_page', 5 );
 function sp_store_thanks_page(): void {
-	if ( ! sp_store_active() || sp_store_route_value( 'sp_store_thanks' ) === '' ) return;
+	if ( ! sp_commerce_active() || sp_store_route_value( 'sp_store_thanks' ) === '' ) return;
 
 	$number = sp_store_route_value( 'sp_store_thanks' );
 	$order  = sp_store_get_order_by_number( $number );
@@ -1123,6 +1123,6 @@ function sp_store_checkout_sweep(): void {
 }
 add_action( 'init', 'sp_store_checkout_sweep_hook', 21 );
 function sp_store_checkout_sweep_hook(): void {
-	if ( ! sp_store_active() || is_admin() ) return;
+	if ( ! sp_commerce_active() || is_admin() ) return;
 	sp_store_checkout_sweep();
 }

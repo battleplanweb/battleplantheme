@@ -52,8 +52,7 @@ div.menu-search-box a.menu-search-bar input[type="search"] {
 
 .no-results .search-field {
   display:                                                  block;
-  width:                                                    90%;
-  max-width:                                                600px;
+  width:                                                    min(90%, 600px);
   margin:                                                   0 auto;
 }
 

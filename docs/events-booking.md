@@ -46,6 +46,7 @@ Built like Store. `includes/includes-site-pulse-booking-types.php`. In the UI a 
 - `sp_book_series_state($service)` = upcoming dates, `started`, `left` (tightest date), `lead`. `sp_book_public_session()` answers for the whole series whichever date was asked (id = lead, `series` = date count, `dates`, `closed`); the seats endpoint does the same; the cart always stores the lead session (one line per class).
 - Website: the event page lists the dates with ONE Enroll button and "per person for all N classes"; calendar dates say "Class 2 of 4" and every button books the series; after the start, no buttons and "enrollment is closed".
 - Notifications: one confirmation (`{dates_line}` lists every date — in the default confirmation, cancellation and staff-alert copy), a reminder before EACH date (queued on that date's own booking), the follow-up after the last.
+- Reminder timing (2026-12-03): a `reminder_hours` rule on the Booking Type, inherited/overridable per offering like every other rule, stored in `services.meta.reminder_hours`. 0 = the site setting (Settings → Booking → Notifications, `sp_book_reminder_hours()`), -1 = no reminder for that offering. All scheduling goes through `sp_book_reminder_at( $service_id, $start )` (0 = don't queue); never compute `start - sp_book_reminder_hours()` directly.
 - Not handled: dates added to a series after people enrolled don't get their seats; rescheduling an enrollment as a whole.
 
 ## Public side

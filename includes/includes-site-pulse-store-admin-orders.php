@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 add_action( 'admin_menu', 'sp_store_admin_orders_menu' );
 function sp_store_admin_orders_menu(): void {
-	if ( ! sp_store_active() ) return;
+	if ( ! sp_commerce_active() ) return;
 
 	add_submenu_page(
 		'edit.php?post_type=' . SITE_PULSE_STORE_CPT,

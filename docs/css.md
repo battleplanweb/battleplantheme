@@ -129,6 +129,16 @@ Two consequences worth knowing before you convert an existing site's `em` values
 
 (Supersedes the older "use `em`, not `rem`" note that came out of the CCSO schedules module.)
 
+### Capped widths — `width: min(A, B)`, not `width` + `max-width`
+
+Write `width: min(100%, 850px)` instead of `width: 100%; max-width: 850px;`. One declaration means a later rule (a breakpoint, `style-site.css`) overrides the width with a single `width:` and doesn't have to reset `max-width` too. Keep the two-property form only when:
+- **a value is `auto`, `max-content`, `fit-content`, `none` or `!important`**, or a `var()` that a site could set to `none` (`min()` with `none` is invalid, so the whole declaration is dropped).
+- **a sibling or variant rule sets only `width` and relies on the cap staying.** Example: `.section-lock .content-image > .flex { width: auto }` uses the base `max-width: 1000px`.
+- **the element is a flex item with an explicit `flex-basis`.** `max-width` caps the flex size; `width` doesn't.
+- **it's inline HTML-email CSS.** Many email clients don't support `min()`.
+
+A percentage inside `min()` changes the box's intrinsic size: in a content-sized parent (inline-block, float, `auto`/`max-content` grid track) the box counts as `auto` and isn't capped. Inside fixed/absolute boxes and `fr` grid columns it behaves the same as the two-property form.
+
 ### Spacing + radius scale — `--space-*` / `--radius-*` (framework `:root`, `style.css`)
 
 Snap padding, margin, gap and border-radius to these instead of writing raw px:

@@ -66,7 +66,7 @@ $customer_info = array(
     "scripts"       => array('magic-menu'), // optional extra scripts
     "lcp"           => 'site-background.webp',   // desktop LCP image filename
     "m-lcp"         => 'site-background-phone.webp', // mobile LCP image filename
-    "cancel-holiday"=> "true",         // optional: disable holiday mode
+    "cancel-holiday"=> "true",         // optional: disable holiday mode (Dec 1–29 lights; while on, <body> gets .holiday-lights)
 );
 ```
 

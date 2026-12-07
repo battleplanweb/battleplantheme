@@ -12579,6 +12579,13 @@ function renderAdminModules(wrap, modules, visible) {
 	wrap.innerHTML = html;
 	markUniqueSpans(wrap);
 
+	// Store sells through E-Commerce: while Store is ticked, E-Commerce is ticked and locked (the server enforces it too).
+	const storeCb = $('.sp-module-toggle[data-slug="store"]', wrap);
+	const ecomCb  = $('.sp-module-toggle[data-slug="ecommerce"]', wrap);
+	const syncEcom = () => { if (!storeCb || !ecomCb) return; if (storeCb.checked) ecomCb.checked = true; ecomCb.disabled = storeCb.checked; };
+	storeCb?.addEventListener('change', syncEcom);
+	syncEcom();
+
 	const vis = $('#sp-super-visible', wrap);
 	vis?.addEventListener('change', async () => {
 		vis.disabled = true;
@@ -24545,7 +24552,25 @@ const SP_BOOK_RULE_FIELDS = {
 	full_label:            { sel: '#sp-bf-fulllabel', unit: 'text' },
 	taxable:               { sel: '#sp-bf-taxable', unit: 'check' },
 	waitlist:              { sel: '#sp-bf-waitlist', unit: 'check' },
+	reminder_hours:        { sel: '#sp-bf-remind', unit: 'remind' },
 };
+
+// 1 → '1 hour', 48 → '2 days', 168 → '1 week'.
+function spBookHoursLabel(h) {
+	h = parseInt(h, 10) || 0;
+	const n = (v, w) => `${v} ${w}${v === 1 ? '' : 's'}`;
+	if (h && h % 168 === 0) return n(h / 168, 'week');
+	if (h && h % 24 === 0) return n(h / 24, 'day');
+	return n(h, 'hour');
+}
+// The reminder choices: 0 = the site setting, -1 = none, otherwise hours before. A stored value off the list is kept.
+function spBookRemindOpts(cur, siteH) {
+	cur = parseInt(cur, 10) || 0;
+	const list = [1, 2, 3, 4, 6, 12, 24, 48, 72, 168];
+	if (cur > 0 && !list.includes(cur)) { list.push(cur); list.sort((a, b) => a - b); }
+	return [[0, `Site setting (${spBookHoursLabel(siteH || 24)} before)`]].concat(list.map(h => [h, `${spBookHoursLabel(h)} before`]), [[-1, 'Don’t send a reminder']])
+		.map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+}
 const SP_BOOK_RULE_KEYS = Object.keys(SP_BOOK_RULE_FIELDS).concat(['windows', 'resource_ids']);
 
 function spBookRuleGet(root, key) {
@@ -24556,6 +24581,7 @@ function spBookRuleGet(root, key) {
 	if (f.unit === 'text') return String(el.value);
 	if (f.unit === 'money') { const n = parseFloat(String(el.value).replace(/[^0-9.]/g, '')); return isNaN(n) ? 0 : Math.round(n * 100); }
 	if (f.unit === 'hours') return Math.max(0, Math.round((parseFloat(el.value) || 0) * 60));
+	if (f.unit === 'remind') return Math.max(-1, parseInt(el.value, 10) || 0);
 	return parseInt(el.value, 10) || 0;
 }
 
@@ -24566,6 +24592,7 @@ function spBookRuleSet(root, key, v) {
 	if (f.unit === 'check') el.checked = !!Number(v);
 	else if (f.unit === 'money') el.value = Number(v) ? (Number(v) / 100).toFixed(2) : '';
 	else if (f.unit === 'hours') el.value = (Number(v) || 0) / 60;
+	else if (f.unit === 'remind') el.innerHTML = spBookRemindOpts(v, (_spBookAdmin || {}).reminder_hours);
 	else el.value = v ?? '';
 	el.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -24598,7 +24625,7 @@ function spBookRulesAsService(r) {
 		slot_mode: r.slot_mode, windows: r.windows || '[]', window_max_jobs: r.window_max_jobs,
 		dispatch_mode: r.dispatch_mode, out_of_area_min: r.out_of_area_min, out_of_area_policy: r.out_of_area_policy,
 		out_of_area_fee_cents: r.out_of_area_fee_cents, resource_ids: r.resource_ids || [],
-		opts: { book_label: r.book_label, full_label: r.full_label, taxable: !!Number(r.taxable), series: !!Number(r.series), waitlist: !!Number(r.waitlist) },
+		opts: { book_label: r.book_label, full_label: r.full_label, taxable: !!Number(r.taxable), series: !!Number(r.series), waitlist: !!Number(r.waitlist), reminder_hours: parseInt(r.reminder_hours, 10) || 0 },
 	};
 }
 
@@ -25319,6 +25346,8 @@ function spBookServiceForm(id, ctx = {}) {
 	html += field('lead', `<input type="number" min="0" step="0.5" id="sp-bf-lead" class="sp-input" value="${svc.lead_time_min === undefined ? 12 : (parseInt(svc.lead_time_min, 10) / 60)}">`);
 	html += field('advance', `<input type="number" min="1" id="sp-bf-advance" class="sp-input" value="${parseInt(svc.max_advance_days, 10) || 60}">`);
 	html += field('buffer', `<input type="number" min="0" step="5" id="sp-bf-buffer" class="sp-input" value="${spBookBufferOf(svc)}">`);
+	html += tipped('Reminder', `When the reminder email (and text, if those are on) goes out before each booking. <strong>Site setting</strong> uses the time in Settings &rarr; Booking &rarr; Notifications. The Reminder message itself is switched on and written there too.`,
+		`<select id="sp-bf-remind" class="sp-select">${spBookRemindOpts(opts.reminder_hours, A.reminder_hours)}</select>`);
 	html += '</div>';
 	// Not used until customers can cancel online — kept so a save doesn't lose the value.
 	html += `<input type="hidden" id="sp-bf-cancel" value="${svc.cancel_window_min === undefined ? 12 : (parseInt(svc.cancel_window_min, 10) / 60)}">`;
@@ -25655,6 +25684,7 @@ function spBookServiceForm(id, ctx = {}) {
 			full_label: $('#sp-bf-fulllabel', backdrop).value,
 			taxable: $('#sp-bf-taxable', backdrop).checked ? 1 : 0,
 			waitlist: $('#sp-bf-waitlist', backdrop).checked ? 1 : 0,
+			reminder_hours: $('#sp-bf-remind', backdrop).value,
 		};
 		if ($('#sp-bf-agree-row', backdrop)) {
 			data.agreements = $$('.sp-bf-agree:checked', backdrop).map(cb => cb.value);

@@ -77,7 +77,7 @@ function sp_store_route_query_vars( array $vars ): array {
 // Rules added after that flush would not be in the set it wrote.
 add_action( 'init', 'sp_store_route_rewrites', 4 );
 function sp_store_route_rewrites(): void {
-	if ( ! sp_store_active() ) return;
+	if ( ! sp_commerce_active() ) return;
 	add_rewrite_rule( '^' . sp_store_checkout_slug() . '/?$', 'index.php?sp_store_checkout=1', 'top' );
 	add_rewrite_rule( '^' . sp_store_thanks_slug() . '/([^/]+)/?$', 'index.php?sp_store_thanks=$matches[1]', 'top' );
 }
@@ -142,7 +142,7 @@ function sp_store_virtual_page( string $class ): void {
 // try to "correct" a URL that belongs to no post.
 add_action( 'template_redirect', 'sp_store_checkout_page', 5 );
 function sp_store_checkout_page(): void {
-	if ( ! sp_store_active() || sp_store_route_value( 'sp_store_checkout' ) === '' ) return;
+	if ( ! sp_commerce_active() || sp_store_route_value( 'sp_store_checkout' ) === '' ) return;
 
 	sp_store_virtual_page( 'store-checkout-page' );
 

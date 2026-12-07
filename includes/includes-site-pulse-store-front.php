@@ -129,7 +129,7 @@ function sp_store_color_overrides(): string {
 
 add_action( 'wp_enqueue_scripts', 'sp_store_maybe_enqueue_front' );
 function sp_store_maybe_enqueue_front(): void {
-	if ( ! sp_store_active() ) return;
+	if ( ! sp_commerce_active() ) return;   // the cart and checkout script, needed for paid bookings too
 	sp_store_enqueue_front();
 }
 

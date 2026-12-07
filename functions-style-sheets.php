@@ -18,6 +18,18 @@ if (!function_exists('is_plugin_active')) {
 
 $GLOBALS['bp_inline_css_buffer'] ??= [];
 
+// Holiday lights: December 1st through the 29th, unless the site sets "cancel-holiday" => "true".
+// One gate for both the stylesheet and the body class, so they can never disagree.
+function bp_holiday_lights_on() {
+    return (customer_info()['cancel-holiday'] ?? 'false') === 'false' && date('n') == 12 && date('j') < 30;
+}
+
+// body.holiday-lights: lets site CSS adjust the page while the lights are up
+add_filter('body_class', function ($classes) {
+    if (bp_holiday_lights_on()) $classes[] = 'holiday-lights';
+    return $classes;
+});
+
 function bp_get_css_sources() {
     $deferred = ['/style-testimonials.css', '/style-forms.css'];
 
@@ -27,10 +39,7 @@ function bp_get_css_sources() {
     if (bp_module_on(get_option('site-pulse'))) $deferred[] = '/style-site-pulse.css';
     if (is_plugin_active('cue/cue.php')) $deferred[] = '/style-cue.css';
 
-    // December 1st through the 29th
-    if ((customer_info()['cancel-holiday'] ?? 'false') === 'false' && date('n') == 12 && date('j') < 30) {
-        $deferred[] = '/style-holiday.css';
-    }
+    if (bp_holiday_lights_on()) $deferred[] = '/style-holiday.css';
 
     return [
         'critical' => ['/style-normalize.css', '/style.css', '/style-grid.css', '/style-navigation.css'],

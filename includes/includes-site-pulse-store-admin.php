@@ -242,6 +242,7 @@ function sp_store_setting_defs(): array {
 			'help'    => 'Covers what your payment processor charges you to take a card, usually about 3%. Worked out on the items only, before shipping and tax, and shown to the customer as part of one &ldquo;Service fee&rdquo; line. 0 means none.',
 		],
 		'fee_memberships' => [
+			'catalog' => true,
 			'label'   => 'Charge it on memberships',
 			'section' => 'Service fee',
 			'type'    => 'toggle',
@@ -285,6 +286,7 @@ function sp_store_setting_defs(): array {
 		// and while off none of its fields appear anywhere — not on products, not at
 		// checkout, not in emails.
 		'feature_memberships' => [
+			'catalog' => true,
 			'label'   => 'Memberships',
 			'type'    => 'toggle',
 			'default' => '',
@@ -306,6 +308,7 @@ function sp_store_setting_defs(): array {
 			'help'    => 'Extra things to ask whoever checks out, such as a T-shirt size, allergies or how they heard about you. Each can be required or optional, and asked on every checkout or only when the order has a booking or a product. The answers are kept on the order and included in your New order email. Questions are written in their own card once this is on.',
 		],
 		'feature_downloads' => [
+			'catalog' => true,
 			'label'   => 'Downloads',
 			'type'    => 'toggle',
 			'default' => '',
@@ -313,6 +316,7 @@ function sp_store_setting_defs(): array {
 			'help'    => 'Files a buyer receives, such as a PDF, an e-book or an audio course. Attach them to a product in its Extras; buyers get private links in their receipt and on their account page, and a refund switches the links off. The files are kept out of the media library.',
 		],
 		'feature_distance_shipping' => [
+			'catalog' => true,
 			'label'   => 'Price shipping by distance',
 			'type'    => 'toggle',
 			'default' => '',
@@ -427,6 +431,9 @@ function sp_store_ajax_settings(): void {
 
 	$fields = [];
 	foreach ( sp_store_setting_defs() as $key => $def ) {
+		// Product-only settings (shipping, downloads, memberships) stay off the screen without the
+		// Store module. Not drawn means not sent, so a save leaves their stored values alone.
+		if ( ! empty( $def['catalog'] ) && ! sp_store_active() ) continue;
 		$field = [
 			'key'     => $key,
 			'label'   => $def['label'],

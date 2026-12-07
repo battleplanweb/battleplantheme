@@ -211,6 +211,20 @@ What fires automatically, fleet-wide (all in [js/script-tracking.js](js/script-t
 
 To track anything else, put `class="track-clicks" data-action="whatever"` on it — no JS needed, the existing listener picks it up.
 
+#### GA4 key events — mark the LEAD events, NEVER `unlock_achievement` (2026-12-07)
+
+`unlock_achievement` also fires on every page load (`{pageID}-init`), every scroll milestone and every `track-*` view. Marked as a GA4 key event (or imported into Google Ads), it turns page views into "conversions" (~100x inflation; Firehouse: 2,066 of 2,116 key events in a month were page loads/scrolls, 30 were real leads). So every lead ALSO fires its own GA4 event via `window.bpTrackLead()`, **once per visit** (per tab session, via sessionStorage) per event + detail:
+
+| GA4 event | When | Mark as key event? |
+|---|---|---|
+| `generate_lead` (param `form_id`) | successful form send | **Yes** |
+| `phone_click` (param `link_type`) | any `.track-clicks` with `data-action="phone-call"`, plus the AI chat's phone link | **Yes** |
+| `email_click` | `data-action="email"` (and any `.track-clicks` with no data-action) | Optional |
+| `form_open` | `.modal-btn` | No: interest only |
+| `{action}_click` | any other `data-action` (dashes → underscores; e.g. `book_appointment_click`) | Site's choice |
+
+`unlock_achievement` keeps firing exactly as before (the dashboard reads it), so un-marking it in GA4 loses nothing. Code needing to record a lead from elsewhere calls `window.bpTrackLead(eventName, params)` (guard with `typeof window.bpTrackLead === 'function'`).
+
 **Always prefer `[btn]` over raw `<a>` for buttons.** If the markup is `<a href="/contact-us/">Contact Us</a>`, write it as `[btn link="/contact-us/"]Contact Us[/btn]` — picks up framework button styles automatically.
 
 **Phone numbers as buttons:** use `[get-biz info="phone-link" icon="phone"]` (already a tracked clickable link), wrapped in `<div class="phone-number">…</div>` so it can be styled in CSS:
@@ -285,6 +299,15 @@ Used in the site header and as a widget.
 - `package="hvac"` → loads standard HVAC brand logos automatically
 - `direction="reverse"` → scrolls right-to-left
 - `orderby` and `order_by` are interchangeable on every shortcode that takes one (`bp_orderby_atts()` in functions.php) — new shortcodes with an order attribute should call it before `shortcode_atts()`
+
+### [get-row-of-pics] — Row of tagged images
+```
+[get-row-of-pics tag="kids,aerial-silks" tax_operator="and" col="4" row="1"
+                 size="half-s" order_by="rand" shuffle="no" link="no"]
+```
+- `tag` → image-tags slugs, comma-separated with no spaces (they aren't trimmed)
+- `tax_operator="and"` (default) → an image must carry every tag; `"or"` → any one of them
+- The first tag names each image's class (`{tag}-img`)
 
 ### [get-emergency-service] — Emergency service graphic
 ```

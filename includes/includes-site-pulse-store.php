@@ -394,7 +394,7 @@ add_action( 'init', 'sp_store_install_db' );
 function sp_store_install_db(): void {
 	// Cheap autoloaded-option check first, so the settled case costs no query.
 	if ( get_option( 'site_pulse_store_db_version' ) === SITE_PULSE_STORE_DB_VERSION ) return;
-	if ( ! function_exists( 'site_pulse_module_on' ) || ! site_pulse_module_on( 'store' ) ) return;
+	if ( ! function_exists( 'site_pulse_module_on' ) || ! site_pulse_module_on( 'ecommerce' ) ) return;   // the tables are E-Commerce's (Store on implies it)
 
 	global $wpdb;
 	require_once ABSPATH . 'wp-admin/includes/upgrade.php';

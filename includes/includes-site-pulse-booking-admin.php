@@ -185,6 +185,8 @@ function sp_book_ajax_admin_data(): void {
 		'weekdays'  => sp_book_weekdays(),
 		'timezone'  => sp_book_tz()->getName(),
 		'today'     => sp_book_to_local( sp_book_now(), 'Y-m-d' ),
+		// The site's reminder timing, named in the form's "Site setting" choice.
+		'reminder_hours' => function_exists( 'sp_book_reminder_hours' ) ? sp_book_reminder_hours() : 24,
 	] );
 }
 

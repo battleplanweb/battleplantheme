@@ -53,7 +53,7 @@ const SP_STORE_BOOKING_HOLD_MIN = 125;
 /** Can a booking seat be sold through checkout on this site right now? */
 function sp_store_bookings_ready(): bool {
 	return function_exists( 'sp_book_public_on' ) && sp_book_public_on()
-		&& function_exists( 'sp_store_active' ) && sp_store_active()
+		&& function_exists( 'sp_commerce_active' ) && sp_commerce_active()
 		&& function_exists( 'sp_store_provider_ready' ) && sp_store_provider_ready();
 }
 

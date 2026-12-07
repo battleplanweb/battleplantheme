@@ -405,7 +405,7 @@ function sp_store_deliver( array $order, string $template_key, string $recipient
  */
 add_action( 'init', 'sp_store_maybe_send_due', 22 );
 function sp_store_maybe_send_due(): void {
-	if ( ! sp_store_active() || is_admin() ) return;
+	if ( ! sp_commerce_active() || is_admin() ) return;
 	if ( get_transient( 'sp_store_notify_sweep' ) ) return;
 	set_transient( 'sp_store_notify_sweep', 1, 5 * MINUTE_IN_SECONDS );
 	sp_store_send_due();

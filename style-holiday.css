@@ -51,6 +51,15 @@
 }
 
 
+.holiday-lights .logo-strip,
+.holiday-lights .top-strip {
+	padding-top:                                               32px;
+}
+
+.holiday-lights .top-strip + .logo-strip {
+	padding-top:                                               0;
+}
+
 .holiday-theme #masthead {
 	z-index:                                                   9500;
 }

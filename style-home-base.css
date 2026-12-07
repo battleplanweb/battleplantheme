@@ -109,8 +109,7 @@ body.has-home-base #main-content {
 /* ---------- auth card ---------- */
 
 .hb-auth-card {
-	width: 100%;
-	max-width: 24em;
+	width: min(100%, 24em);
 	background: var(--hb-surface);
 	border-radius: var(--hb-radius);
 	box-shadow: var(--hb-shadow);
@@ -258,7 +257,7 @@ body.has-home-base #main-content {
 
 .hb-tabbar {
 	position: fixed; left: 50%; transform: translateX(-50%); bottom: 0;
-	width: 100%; max-width: 34em;
+	width: min(100%, 34em);
 	height: var(--hb-tabbar-h);
 	display: flex;
 	background: var(--hb-surface);

@@ -61,6 +61,8 @@ function sp_book_service_opts( array $service ): array {
 		'event'      => ! empty( $meta['event'] ),
 		// WAITLIST: when a date (or the whole series) is full, the website offers to join a waitlist.
 		'waitlist'   => ! empty( $meta['waitlist'] ),
+		// REMINDER: hours before the start; 0 = the site setting, -1 = no reminder (sp_book_reminder_at()).
+		'reminder_hours' => max( -1, (int) ( $meta['reminder_hours'] ?? 0 ) ),
 		// AGREEMENTS: the Store agreement ids a customer accepts to book (includes-site-pulse-store-agreements.php).
 		'agreements' => array_values( array_filter( array_map( 'intval', (array) ( $meta['agreements'] ?? [] ) ) ) ),
 	];

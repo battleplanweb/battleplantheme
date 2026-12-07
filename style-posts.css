@@ -140,8 +140,7 @@ h3.archive-subheadline {
 
 .archive-tags #tag-dropdown {
 	display:                                                   block;
-	width:                                                     400px;
-	max-width:                                                 96%;
+	width:                                                     min(400px, 96%);
 	margin:                                                    0 auto;
 }
 
@@ -237,8 +236,7 @@ ul.comment-list .reply a {
 
 form#commentform {
 	margin:                                                    var(--measure-base) auto;
-	width:                                                     100%;
-	max-width:                                                 500px;
+	width:                                                     min(100%, 500px);
 }
 
 form#commentform p {

@@ -793,8 +793,7 @@
           margin-right:                                     -110vw;
           border-left:                                      1px solid var(--black);
           box-shadow:                                       -4px 0 5px var(--black-med);
-          width:                                            440px;
-          max-width:                                        100%;
+          width:                                            min(440px, 100%);
           height:                                           100vh;
           height:                                           100dvh;
           transition:                                       all var(--main-trans-speed) linear;
@@ -901,6 +900,8 @@
 
      .navigation.pagination .nav-links {
           display:                                          flex;
+          flex-wrap:                                        wrap;
+          justify-content:                                  center;
           gap:                                              5px;
      }
 
@@ -1155,5 +1156,11 @@
 
      #mobile-navigation li a {
           font-size:                                        80%;
+     }
+
+     /* Page numbers take the site's --button-padding, which is sized for word buttons —
+        a wide one pushes 1 2 3 … 5 › past both edges of a phone. */
+     .navigation.pagination .nav-links .page-numbers {
+          padding:                                          var(--space-2) var(--space-3);
      }
 }

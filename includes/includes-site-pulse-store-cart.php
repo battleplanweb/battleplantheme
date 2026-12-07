@@ -527,7 +527,7 @@ function sp_store_cart_sweep(): void {
 
 add_action( 'init', 'sp_store_cart_maybe_sweep', 20 );
 function sp_store_cart_maybe_sweep(): void {
-	if ( ! sp_store_active() || is_admin() ) return;
+	if ( ! sp_commerce_active() || is_admin() ) return;
 	sp_store_cart_sweep();
 }
 
@@ -568,7 +568,7 @@ function sp_store_cart_reply( $result ): void {
 }
 
 function sp_store_cart_guard(): bool {
-	if ( sp_store_active() ) return true;
+	if ( sp_commerce_active() ) return true;
 	wp_send_json_error( [ 'message' => 'The store is not available.' ] );
 	return false;
 }
@@ -623,7 +623,7 @@ function sp_store_ajax_cart_remove(): void {
  */
 add_shortcode( 'store-cart-count', 'sp_store_cart_count_shortcode' );
 function sp_store_cart_count_shortcode( $atts ): string {
-	if ( ! sp_store_active() ) return '';
+	if ( ! sp_commerce_active() ) return '';
 
 	$atts  = shortcode_atts( [ 'label' => 'Cart' ], $atts, 'store-cart-count' );
 	$icon  = function_exists( 'do_shortcode' ) ? do_shortcode( '[get-icon type="cart"]' ) : '';
@@ -643,7 +643,7 @@ function sp_store_cart_count_shortcode( $atts ): string {
  */
 add_action( 'wp_footer', 'sp_store_cart_drawer' );
 function sp_store_cart_drawer(): void {
-	if ( ! sp_store_active() || is_admin() ) return;
+	if ( ! sp_commerce_active() || is_admin() ) return;
 
 	?>
 	<div class="store-drawer" data-store-drawer hidden aria-hidden="true">

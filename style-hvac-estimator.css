@@ -28,6 +28,29 @@
 	text-align:                                                left;
 }
 
+/* The result screen widens so the tiers can sit side by side (beats a site's fixed .estimator width) */
+.estimator.estimator-is-result {
+	width:                                                     auto;
+	max-width:                                                 1120px;
+}
+
+/* The page's H1 + one-line intro, above the progress bar */
+.estimator-intro {
+	display:                                                   grid;
+	gap:                                                       var(--space-2);
+}
+
+.estimator-title {
+	--h-font-size:                                             40rem;
+	--h-text-align:                                            left;
+	text-align:                                                left;
+}
+
+.estimator-lede {
+	margin:                                                    0;
+	font-size:                                                 17px;
+}
+
 /* Progress */
 .estimator-progress {
 	display:                                                   grid;
@@ -197,13 +220,27 @@
 	outline-offset:                                            2px;
 }
 
-/* Back, Change my answers and Start over carry no styling of their own: they are the site's button, like Next */
-
-/* Book a free in-home estimate: the filled, main call to action */
+/* Buttons, three distinct jobs (all still the site's button, set through its variables):
+   primary   — Next, Book a free in-home estimate: filled with the accent colour
+   secondary — Back, Email me my estimate: the site's own button as it is
+   utility   — Change my answers, Start over: small and quiet, beside the recap */
+.estimator .estimator-next,
 .estimator .estimator-open:not(.estimator-secondary) {
 	--button-background:                                       var(--estimator-accent);
 	--button-color:                                            var(--estimator-accent-text);
 	--button-border:                                           2px solid var(--estimator-accent);
+}
+
+.estimator .estimator-utility {
+	--button-background:                                       transparent;
+	--button-color:                                            var(--estimator-accent);
+	--button-border:                                           1px solid var(--estimator-line);
+	--button-outline:                                          none;
+	--button-font-size:                                        15px;
+	--button-padding:                                          var(--space-2) var(--space-4);
+	--button-text-transform:                                   none;
+	--button-box-shadow:                                       none;
+	min-height:                                                40px;
 }
 
 /* Result */
@@ -216,100 +253,176 @@
 
 .estimator-result {
 	display:                                                   grid;
-	gap:                                                       var(--space-4);
+	gap:                                                       var(--space-5);
 }
 
 .estimator-result p {
 	margin:                                                    0;
 }
 
-.estimator-result-system {
-	font-weight:                                               bold;
-	font-size:                                                 17px;
-	color:                                                     var(--estimator-accent);
-}
-
-/* One column: monthly figure*, the installed range (label over amount), then *the financing terms */
-.estimator-price {
+/* What they answered, with Change my answers / Start over */
+.estimator-recap {
 	display:                                                   grid;
-	gap:                                                       var(--space-4);
-	padding:                                                   var(--space-5);
+	grid-template-columns:                                     minmax(0, 1fr) auto;
+	grid-template-areas:                                       "title tools" "list list";
+	gap:                                                       var(--space-3) var(--space-4);
+	align-items:                                               center;
+	padding:                                                   var(--space-4) var(--space-5);
 	background:                                                var(--estimator-tint);
 	border-radius:                                             var(--radius-md);
 }
 
-/* With a product photo: the price column, and the photo beside it (under it on phones) */
-.estimator-price.has-product {
-	grid-template-columns:                                     minmax(0, 1fr) 180px;
-	align-items:                                               center;
-	gap:                                                       var(--space-5);
+.estimator-recap-title {
+	grid-area:                                                 title;
+	font-size:                                                 14px;
+	font-weight:                                               bold;
+	letter-spacing:                                            1px;
+	text-transform:                                            uppercase;
+	color:                                                     var(--estimator-accent);
 }
 
-.estimator-price-main {
+.estimator-recap-tools {
+	grid-area:                                                 tools;
+	display:                                                   flex;
+	flex-wrap:                                                 wrap;
+	gap:                                                       var(--space-2);
+}
+
+.estimator-recap-list {
+	grid-area:                                                 list;
 	display:                                                   grid;
-	gap:                                                       var(--space-4);
-}
-
-.estimator-product {
+	grid-template-columns:                                     repeat(auto-fit, minmax(150px, 1fr));
+	gap:                                                       var(--space-3) var(--space-5);
 	margin:                                                    0;
 }
 
-.estimator-product-link {
-	display:                                                   grid;
-	gap:                                                       var(--space-2);
-	justify-items:                                             center;
-	text-align:                                                center;
-	text-decoration:                                           none;
-	color:                                                     var(--estimator-text);
-}
-
-.estimator-product img {
-	width:                                                     100%;
-	max-width:                                                 180px;
-	height:                                                    auto;
-}
-
-.estimator-product-title {
+.estimator-recap-item dt {
 	font-size:                                                 14px;
-	line-height:                                               1.3;
 }
 
-.estimator-product-link:hover .estimator-product-title {
-	color:                                                     var(--estimator-accent);
-	text-decoration:                                           underline;
-}
-
-.estimator-monthly {
-	--h-font-size:                                             44rem;
-	font-variant:                                              normal;
-}
-
-.estimator-monthly strong {
+.estimator-recap-item dd {
+	margin:                                                    0;
 	font-weight:                                               bold;
 }
 
-/* The asterisk tying the monthly figure to the terms */
+/* The tiers, side by side */
+.estimator-options {
+	display:                                                   grid;
+	grid-template-columns:                                     repeat(auto-fit, minmax(260px, 1fr));
+	gap:                                                       var(--space-5);
+	align-items:                                               stretch;
+	padding-top:                                               var(--space-4);
+}
+
+.estimator-option {
+	position:                                                  relative;
+	display:                                                   grid;
+	gap:                                                       var(--space-2);
+	align-content:                                             start;
+	padding:                                                   var(--space-6) var(--space-5) var(--space-5);
+	background:                                                var(--estimator-surface);
+	border:                                                    1px solid var(--estimator-line);
+	border-radius:                                             var(--radius-md);
+	text-align:                                                center;
+}
+
+.estimator-option.is-featured {
+	border:                                                    2px solid var(--estimator-accent);
+	box-shadow:                                                0 8px 24px var(--black-lowest);
+}
+
+.estimator-option-badge {
+	position:                                                  absolute;
+	top:                                                       0;
+	left:                                                      50%;
+	transform:                                                 translate(-50%, -50%);
+	padding:                                                   var(--space-1) var(--space-4);
+	font-size:                                                 13px;
+	font-weight:                                               bold;
+	letter-spacing:                                            1px;
+	text-transform:                                            uppercase;
+	white-space:                                               nowrap;
+	color:                                                     var(--estimator-accent-text);
+	background:                                                var(--estimator-accent);
+	border-radius:                                             var(--radius-pill);
+}
+
+.estimator-option-tier {
+	font-size:                                                 14px;
+	font-weight:                                               bold;
+	letter-spacing:                                            1px;
+	text-transform:                                            uppercase;
+	color:                                                     var(--estimator-accent);
+}
+
+.estimator-option-name {
+	--h-font-size:                                             26rem;
+	--h-text-transform:                                        none;
+	text-transform:                                            none;
+}
+
+.estimator-option-equipment {
+	font-size:                                                 15px;
+}
+
+.estimator-option-photo {
+	display:                                                   block;
+	justify-self:                                              center;
+	padding:                                                   var(--space-2) 0;
+}
+
+.estimator-option-photo img {
+	display:                                                   block;
+	width:                                                     auto;
+	max-width:                                                 100%;
+	height:                                                    140px;
+	object-fit:                                                contain;
+}
+
+/* Lead with the monthly payment: big and bold, the installed range smaller underneath */
+.estimator-option-monthly {
+	padding-top:                                               var(--space-2);
+	font-family:                                               var(--font-primary);
+	font-size:                                                 22px;
+	line-height:                                               1.1;
+	color:                                                     var(--estimator-accent);
+}
+
+.estimator-option-aslow {
+	display:                                                   block;
+	font-size:                                                 15px;
+	font-family:                                               var(--font-text);
+	color:                                                     var(--estimator-text);
+}
+
+.estimator-option-monthly strong {
+	font-size:                                                 48px;
+	font-weight:                                               bold;
+}
+
+.estimator-option-range {
+	font-size:                                                 15px;
+}
+
+.estimator-option-blurb {
+	padding-top:                                               var(--space-3);
+	border-top:                                                1px solid var(--estimator-line);
+	font-size:                                                 15px;
+	line-height:                                               1.5;
+	text-align:                                                left;
+}
+
+/* The asterisk tying every monthly figure to the financing terms */
 .estimator-mark {
 	color:                                                     var(--estimator-accent);
 	font-weight:                                               bold;
 }
 
-.estimator-monthly .estimator-mark {
+sup.estimator-mark {
 	margin-left:                                               2px;
-	font-size:                                                 24px;
+	font-size:                                                 20px;
 	line-height:                                               0;
 	vertical-align:                                            super;
-}
-
-.estimator-range {
-	display:                                                   grid;
-	gap:                                                       var(--space-1);
-	font-size:                                                 22px;
-}
-
-.estimator-range-amount {
-	font-size:                                                 26px;
-	font-weight:                                               bold;
 }
 
 /* Terms hang under their asterisk */
@@ -320,6 +433,12 @@
 	font-size:                                                 15px;
 	line-height:                                               1.4;
 	color:                                                     var(--estimator-text);
+}
+
+.estimator-included {
+	font-size:                                                 17px;
+	font-weight:                                               bold;
+	text-align:                                                center;
 }
 
 .estimator-load-calc {
@@ -336,19 +455,6 @@
 
 .estimator-result-call .estimator-tel {
 	display:                                                   inline-block;
-}
-
-/* Change my answers / Start over: together they fill the row, each growing from its own text width
-   (so the longer label gets the wider button); they wrap onto two rows when there is no room */
-.estimator-result-nav {
-	display:                                                   flex;
-	flex-wrap:                                                 wrap;
-	gap:                                                       var(--space-3);
-}
-
-.estimator-result-nav button {
-	flex:                                                      1 1 auto;
-	white-space:                                               nowrap;
 }
 
 /* Optional actions */
@@ -463,12 +569,14 @@
 		--h-font-size:                                            28rem;
 	}
 
-	.estimator-price {
-		padding:                                                  var(--space-4);
+	.estimator-title {
+		--h-font-size:                                            32rem;
 	}
 
-	.estimator-monthly {
-		--h-font-size:                                            38rem;
+	.estimator-recap {
+		grid-template-columns:                                    minmax(0, 1fr);
+		grid-template-areas:                                      "title" "list" "tools";
+		padding:                                                  var(--space-4);
 	}
 
 
@@ -484,12 +592,4 @@
 		margin-left:                                              0;
 	}
 
-
-	.estimator-price.has-product {
-		grid-template-columns:                                    minmax(0, 1fr);
-	}
-
-	.estimator-product img {
-		max-width:                                                140px;
-	}
 }

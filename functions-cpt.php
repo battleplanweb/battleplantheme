@@ -192,6 +192,24 @@ add_action( 'admin_init', function() {
 	}
 } );
 
+// Core only prints the "Permalink: … [Edit]" line under the title for viewable post types, so
+// CPTs like Elements (publicly_queryable false) have no way to change their slug up top.
+// Print the same box for every other post type; core's post.js + sample-permalink AJAX drive it,
+// and the slug saves through the (hidden) Slug meta box's #post_name like any page.
+add_action( 'edit_form_before_permalink', function( $post ) {
+	$type = get_post_type_object( $post->post_type );
+	if ( ! $type || is_post_type_viewable( $type ) ) return;
+	if ( ! post_type_supports( $post->post_type, 'title' ) ) return;
+	if ( $post->post_status === 'pending' && ! current_user_can( $type->cap->publish_posts ) ) return;
+
+	list( $permalink ) = get_sample_permalink( $post->ID );
+	if ( ! str_contains( $permalink, '%pagename%' ) && ! str_contains( $permalink, '%postname%' ) ) return;
+
+	// Unsaved posts get an empty box, as core does; post.js fills it once a title is typed.
+	$html = $post->post_status === 'auto-draft' ? '' : get_sample_permalink_html( $post->ID );
+	echo '<div class="inside"><div id="edit-slug-box" class="hide-if-no-js">' . $html . '</div></div>';
+} );
+
 // Unregister 'landing' CPT if jobsite_geo is installed (it replaces the same function)
 add_action('init', function() {
 	$jobsite_geo = get_option('jobsite_geo');
@@ -317,6 +335,7 @@ function battleplan_add_acf_fields() {
 					'Housecall_pro' => 'House Call Pro',
 					'Houzz' => 'Houzz',
 					'Fiverr' => 'Fiverr',
+					'Chamber_of_commerce' => 'Chamber of Commerce',
 				),
 				'other_choice' => 0,
 				'save_other_choice' => 0,

@@ -7183,7 +7183,7 @@ function site_pulse_ajax_admin_get_settings(): void {
 		'store_stripe_webhook_url'    => function_exists( 'sp_store_provider_webhook_url' ) ? sp_store_provider_webhook_url( 'stripe' ) : '',
 		'store_stripe_mode'           => function_exists( 'sp_store_stripe_mode' ) ? sp_store_stripe_mode() : '',
 		'store_stripe_forced'         => (bool) $store_forced,
-		'store_module_on'             => function_exists( 'site_pulse_module_on' ) && site_pulse_module_on( 'store' ),
+		'store_module_on'             => function_exists( 'site_pulse_module_on' ) && site_pulse_module_on( 'ecommerce' ),   // payment keys are E-Commerce's
 		'google_api_key_masked'      => $google_masked,
 		'google_api_key_set'         => ! empty( $google_key ),
 		'maps_js_api_key_masked'     => $maps_masked,

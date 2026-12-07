@@ -24,8 +24,7 @@ a.tab-focus {
 }
 
 #login {
-	width:                                                     500px;
-	max-width:                                                 94%;
+	width:                                                     min(500px, 94%);
 	padding:                                                   5vh 0 0 !important;
 	margin:                                                    0 auto;
 }

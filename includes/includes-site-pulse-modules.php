@@ -110,10 +110,16 @@ function site_pulse_modules(): array {
 			'caps'    => [ 'view_bookings', 'view_own_bookings', 'manage_bookings', 'delete_bookings', 'manage_booking_services', 'manage_booking_payments', 'manage_booking_settings' ],
 			'default' => false,
 		],
+		'ecommerce' => [
+			'label'   => 'E-Commerce',
+			'desc'    => 'Take payments online &mdash; cart, checkout (Stripe or Clover), orders, customers, receipts, service fee, sales tax, purchase agreements and checkout questions. On its own it sells paid bookings; add Store to sell products too. Always on while Store is on.',
+			'caps'    => [ 'view_orders', 'manage_orders', 'manage_store_payments', 'manage_store_settings' ],
+			'default' => false,
+		],
 		'store' => [
 			'label'   => 'Store',
-			'desc'    => 'Sell products online &mdash; catalog, cart, Stripe checkout, orders and inventory. Replaces WooCommerce. Products are edited in WordPress so they keep the SEO module and the media library; orders, fulfillment and stock live in Site Pulse.',
-			'caps'    => [ 'view_orders', 'manage_orders', 'manage_products', 'manage_store_payments', 'manage_store_settings' ],
+			'desc'    => 'A product catalog on the website &mdash; products, options, inventory, categories, shipping, downloads and memberships. Replaces WooCommerce. Sells through E-Commerce, which switches on with it. Products are edited in WordPress so they keep the SEO module and the media library.',
+			'caps'    => [ 'manage_products' ],
 			'default' => false,
 		],
 		'schedules' => [
@@ -150,6 +156,10 @@ function site_pulse_modules(): array {
 function site_pulse_module_on( string $slug ): bool {
 	$mods = site_pulse_modules();
 	if ( ! isset( $mods[ $slug ] ) ) return false;
+
+	// Store sells through E-Commerce, so Store on means E-Commerce on. This also carries every install
+	// from before the split (when Store was both) over with nothing to re-tick.
+	if ( $slug === 'ecommerce' && site_pulse_module_on( 'store' ) ) return true;
 
 	$state = json_decode( site_pulse_get_setting( 'modules', '{}' ), true );
 	if ( is_array( $state ) && array_key_exists( $slug, $state ) ) {
@@ -313,6 +323,7 @@ function site_pulse_ajax_save_modules(): void {
 	foreach ( site_pulse_modules() as $slug => $mod ) {
 		$state[ $slug ] = ( (string) ( $posted[ $slug ] ?? '' ) === '1' ) ? '1' : '0';
 	}
+	if ( $state['store'] === '1' ) $state['ecommerce'] = '1';   // Store sells through E-Commerce
 	site_pulse_set_setting( 'modules', wp_json_encode( $state ) );
 
 	$on = array_keys( array_filter( $state, fn( $v ) => $v === '1' ) );

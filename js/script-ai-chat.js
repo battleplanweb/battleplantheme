@@ -419,6 +419,7 @@
 		a.setAttribute('data-action', 'phone-call');
 		a.addEventListener('click', function () {
 			if (typeof gtag === 'function') gtag('event', 'unlock_achievement', { achievement_id: 'conversion-phone-call' });
+			if (typeof window.bpTrackLead === 'function') window.bpTrackLead('phone_click', { link_type: 'phone-call' });
 		});
 		return a;
 	}

@@ -47,7 +47,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 --------------------------------------------------------------*/
 
 function sp_store_agreements_on(): bool {
-	return function_exists( 'sp_store_active' ) && sp_store_active() && sp_store_get_setting( 'feature_agreements', '' ) === '1';
+	return function_exists( 'sp_commerce_active' ) && sp_commerce_active() && sp_store_get_setting( 'feature_agreements', '' ) === '1';
 }
 
 /**

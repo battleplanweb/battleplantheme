@@ -2,8 +2,10 @@
 
 > Part of the framework reference. Index and core rules: [../CLAUDE.md](../CLAUDE.md)
 
-A homeowner answers up to six questions and sees an installed price range plus "As low as $X/month",
-with **no contact details required**. Afterwards they can request a free in-home estimate (name, phone,
+A homeowner answers up to five questions and sees **every tier side by side** (Good / Better / Best), each
+led by "As low as $X/month" with its installed range underneath, plus a recap of their answers, with
+**no contact details required**. There is no "pick a tier" question (changed 2026-12-04 at the client's
+request, so the customer compares instead of being steered). Afterwards they can request a free in-home estimate (name, phone,
 email) or email themselves the estimate (name, email). The office is emailed on **every** completed quiz.
 
 | File | What |
@@ -25,7 +27,8 @@ email) or email themselves the estimate (name, email). The office is emailed on 
        'office_email' => $customer_info['email'],
        'ref_prefix'   => 'HTC',
        'financing'    => array ( 'provider' => '…', 'disclosure' => '…' ),
-       'tiers'        => array ( 'good' => array ( 'label' => 'Good', 'desc' => 'Single-stage', 'series' => '…' ), … ),
+       'tiers'        => array ( 'good' => array ( 'label' => 'Good', 'name' => 'Reliable Comfort', 'desc' => 'Single-stage', 'series' => '…', 'badge' => '', 'blurb' => '…' ), … ),
+       'copy'         => array ( 'heading' => '…', 'included_note' => '…' ),
        'prices'       => array ( 'gas' => array ( '2' => array ( 'good' => array ( 10700, 12100 ), … ), … ), 'heatpump' => … ),
    ) );
    ```
@@ -47,8 +50,8 @@ email) or email themselves the estimate (name, email). The office is emailed on 
 
 | Key | Meaning |
 |---|---|
-| `prices[type][tons][tier] = [low, high]` | Installed price, whole dollars. A missing cell is never guessed: the homeowner gets the free in-home estimate outcome and the office email names the missing cell. |
-| `tiers[key] = label, desc, series` | Comfort-level answers, e.g. Better / Two-stage / Gold 17. |
+| `prices[type][tons][tier] = [low, high]` | Installed price, whole dollars. A missing cell is never guessed: that tier is left off the result (the office email lists it under "Not shown"); with no tier priced at all, the homeowner gets the free in-home estimate outcome and the office email names the missing cell. |
+| `tiers[key] = label, name, desc, series, badge, blurb` | One result card each, in order. `label` Good/Better/Best, `name` the card headline (Efficient Comfort), `desc` + `series` make the equipment name used everywhere, cards and emails alike (`bp_est_equipment()` → "Gold 17 two-stage"), `badge` a ribbon ("Most Popular", '' for none; the badged card gets the accent border), `blurb` the paragraph. The framework defaults carry Home Town's Good/Better/Best copy. A site that overrides `tiers` must give every key. |
 | `size_substitutions[tier][tons] = tons` | Price a size the series isn't made in at another size (Better/Best 2.5 → 3, 3.5 → 4). The office email shows both sizes. |
 | `sizes` | Square-footage bands → estimate tons. `load_calc => true` adds the "most homes this size need two systems" line. |
 | Product photo (automatic) | `bp_est_product()` finds the site's own `products` post whose title contains the tier `series` as a whole phrase, within `system_types[type].product_type` (gas → `air-conditioners`, heat pump → `heat-pumps`), and shows its featured image beside the price, linked to the product page. No match or no photo → no picture. Pin one with `tiers[tier]['product'][type] = post ID`. `'product' => false` turns it off for that tier. Cached 12h, cleared when a product is saved. |
@@ -56,10 +59,21 @@ email) or email themselves the estimate (name, email). The office is emailed on 
 | `three_plus` | `'call'`: 3+ systems ends at call-only. `'ask'`: asks "Just one / More than one", and Just one gets priced. |
 | `payment_factor_bp` | Monthly = price × bp / 10000. `125` = 1.25%. |
 | `financing.disclosure`, `financing.provider` | Shown next to every monthly figure and in the homeowner email. |
+| `copy.heading` | The page's **H1**, printed in the shortcode's HTML (pages have no H1 of their own). `[hvac-estimator heading=""]` drops it; `heading="…"` overrides it per page. `copy.intro` is the line under it. |
+| `copy.included_note` | One bold line under all the cards (e.g. what every install includes). '' = none. Also in the homeowner email. |
+| `copy.results_title`, `copy.recap_title` | "Your options" / "Your answers" on the result screen. Each question's short recap label is its `recap` key in `bp_est_questions()`. |
 | `copy[...]` | Every sentence the homeowner sees (hint, load-calc line, rough-estimate note, outcome titles, CTAs). |
 | `phone`, `office_email`, `company`, `ref_prefix` | Defaults come from `customer_info`. |
 
 ## Rules that are deliberate
+
+- **Buttons have three jobs.** Primary (filled accent): Next, Book a free in-home estimate. Secondary (the
+  site's button untouched): Back, Email me my estimate. Utility (small, quiet, in the recap box): Change my
+  answers (back to question 1, answers kept), Start over. All set through the site's `--button-*` variables.
+- **The result widens** to 1120px (`.estimator-is-result`, overriding a site's fixed `.estimator` width)
+  so the cards sit side by side; the cards stack below about 900px.
+- **The estimate request asks which option interests them** (optional select, "Not sure yet" default). The
+  office lead email shows it as "Interested in".
 
 - **One implementation.** `bp_est_walk()` validates a path and `bp_est_compute()` produces the result.
   The UI, the homeowner email and both office emails all read that result. The flow rules (`ask_if`,

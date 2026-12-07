@@ -38,7 +38,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 --------------------------------------------------------------*/
 
 function sp_store_questions_on(): bool {
-	return function_exists( 'sp_store_active' ) && sp_store_active() && sp_store_get_setting( 'feature_questions', '' ) === '1';
+	return function_exists( 'sp_commerce_active' ) && sp_commerce_active() && sp_store_get_setting( 'feature_questions', '' ) === '1';
 }
 
 /** The kinds of answer a question can take. */

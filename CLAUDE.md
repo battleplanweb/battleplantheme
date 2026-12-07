@@ -51,6 +51,7 @@ When a framework function is removed or renamed, grep every client `script-site.
 - ⚠️ Pay in 4 vs Pay Monthly — PayPal picks, you can't → `docs/payments-paypal.md`
 - FIRM RULE — reuse existing classes; never rebuild what's already styled → `docs/css.md`
 - Units — `px` everywhere, `rem` only for headline font sizes. Never `em`. → `docs/css.md`
+- Capped widths — `width: min(100%, 850px)`, not `width` + `max-width` (exceptions listed) → `docs/css.md`
 - style-site.css is COMPILED — it is never served directly → `docs/css.md`
 - NEVER put animated OR TRANSFORMED text inside a `background-clip: text` element → `docs/css.md`
 - Custom brand headline fonts — ALWAYS ship a metric-matched fallback → `docs/css.md`
@@ -337,6 +338,13 @@ American Standard, Amana, Bryant, Carrier, Comfortmaker, Goodman, Heil, Honeywel
 - `bp_enqueue_script` prefers `.min.js` — if a `.min.js` exists on the server, changes to the `.js` file are ignored until re-minified
 
 ---
+
+## Site Pulse E-Commerce vs Store — two modules (2026-12-03)
+- **E-Commerce** (`ecommerce`; caps `view_orders`, `manage_orders`, `manage_store_payments`, `manage_store_settings`) covers the selling. That means the cart, checkout, payment processor, webhooks, orders, customers, Revenue, emails, service fee, tax, agreements and checkout questions, plus the store tables. On its own it sells paid bookings. Gate on `sp_commerce_active()`.
+- **Store** (`store`; cap `manage_products`) covers the product catalog: the CPT, storefront, product editor, inventory, categories/tags, shipping, downloads, memberships, the Settings → Store screen and the Woo import. Gate on `sp_store_active()`.
+- Store on ⇒ E-Commerce on: `site_pulse_module_on('ecommerce')` returns true while Store is on. That carries pre-split installs over, and the Modules save and screen enforce it too.
+- Settings defs marked `'catalog' => true` (shipping by distance, downloads, memberships, fee on memberships) are left off Settings → E-Commerce without Store. Unsent keys are never written, so their values survive.
+- Code still uses the `sp_store_*` prefix for both halves. When writing a new gate, decide which half it belongs to.
 
 ## Site Pulse Store — one shop's customizations go in the SITE, never the framework
 When a client wants their store to work differently (extra product fields, a section they don't need), add it in the child theme's `functions-site.php` through a filter. Don't edit the Store module for one shop.

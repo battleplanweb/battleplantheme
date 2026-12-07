@@ -161,6 +161,10 @@
 	background:                                                url('/wp-content/themes/battleplantheme/common/logos/fiverr.webp') 50% 50% no-repeat;
 }
 
+.testimonials-platform-chamber_of_commerce {
+	background:                                                url('/wp-content/themes/battleplantheme/common/logos/chamber_of_commerce.webp') 50% 50% no-repeat;
+}
+
 .testimonials-platform {
 	margin:                                                    14px 1px 0;
 	width:                                                     30px;

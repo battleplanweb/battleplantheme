@@ -20,8 +20,7 @@ fieldset.hidden-fields-container {
 	grid-template-columns:                                     1fr;
 	gap:                                                       var(--measure-small) 0;
 	text-align:                                                left;
-	width:                                                     100%;
-	max-width:                                                 850px;
+	width:                                                     min(100%, 850px);
 	margin:                                                    var(--measure-base) auto;
 }
 

@@ -70,8 +70,7 @@ img.user-image {
 	background:                                                var(--white);
 	border:                                                    2px solid rgba(0,0,0,0.8);
 	border-radius:                                             100%;
-	max-width:                                                 100%;
-	width:                                                     240px;
+	width:                                                     min(240px, 100%);
 	height:                                                    auto;
 }
 
@@ -112,8 +111,7 @@ input[id*='upload-file-name'] {
 #wall-update {
 	display:                                                   block;
 	margin:                                                    0 auto;
-	width:                                                     100%;
-	max-width:                                                 750px;
+	width:                                                     min(100%, 750px);
 }
 
 #userinfo-update .flex:not(:last-child) {
@@ -213,8 +211,7 @@ div.signup-form p {
 		background:                                               var(--white);
 		border:                                                   2px solid rgba(0,0,0,0.8);
 		border-radius:                                            100%;
-		max-width:                                                100%;
-		width:                                                    240px;
+		width:                                                    min(240px, 100%);
 		height:                                                   auto;
 	}
 }

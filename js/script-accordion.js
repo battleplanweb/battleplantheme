@@ -84,10 +84,22 @@ document.addEventListener("DOMContentLoaded", function () {	"use strict";
 				: button.style.display = "none"
 			: null;
 
+	// Measure now, not at page load — fonts, width caps and resizes change the wrap.
+	// Animate to the measured px, then release to auto so it follows any later reflow.
 		setStyles(content, {
-			'height': content.getAttribute('data-height') + 'px',
+			'height': content.scrollHeight + 'px',
 			'opacity': 1
-		});	
+		});
+
+		const release = () => {
+			if ( accordion.classList.contains('active') ) content.style.height = 'auto';
+		};
+		content.addEventListener('transitionend', function done(e) {
+			if ( e.target !== content || e.propertyName !== 'height' ) return;
+			content.removeEventListener('transitionend', done);
+			release();
+		});
+		setTimeout(release, 600); // no transition (reduced motion) = no transitionend
 		
 		if ( excerpt ) {
 			setStyles(excerpt, {
@@ -103,6 +115,11 @@ document.addEventListener("DOMContentLoaded", function () {	"use strict";
 	};
 
 	const closeAccordion = (accordion, content, button) => {
+	// From auto, pin the current px first so the collapse can animate.
+		if ( content.style.height === 'auto' ) {
+			content.style.height = content.scrollHeight + 'px';
+			void content.offsetHeight;
+		}
 		setStyles(content, { 'height': '0px', 'opacity': 0 });
 		accordion.setAttribute('aria-expanded', 'false');
 		accordion.classList.remove('active');

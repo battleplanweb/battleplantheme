@@ -57,7 +57,7 @@ function sp_book_notification_templates(): array {
 		],
 		'reminder' => [
 			'label'   => 'Reminder',
-			'when'    => 'A set number of hours before the appointment',
+			'when'    => 'Before the appointment: the time set on its template or offering, or the site setting below',
 			'to'      => 'customer',
 			'default' => true,
 			'subject' => 'Reminder: {service} on {date}',
@@ -118,9 +118,24 @@ function sp_book_notify_copy( string $key ): array {
 	];
 }
 
-/** Hours before the appointment that the reminder is due. */
+/** The site's default: hours before the appointment that the reminder is due. */
 function sp_book_reminder_hours(): int {
 	return max( 1, (int) sp_book_get_setting( 'reminder_hours', '24' ) );
+}
+
+/**
+ * When one booking's reminder is due (UTC timestamp), or 0 for none. The offering's own timing
+ * (set on its template or the offering, services.meta.reminder_hours) wins over the site
+ * setting; -1 there means this offering sends no reminder at all.
+ */
+function sp_book_reminder_at( int $service_id, int $start ): int {
+	static $hours = [];
+	if ( ! isset( $hours[ $service_id ] ) ) {
+		$svc = $service_id ? sp_book_get_service( $service_id ) : null;
+		$h   = $svc ? (int) sp_book_service_opts( $svc )['reminder_hours'] : 0;
+		$hours[ $service_id ] = $h === 0 ? sp_book_reminder_hours() : $h;
+	}
+	return $hours[ $service_id ] < 0 ? 0 : $start - $hours[ $service_id ] * HOUR_IN_SECONDS;
 }
 
 /** Hours after the appointment ends that the follow-up is due. */
@@ -268,6 +283,7 @@ function sp_book_notify_created( array $booking ): void {
 	$end   = sp_book_utc_ts( (string) $booking['ends_at'] );
 	$email = (string) $booking['customer_email'];
 	$phone = (string) $booking['customer_phone'];
+	$sid   = (int) ( $booking['service_id'] ?? 0 );
 
 	// A series enrollment: ONE confirmation (its {dates_line} lists every date), a reminder before
 	// EACH class (queued on that date's own booking, so cancelling one date drops only its reminder),
@@ -283,7 +299,7 @@ function sp_book_notify_created( array $booking ): void {
 		sp_book_queue( $id, 'confirmation', sp_book_now(), 'email', $email );
 
 		foreach ( $remind as [ $rid, $rstart ] ) {
-			$due = $rstart - sp_book_reminder_hours() * HOUR_IN_SECONDS;
+			$due = sp_book_reminder_at( $sid, $rstart );
 			if ( $due > $now ) sp_book_queue( $rid, 'reminder', gmdate( 'Y-m-d H:i:s', $due ), 'email', $email );
 		}
 
@@ -293,7 +309,7 @@ function sp_book_notify_created( array $booking ): void {
 
 	if ( $phone !== '' && sp_book_sms_available() ) {
 		foreach ( $remind as [ $rid, $rstart ] ) {
-			$due = $rstart - sp_book_reminder_hours() * HOUR_IN_SECONDS;
+			$due = sp_book_reminder_at( $sid, $rstart );
 			if ( $due > $now ) sp_book_queue( $rid, 'reminder', gmdate( 'Y-m-d H:i:s', $due ), 'sms', $phone );
 		}
 	}
@@ -320,14 +336,14 @@ function sp_book_notify_rescheduled( array $booking ): void {
 	if ( is_email( $email ) ) {
 		sp_book_queue( $id, 'reschedule', sp_book_now(), 'email', $email );
 
-		$due = $start - sp_book_reminder_hours() * HOUR_IN_SECONDS;
+		$due = sp_book_reminder_at( (int) ( $booking['service_id'] ?? 0 ), $start );
 		if ( $due > time() ) sp_book_queue( $id, 'reminder', gmdate( 'Y-m-d H:i:s', $due ), 'email', $email );
 
 		sp_book_queue( $id, 'followup', gmdate( 'Y-m-d H:i:s', $end + sp_book_followup_hours() * HOUR_IN_SECONDS ), 'email', $email );
 	}
 
 	if ( $phone !== '' && sp_book_sms_available() ) {
-		$due = $start - sp_book_reminder_hours() * HOUR_IN_SECONDS;
+		$due = sp_book_reminder_at( (int) ( $booking['service_id'] ?? 0 ), $start );
 		if ( $due > time() ) sp_book_queue( $id, 'reminder', gmdate( 'Y-m-d H:i:s', $due ), 'sms', $phone );
 	}
 }

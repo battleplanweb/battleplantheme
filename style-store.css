@@ -791,8 +791,7 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 	top:                                                       0;
 	right:                                                     0;
 	bottom:                                                    0;
-	width:                                                     420px;
-	max-width:                                                 100%;
+	width:                                                     min(420px, 100%);
 	display:                                                   flex;
 	flex-direction:                                            column;
 	background:                                                var(--white);
@@ -1092,8 +1091,7 @@ body.store-drawer-open { overflow: hidden; }
 
 .store-account-card input[type="email"],
 .store-account-card input[type="password"] {
-	width:                                                     100%;
-	max-width:                                                 360px;
+	width:                                                     min(100%, 360px);
 }
 
 .store-account-msg {

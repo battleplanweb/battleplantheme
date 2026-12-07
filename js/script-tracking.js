@@ -10,10 +10,26 @@ document.addEventListener("DOMContentLoaded", function () {
 		if (typeof originalGtag === 'function') originalGtag.apply(this, args);
 	};
 
+	// Lead events — real leads get their OWN GA4 event names so a property can mark just these as key
+	// events (unlock_achievement also carries page-load/scroll/view ids, so marking IT inflates conversions
+	// ~100x). Sent ONCE per visit (per tab session) per event+detail, so repeat taps/opens don't multiply.
+	// unlock_achievement keeps firing exactly as before: the dashboard's tracked-events store reads it.
+	//   generate_lead (form sent) · phone_click · email_click · form_open · {action}_click
+	window.bpTrackLead = function (eventName, params) {
+		params = params || {};
+		const onceKey = 'bp-lead-' + eventName + '-' + (params.form_id || params.link_type || '');
+		try {
+			if (sessionStorage.getItem(onceKey)) return;
+			sessionStorage.setItem(onceKey, '1');
+		} catch (err) { /* storage blocked: send anyway */ }
+		if (typeof gtag === 'function') gtag("event", eventName, params);
+	};
+
 	// Form submissions — script-forms.js dispatches bp:form:sent on a successful send
 	document.addEventListener('bp:form:sent', e => {
 		const formID = (e.target && e.target.getAttribute('data-form-id')) || 'contact';
 		if (typeof gtag === 'function') gtag("event", "unlock_achievement", { achievement_id: 'conversion-form-' + formID });
+		window.bpTrackLead('generate_lead', { form_id: formID });
 	});
 
 	window.addEventListener("load", () => {
@@ -33,6 +49,9 @@ document.addEventListener("DOMContentLoaded", function () {
 					pageUrl = click.getAttribute('data-url');
 
 				if (typeof gtag === 'function') gtag("event", "unlock_achievement", { achievement_id: 'conversion-' + clickType });
+
+				const leadEvent = { 'phone-call': 'phone_click', 'email': 'email_click', 'form-open': 'form_open' }[clickType] || (clickType.replace(/-/g, '_') + '_click');
+				window.bpTrackLead(leadEvent, { link_type: clickType });
 
 				if (pageUrl) document.location = pageUrl;
 			});

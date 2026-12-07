@@ -447,8 +447,7 @@ body.has-schedules-app #masthead {
   background:                                               var(--white);
   border-radius:                                            calc(var(--container-radius) * 2);
   box-shadow:                                               var(--container-shadow-lg);
-  width:                                                    100%;
-  max-width:                                                420px;
+  width:                                                    min(100%, 420px);
   overflow:                                                 hidden;
 }
 
@@ -1458,8 +1457,7 @@ height:                                                     auto;
   border-radius:                                            var(--container-radius);
   box-shadow:                                               var(--container-shadow-lg);
   padding:                                                  var(--space-4);
-  width:                                                    260px;
-  max-width:                                                92vw;
+  width:                                                    min(260px, 92vw);
   align-content:                                            center;
 }
 
@@ -2290,8 +2288,7 @@ height:                                                     auto;
   background:                                               var(--white);
   border-radius:                                            calc(var(--container-radius) * 1.5);
   box-shadow:                                               var(--container-shadow-lg);
-  width:                                                    100%;
-  max-width:                                                640px;
+  width:                                                    min(100%, 640px);
   max-height:                                               90vh;
   max-height:                                               90dvh;
   overflow-y:                                               auto;
@@ -3522,8 +3519,7 @@ body.schedules-dragging * {
   background:                                               #fff;
   border-radius:                                            var(--radius-sm);
   box-shadow:                                               0 8px 32px rgba(0, 0, 0, .2);
-  width:                                                    360px;
-  max-width:                                                90vw;
+  width:                                                    min(360px, 90vw);
 }
 
 .timeoff-popup-header {

@@ -1,8 +1,8 @@
 <?php
 /* Battle Plan Web Design - HVAC Replacement Estimator
  *
- * A homeowner answers a few questions and sees an installed price range + monthly payment with no
- * contact details. They can then ask for a free in-home estimate or email themselves the result.
+ * A homeowner answers a few questions and sees all three comfort tiers side by side, each led by its
+ * monthly payment with the installed range underneath, with no contact details. They can then ask for a free in-home estimate or email themselves the result.
  * Full write-up: docs/hvac-estimator.md
  *
  * Opt-in per site. The module loads when the site hooks `bp_hvac_estimator_config` in
@@ -35,8 +35,8 @@ const BP_EST_DB_VERSION = '1.0';
  * tier labels/series, financing disclosure, phone and office email are expected to come from the site.
  *
  * Prices are WHOLE DOLLARS, [low, high], keyed  prices[system_type][size_used_for_pricing][tier].
- * A size/tier pair missing from the table is never guessed: the homeowner gets the free in-home estimate
- * outcome and the office email says why.
+ * A size/tier pair missing from the table is never guessed: that tier is left off the result (and the
+ * office email says so). If no tier has a price, the homeowner gets the free in-home estimate outcome.
  */
 function bp_est_defaults(): array {
 	$ci    = function_exists( 'customer_info' ) ? customer_info() : [];
@@ -73,10 +73,18 @@ function bp_est_defaults(): array {
 			'garage' => [ 'label' => 'Garage' ],
 		],
 
+		// Every tier is shown side by side on the result, in this order. label = Good / Better / Best,
+		// name = the card headline, desc = the equipment kind, series = the model line (also finds the product
+		// photo), blurb = the paragraph, badge = a ribbon ('Most Popular'), '' for none.
+		// The equipment is always named bp_est_equipment() = "series desc" (e.g. "Gold 17 two-stage") on the
+		// cards and in both emails, so one name is used everywhere.
 		'tiers' => [
-			'good'   => [ 'label' => 'Good',   'desc' => 'Single-stage',   'series' => '' ],
-			'better' => [ 'label' => 'Better', 'desc' => 'Two-stage',      'series' => '' ],
-			'best'   => [ 'label' => 'Best',   'desc' => 'Variable-speed', 'series' => '' ],
+			'good'   => [ 'label' => 'Good',   'name' => 'Reliable Comfort',  'desc' => 'Single-stage',   'series' => '', 'badge' => '',
+				'blurb' => 'A dependable single-stage system that gets the job done at the lowest upfront cost. A solid choice if you\'re planning to sell in a few years or just want reliable heating and cooling.' ],
+			'better' => [ 'label' => 'Better', 'name' => 'Efficient Comfort', 'desc' => 'Two-stage',      'series' => '', 'badge' => 'Most Popular',
+				'blurb' => 'A two-stage system that runs quieter and longer at lower speeds, so it does a better job of controlling humidity and keeps temperatures more even throughout the house. It costs less to run every month, and it\'s the best balance of price and comfort for most homes.' ],
+			'best'   => [ 'label' => 'Best',   'name' => 'Premium Comfort',   'desc' => 'Variable-speed', 'series' => '', 'badge' => '',
+				'blurb' => 'A top-of-the-line variable-speed system that adjusts to exactly what your home needs. You get the quietest operation, the lowest energy bills, the most even temperatures and humidity control, and the strongest warranty coverage we offer.' ],
 		],
 
 		// Area served by the system being replaced. `tons` = the sizing estimate. `load_calc` adds the
@@ -100,7 +108,13 @@ function bp_est_defaults(): array {
 		'prices' => [],
 
 		'copy' => [
-			'intro'           => 'Answer a few quick questions to see an estimated installed price. No contact info needed.',
+			// The page's H1, printed by the shortcode so search engines see it. [hvac-estimator heading=""] drops it.
+			'heading'         => 'AC & Heating System Replacement Cost',
+			'intro'           => 'Answer a few quick questions to see estimated installed prices. No contact info needed.',
+			'results_title'   => 'Your options',
+			'recap_title'     => 'Your answers',
+			// One line under all three options, e.g. what every install includes. '' = none.
+			'included_note'   => '',
 			'sqft_hint'       => 'Not sure? Upstairs systems usually cool about 40% of the home.',
 			'load_calc'       => 'Most homes this size need two systems. Exact price requires a load calculation.',
 			'rough_note'      => 'This is a rough estimate for equipment, standard installation, and our standard material kit. We\'ll confirm your exact installed price after a free in-home evaluation.',
@@ -188,6 +202,7 @@ function bp_est_questions( ?array $cfg = null ): array {
 	return [
 		[
 			'id'      => 'systems',
+			'recap'   => 'Systems in home',
 			'title'   => 'How many AC systems does your home have?',
 			'help'    => 'Count the outdoor AC or heat pump units.',
 			'choices' => [
@@ -199,6 +214,7 @@ function bp_est_questions( ?array $cfg = null ): array {
 		],
 		[
 			'id'         => 'replace',
+			'recap'      => 'Replacing',
 			'title'      => 'Which one are you replacing?',
 			'help'       => '',
 			'choices'    => [
@@ -215,6 +231,7 @@ function bp_est_questions( ?array $cfg = null ): array {
 		],
 		[
 			'id'         => 'sqft',
+			'recap'      => 'Area it cools',
 			'title'      => 'About how many square feet does that system cool?',
 			'help'       => $cfg['copy']['sqft_hint'],
 			'choices'    => $opts( $cfg['sizes'] ),
@@ -222,6 +239,7 @@ function bp_est_questions( ?array $cfg = null ): array {
 		],
 		[
 			'id'      => 'type',
+			'recap'   => 'Current system',
 			'title'   => 'What type of system do you have now?',
 			'help'    => '',
 			'choices' => $opts( $cfg['system_types'] ),
@@ -229,15 +247,10 @@ function bp_est_questions( ?array $cfg = null ): array {
 		],
 		[
 			'id'      => 'location',
+			'recap'   => 'Indoor unit',
 			'title'   => 'Where is your indoor unit?',
 			'help'    => 'The furnace or air handler.',
 			'choices' => $opts( $cfg['locations'] ),
-		],
-		[
-			'id'      => 'tier',
-			'title'   => 'Which comfort level fits you best?',
-			'help'    => '',
-			'choices' => array_map( fn( $k, $t ) => [ 'key' => (string) $k, 'label' => $t['label'] . ' — ' . strtolower( $t['desc'] ), 'desc' => $t['series'] ?? '' ], array_keys( $cfg['tiers'] ), $cfg['tiers'] ),
 		],
 	];
 }
@@ -309,10 +322,11 @@ function bp_est_clean_answers( $raw ): array {
 /**
  * Compute the outcome for a finished, valid answer set (call bp_est_walk first).
  *
- * outcome  'priced'  installed range + monthly
+ * outcome  'priced'  one option per tier (installed range + monthly each); a tier with no price in the
+ *                    table is left out and named in `missing`
  *          'call'    more than one system to replace → "Call us for a quote", no price
- *          'inhome'  can't price it from the answers (system type not sure, or a price missing from the
- *                    table) → free in-home estimate, no price
+ *          'inhome'  can't price it from the answers (system type not sure, or no tier has a price for
+ *                    this size) → free in-home estimate, no price
  */
 function bp_est_compute( array $answers, ?array $cfg = null ): array {
 	$cfg = $cfg ?? bp_est_config();
@@ -321,24 +335,17 @@ function bp_est_compute( array $answers, ?array $cfg = null ): array {
 	$replace = $answers['replace'] ?? '';
 	$size    = $cfg['sizes'][ $answers['sqft'] ?? '' ] ?? null;
 	$type    = $answers['type'] ?? '';
-	$tier    = $answers['tier'] ?? '';
 
 	$r = [
 		'outcome'       => 'priced',
 		'reason'        => '',
 		'replace_count' => ( $replace === 'both' || $replace === 'multiple' || ( $systems === '3' && $replace === '' ) ) ? 'multiple' : 'one',
 		'size_tons'     => $size['tons'] ?? null,
-		'priced_tons'   => null,
 		'load_calc'     => false,
-		'series'        => $cfg['tiers'][ $tier ]['series'] ?? '',
-		'tier_label'    => $cfg['tiers'][ $tier ]['label'] ?? '',
 		'type_label'    => $cfg['system_types'][ $type ]['label'] ?? '',
 		'type_key'      => $type,
-		'tier_key'      => $tier,
-		'price_low'     => null,
-		'price_high'    => null,
-		'monthly_low'   => null,
-		'monthly_high'  => null,
+		'options'       => [],   // one per tier that has a price, in tier order
+		'missing'       => [],   // tiers left out because the table has no price for them
 	];
 
 	if ( $systems === '3' && $replace === '' ) {
@@ -351,25 +358,48 @@ function bp_est_compute( array $answers, ?array $cfg = null ): array {
 		return array_merge( $r, [ 'outcome' => 'inhome', 'reason' => 'Existing system type is "' . $r['type_label'] . '" — no gas or heat pump price assigned.' ] );
 	}
 
-	$tons        = (string) $r['size_tons'];
-	$priced_tons = (string) ( $cfg['size_substitutions'][ $tier ][ $tons ] ?? $tons );
-	$range       = $cfg['prices'][ $type ][ $priced_tons ][ $tier ] ?? null;
-	$low         = is_array( $range ) ? bp_est_dollars( $range[0] ?? 0 ) : 0;
-	$high        = is_array( $range ) ? bp_est_dollars( $range[1] ?? 0 ) : 0;
+	$tons = (string) $r['size_tons'];
+	foreach ( $cfg['tiers'] as $tier => $t ) {
+		$tier        = (string) $tier;
+		$priced_tons = (string) ( $cfg['size_substitutions'][ $tier ][ $tons ] ?? $tons );
+		$range       = $cfg['prices'][ $type ][ $priced_tons ][ $tier ] ?? null;
+		$low         = is_array( $range ) ? bp_est_dollars( $range[0] ?? 0 ) : 0;
+		$high        = is_array( $range ) ? bp_est_dollars( $range[1] ?? 0 ) : 0;
 
-	if ( $low <= 0 || $high < $low ) {
-		error_log( "bp-estimator: no price configured for {$type} / {$priced_tons} ton / {$tier}" );
-		return array_merge( $r, [ 'outcome' => 'inhome', 'priced_tons' => $priced_tons, 'reason' => "No price configured for {$r['type_label']} / {$priced_tons} ton / {$r['tier_label']}." ] );
+		if ( $low <= 0 || $high < $low ) {
+			error_log( "bp-estimator: no price configured for {$type} / {$priced_tons} ton / {$tier}" );
+			$r['missing'][] = ( $t['label'] ?? $tier ) . " ({$priced_tons} ton)";
+			continue;
+		}
+		$r['options'][] = [
+			'tier'         => $tier,
+			'label'        => (string) ( $t['label'] ?? '' ),
+			'equipment'    => bp_est_equipment( $t ),
+			'priced_tons'  => $priced_tons,
+			'price_low'    => $low,
+			'price_high'   => $high,
+			'monthly_low'  => bp_est_monthly( $low, $cfg['payment_factor_bp'] ),
+			'monthly_high' => bp_est_monthly( $high, $cfg['payment_factor_bp'] ),
+		];
 	}
 
-	return array_merge( $r, [
-		'priced_tons'  => $priced_tons,
-		'load_calc'    => ! empty( $size['load_calc'] ),
-		'price_low'    => $low,
-		'price_high'   => $high,
-		'monthly_low'  => bp_est_monthly( $low, $cfg['payment_factor_bp'] ),
-		'monthly_high' => bp_est_monthly( $high, $cfg['payment_factor_bp'] ),
-	] );
+	if ( ! $r['options'] ) {
+		return array_merge( $r, [ 'outcome' => 'inhome', 'reason' => "No price configured for {$r['type_label']} / {$tons} ton in any tier." ] );
+	}
+	$r['load_calc'] = ! empty( $size['load_calc'] );
+	return $r;
+}
+
+/** The one name a tier's equipment goes by everywhere: "Gold 17 two-stage", or just "Two-stage" without a series. */
+function bp_est_equipment( array $t ): string {
+	$series = trim( (string) ( $t['series'] ?? '' ) );
+	$desc   = trim( (string) ( $t['desc'] ?? '' ) );
+	return $series !== '' ? trim( $series . ' ' . strtolower( $desc ) ) : $desc;
+}
+
+/** "$15,500–$16,900" */
+function bp_est_range( array $o ): string {
+	return bp_est_money( (int) $o['price_low'] ) . '–' . bp_est_money( (int) $o['price_high'] );
 }
 
 /**
@@ -382,9 +412,18 @@ function bp_est_answer_rows( array $answers, ?array $cfg = null ): array {
 		$a     = $answers[ $q['id'] ] ?? null;
 		$label = null;
 		if ( $a !== null ) foreach ( $q['choices'] as $c ) if ( $c['key'] === $a ) $label = $c['label'];
-		$rows[ $q['id'] ] = [ 'question' => $q['title'], 'answer' => $label ];
+		$rows[ $q['id'] ] = [ 'question' => $q['title'], 'recap' => $q['recap'] ?? $q['title'], 'answer' => $label ];
 	}
 	return $rows;
+}
+
+/** The homeowner's answers as short label/answer pairs, for the recap on the result screen. */
+function bp_est_recap( array $answers, ?array $cfg = null ): array {
+	$out = [];
+	foreach ( bp_est_answer_rows( $answers, $cfg ) as $row ) {
+		if ( $row['answer'] !== null ) $out[] = [ 'label' => $row['recap'], 'answer' => $row['answer'] ];
+	}
+	return $out;
 }
 
 /** Short tons label: '2.5' → '2.5 ton'. */
@@ -404,24 +443,38 @@ function bp_est_ref( string $sid, array $answers ): string {
 }
 
 /** What the browser gets back: display strings only, all derived from the computed result. */
-function bp_est_public_result( array $r, string $ref, ?array $cfg = null ): array {
+function bp_est_public_result( array $r, string $ref, array $answers, ?array $cfg = null ): array {
 	$cfg = $cfg ?? bp_est_config();
 	$out = [
 		'outcome' => $r['outcome'],
 		'ref'     => $ref,
+		'recap'   => bp_est_recap( $answers, $cfg ),
 	];
 	if ( $r['outcome'] === 'priced' ) {
+		$options = [];
+		foreach ( $r['options'] as $o ) {
+			$t         = $cfg['tiers'][ $o['tier'] ] ?? [];
+			$options[] = [
+				'tier'      => $o['tier'],
+				'label'     => $o['label'],
+				'name'      => (string) ( $t['name'] ?? '' ),
+				'equipment' => $o['equipment'],
+				'blurb'     => (string) ( $t['blurb'] ?? '' ),
+				'badge'     => (string) ( $t['badge'] ?? '' ),
+				'monthly'   => bp_est_money( $o['monthly_low'] ),
+				'range'     => bp_est_range( $o ),
+				'product'   => bp_est_product( $r['type_key'], $o['tier'], $cfg ),
+			];
+		}
 		$out += [
-			'type'       => $r['type_label'],
-			'tier'       => $r['tier_label'],
-			'series'     => $r['series'],
-			'monthly'    => bp_est_money( $r['monthly_low'] ),
-			'range'      => bp_est_money( $r['price_low'] ) . '–' . bp_est_money( $r['price_high'] ),
-			'financing'  => $cfg['financing']['disclosure'],
-			'provider'   => $cfg['financing']['provider'],
-			'note'       => $cfg['copy']['rough_note'],
-			'load_calc'  => $r['load_calc'] ? $cfg['copy']['load_calc'] : '',
-			'product'    => bp_est_product( $r['type_key'], $r['tier_key'], $cfg ),
+			'title'     => $cfg['copy']['results_title'],
+			'type'      => $r['type_label'],
+			'options'   => $options,
+			'financing' => $cfg['financing']['disclosure'],
+			'provider'  => $cfg['financing']['provider'],
+			'included'  => $cfg['copy']['included_note'],
+			'note'      => $cfg['copy']['rough_note'],
+			'load_calc' => $r['load_calc'] ? $cfg['copy']['load_calc'] : '',
 		];
 	} elseif ( $r['outcome'] === 'call' ) {
 		$out += [ 'title' => $cfg['copy']['call_title'], 'text' => $cfg['copy']['call_text'] ];
@@ -622,7 +675,7 @@ function bp_est_rest_quote( WP_REST_Request $req ) {
 
 	return new WP_REST_Response( [
 		'ok'     => true,
-		'result' => bp_est_public_result( $result, $ref, $cfg ),
+		'result' => bp_est_public_result( $result, $ref, $answers, $cfg ),
 		't'      => $t,
 		'sig'    => bp_est_sign( $ref, $t ),
 	], 200 );
@@ -711,13 +764,15 @@ function bp_est_rest_contact( WP_REST_Request $req ) {
 	if ( $invalid ) return new WP_REST_Response( [ 'ok' => false, 'message' => 'Please check the highlighted fields.', 'invalid' => $invalid ], 200 );
 
 	$phone_fmt = strlen( $phone ) === 10 ? substr( $phone, 0, 3 ) . '-' . substr( $phone, 3, 3 ) . '-' . substr( $phone, 6 ) : '';
-	$contact   = [ 'name' => $name, 'email' => $email, 'phone' => $phone_fmt ];
+	$interest  = sanitize_key( (string) $req->get_param( 'interest' ) );
+	if ( ! in_array( $interest, array_column( $result['options'], 'tier' ), true ) ) $interest = '';
+	$contact   = [ 'name' => $name, 'email' => $email, 'phone' => $phone_fmt, 'interest' => $interest ];
 
 	// Honeypot: look successful, send nothing.
 	if ( trim( (string) $req->get_param( 'hp' ) ) !== '' ) return new WP_REST_Response( [ 'ok' => true, 'message' => bp_est_done_msg( $action, $cfg ) ], 200 );
 
 	// Double-click / timeout retry of a send that already went out.
-	$done_key = 'bp_est_done_' . md5( $ref . '|' . $action . '|' . strtolower( $email ) . '|' . $phone . '|' . $name );
+	$done_key = 'bp_est_done_' . md5( $ref . '|' . $action . '|' . strtolower( $email ) . '|' . $phone . '|' . $name . '|' . $interest );
 	if ( get_transient( $done_key ) ) return new WP_REST_Response( [ 'ok' => true, 'message' => bp_est_done_msg( $action, $cfg ) ], 200 );
 
 	if ( ! bp_est_rate_ok( 'contact|' . $action . '|' . bp_est_ip(), 6, HOUR_IN_SECONDS ) ) return bp_est_error( 'Too many requests. Please call us at ' . $cfg['phone'] . '.', 429 );
@@ -743,6 +798,12 @@ function bp_est_rest_contact( WP_REST_Request $req ) {
 
 	set_transient( $done_key, 1, 15 * MINUTE_IN_SECONDS );
 	return new WP_REST_Response( [ 'ok' => true, 'message' => bp_est_done_msg( $action, $cfg ) ], 200 );
+}
+
+/** "Better · Gold 17 two-stage" for a chosen tier, or "Not sure yet". */
+function bp_est_interest_label( string $tier, array $r ): string {
+	foreach ( $r['options'] ?? [] as $o ) if ( $o['tier'] === $tier ) return $o['label'] . ' · ' . $o['equipment'] . ' (' . bp_est_range( $o ) . ')';
+	return 'Not sure yet';
 }
 
 function bp_est_done_msg( string $action, array $cfg ): string {
@@ -802,16 +863,19 @@ function bp_est_office_rows( string $ref, array $answers, array $r ): array {
 	else                                              $rows['Replacing'] = bp_est_unanswered();
 	$rows['Square footage']    = $show( 'sqft' );
 	$rows['Estimated size']    = $r['size_tons'] !== null && isset( $answers['sqft'] ) ? esc_html( bp_est_tons( $r['size_tons'] ) ) : bp_est_unanswered();
-	if ( $r['priced_tons'] !== null && (string) $r['priced_tons'] !== (string) $r['size_tons'] ) {
-		$rows['Size used for pricing'] = esc_html( bp_est_tons( $r['priced_tons'] ) ) . ' <em>(series not made in ' . esc_html( bp_est_tons( $r['size_tons'] ) ) . ')</em>';
-	}
 	$rows['Current system']    = $show( 'type' );
 	$rows['Indoor unit']       = $show( 'location' );
-	$rows['Comfort level']     = isset( $answers['tier'] ) ? esc_html( $r['tier_label'] . ( $r['series'] ? ' · ' . $r['series'] : '' ) ) : bp_est_unanswered();
 
 	if ( $r['outcome'] === 'priced' ) {
-		$rows['Installed range'] = '<strong>' . esc_html( bp_est_money( $r['price_low'] ) . '–' . bp_est_money( $r['price_high'] ) ) . '</strong>';
-		$rows['Monthly shown']   = esc_html( 'As low as ' . bp_est_money( $r['monthly_low'] ) . '/month' ) . ' <em>(' . esc_html( $cfg['financing']['disclosure'] ) . ')</em>';
+		// All tiers were shown side by side; each row = what that card said.
+		foreach ( $r['options'] as $o ) {
+			$sub = (string) $o['priced_tons'] !== (string) $r['size_tons']
+				? ' <em>(priced at ' . esc_html( bp_est_tons( $o['priced_tons'] ) ) . ' — not made in ' . esc_html( bp_est_tons( $r['size_tons'] ) ) . ')</em>'
+				: '';
+			$rows[ $o['label'] . ' · ' . $o['equipment'] ] = '<strong>' . esc_html( bp_est_range( $o ) ) . '</strong> · as low as ' . esc_html( bp_est_money( $o['monthly_low'] ) ) . '/month' . $sub;
+		}
+		if ( $r['missing'] ) $rows['Not shown (no price in table)'] = esc_html( implode( ', ', $r['missing'] ) );
+		$rows['Monthly based on'] = esc_html( $cfg['financing']['disclosure'] );
 		if ( $r['load_calc'] ) $rows['Note shown'] = esc_html( $cfg['copy']['load_calc'] );
 	} else {
 		$rows['Result shown'] = esc_html( $r['outcome'] === 'call' ? $cfg['copy']['call_title'] : $cfg['copy']['inhome_title'] ) . ' — no price';
@@ -823,7 +887,7 @@ function bp_est_office_rows( string $ref, array $answers, array $r ): array {
 function bp_est_office_subject( string $ref, array $r, string $lead = '' ): string {
 	$cfg  = bp_est_config();
 	$what = $r['outcome'] === 'priced'
-		? bp_est_money( $r['price_low'] ) . '–' . bp_est_money( $r['price_high'] ) . ' · ' . $r['tier_label'] . ( $r['series'] ? ' ' . $r['series'] : '' )
+		? $r['type_label'] . ' · ' . bp_est_tons( $r['size_tons'] ) . ' · from ' . bp_est_money( (int) min( array_column( $r['options'], 'price_low' ) ) )
 		: ( $r['outcome'] === 'call' ? 'Call for quote' : 'In-home estimate needed' );
 	$head = $lead !== '' ? $lead : 'Price Estimator Completed';
 	return $head . ' · ' . $what . ' · ' . $ref;
@@ -851,6 +915,7 @@ function bp_est_send_office_lead( string $ref, array $answers, array $r, array $
 
 	$contact = [ 'Name' => esc_html( $c['name'] ), 'Email' => '<a href="mailto:' . esc_attr( $c['email'] ) . '">' . esc_html( $c['email'] ) . '</a>' ];
 	if ( $c['phone'] !== '' ) $contact['Phone'] = '<a href="tel:' . esc_attr( preg_replace( '/[^0-9]/', '', $c['phone'] ) ) . '">' . esc_html( $c['phone'] ) . '</a>';
+	if ( $action === 'estimate' && $r['outcome'] === 'priced' ) $contact['Interested in'] = '<strong>' . esc_html( bp_est_interest_label( $c['interest'] ?? '', $r ) ) . '</strong>';
 
 	$intro = $action === 'estimate'
 		? 'This homeowner asked for a <strong>free in-home estimate</strong>. Please call them to schedule — nothing has been booked yet.'
@@ -879,10 +944,19 @@ function bp_est_send_homeowner( string $ref, array $r, array $c, array $cfg ) {
 	$body  = '<div style="max-width:560px;">';
 	$body .= '<p ' . $p . '>Hi ' . esc_html( $first ) . ',</p>';
 	$body .= '<p ' . $p . '>Here is the estimate you put together on our website.</p>';
-	$body .= '<p ' . $p . '><strong>' . esc_html( $r['type_label'] ) . ' · ' . esc_html( $r['tier_label'] . ( $r['series'] ? ' (' . $r['series'] . ')' : '' ) ) . '</strong></p>';
-	$body .= '<p style="font-family:Arial,sans-serif; font-size:26px; font-weight:bold; margin:0 0 4px;">As low as ' . esc_html( bp_est_money( $r['monthly_low'] ) ) . '/month</p>';
-	$body .= '<p style="font-family:Arial,sans-serif; font-size:14px; margin:0 0 14px;">' . esc_html( $cfg['financing']['disclosure'] ) . ( $cfg['financing']['provider'] ? ' Financing through ' . esc_html( $cfg['financing']['provider'] ) . '.' : '' ) . '</p>';
-	$body .= '<p ' . $p . '>Estimated installed price: <strong>' . esc_html( bp_est_money( $r['price_low'] ) . '–' . bp_est_money( $r['price_high'] ) ) . '</strong></p>';
+	$body .= '<p ' . $p . '>Replacing your <strong>' . esc_html( strtolower( $r['type_label'] ) ) . '</strong>:</p>';
+	foreach ( $r['options'] as $o ) {
+		$t     = $cfg['tiers'][ $o['tier'] ] ?? [];
+		$badge = trim( (string) ( $t['badge'] ?? '' ) );
+		$body .= '<div style="font-family:Arial,sans-serif; border:1px solid #d0d0d0; border-radius:8px; padding:14px 16px; margin:0 0 12px;">';
+		$body .= '<p style="font-size:14px; font-weight:bold; text-transform:uppercase; letter-spacing:1px; margin:0 0 2px;">' . esc_html( $o['label'] . ( ! empty( $t['name'] ) ? ': ' . $t['name'] : '' ) ) . ( $badge !== '' ? ' &middot; ' . esc_html( $badge ) : '' ) . '</p>';
+		$body .= '<p style="font-size:14px; margin:0 0 8px;">' . esc_html( $o['equipment'] ) . '</p>';
+		$body .= '<p style="font-size:26px; font-weight:bold; margin:0;">As low as ' . esc_html( bp_est_money( $o['monthly_low'] ) ) . '/month*</p>';
+		$body .= '<p style="font-size:15px; margin:4px 0 0;">Estimated installed price ' . esc_html( bp_est_range( $o ) ) . '</p>';
+		$body .= '</div>';
+	}
+	$body .= '<p style="font-family:Arial,sans-serif; font-size:13px; margin:0 0 14px;">* ' . esc_html( $cfg['financing']['disclosure'] ) . ( $cfg['financing']['provider'] ? ' Financing through ' . esc_html( $cfg['financing']['provider'] ) . '.' : '' ) . '</p>';
+	if ( $cfg['copy']['included_note'] !== '' ) $body .= '<p ' . $p . '>' . esc_html( $cfg['copy']['included_note'] ) . '</p>';
 	if ( $r['load_calc'] ) $body .= '<p ' . $p . '><strong>' . esc_html( $cfg['copy']['load_calc'] ) . '</strong></p>';
 	$body .= '<p ' . $p . '>' . esc_html( $cfg['copy']['rough_note'] ) . '</p>';
 	$body .= '<p ' . $p . '>For your exact price, call us at <a href="tel:' . esc_attr( $tel ) . '">' . esc_html( $cfg['phone'] ) . '</a> or reply to this email to set up a free in-home estimate.</p>';
@@ -937,7 +1011,8 @@ function bp_est_head_css(): void {
 add_shortcode( 'hvac-estimator', 'bp_est_shortcode' );
 function bp_est_shortcode( $atts = [] ): string {
 	// Always live wherever the shortcode is placed. Keep it on an unlinked test page until launch.
-	$cfg = bp_est_config();
+	$cfg  = bp_est_config();
+	$atts = shortcode_atts( [ 'heading' => $cfg['copy']['heading'] ], $atts, 'hvac-estimator' );
 	if ( empty( $cfg['prices'] ) ) {
 		return current_user_can( 'edit_pages' ) ? '<p><strong>Price estimator:</strong> no prices configured — add them with the <code>bp_hvac_estimator_config</code> filter.</p>' : '';
 	}
@@ -972,6 +1047,12 @@ function bp_est_shortcode( $atts = [] ): string {
 
 	ob_start(); ?>
 	<div class="estimator" data-estimator="<?php echo esc_attr( wp_json_encode( $data ) ); ?>">
+		<?php if ( trim( $atts['heading'] ) !== '' ) : // the page's H1, in the HTML itself so search engines read it ?>
+		<header class="estimator-intro">
+			<h1 class="estimator-title"><?php echo esc_html( $atts['heading'] ); ?></h1>
+			<?php if ( $copy['intro'] !== '' ) : ?><p class="estimator-lede"><?php echo esc_html( $copy['intro'] ); ?></p><?php endif; ?>
+		</header>
+		<?php endif; ?>
 		<div class="estimator-progress">
 			<p class="estimator-progress-label" aria-live="polite"></p>
 			<div class="estimator-progress-track" role="progressbar" aria-label="Estimator progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="estimator-progress-fill"></span></div>
@@ -991,6 +1072,11 @@ function bp_est_shortcode( $atts = [] ): string {
 				<h3 class="estimator-form-title" tabindex="-1"><?php echo esc_html( $copy['estimate_cta'] ); ?></h3>
 				<p class="estimator-form-help">We'll call to set up a time. Your answers and estimate come along with your request.</p>
 				<?php echo $field( 'estimate', 'name', 'text', 'Name', 'name' ) . $field( 'estimate', 'phone', 'tel', 'Phone', 'tel' ) . $field( 'estimate', 'email', 'email', 'Email', 'email' ) . $hp; ?>
+				<?php // Filled with the result's options by the JS; hidden when there is no price (call / in-home). ?>
+				<div class="form-input input-interest estimator-interest" hidden>
+					<label for="bpe-estimate-interest">Which option interests you?</label>
+					<?php echo bp_field_wrap( 'user-interest', 'select', '<select class="bp-control bp-select" id="bpe-estimate-interest" name="user-interest"><option value="">Not sure yet</option></select>' ); ?>
+				</div>
 				<button type="submit">Request My Free Estimate</button>
 				<p class="estimator-status" role="status"></p>
 			</form>
@@ -1032,7 +1118,11 @@ function bp_est_admin_page(): void {
 	if ( isset( $_POST['bp_est_resend'] ) && check_admin_referer( 'bp_est_resend' ) ) {
 		$row = bp_est_row( sanitize_text_field( wp_unslash( $_POST['bp_est_resend'] ) ) );
 		if ( $row ) {
-			bp_est_send_office_completion( $row['ref'], json_decode( $row['answers'], true ) ?: [], json_decode( $row['result'], true ) ?: [] );
+			$ans = json_decode( $row['answers'], true ) ?: [];
+			$res = json_decode( $row['result'], true ) ?: [];
+			// A row logged before the side-by-side tiers has no options: recompute it (the old 'tier' answer is ignored).
+			if ( ( $res['outcome'] ?? '' ) === 'priced' && ! isset( $res['options'] ) ) $res = bp_est_compute( $ans );
+			bp_est_send_office_completion( $row['ref'], $ans, $res );
 			$row = bp_est_row( $row['ref'] );
 			echo '<div class="notice notice-' . ( $row['office_status'] === 'sent' ? 'success' : 'error' ) . '"><p>' . esc_html( $row['ref'] ) . ': ' . esc_html( $row['office_status'] === 'sent' ? 'sent.' : 'failed again — ' . $row['office_error'] ) . '</p></div>';
 		}
@@ -1048,9 +1138,14 @@ function bp_est_admin_page(): void {
 	if ( ! $rows ) echo '<tr><td colspan="6">No completed estimates yet.</td></tr>';
 	foreach ( (array) $rows as $row ) {
 		$r    = json_decode( $row['result'], true ) ?: [];
-		$what = $row['outcome'] === 'priced'
-			? bp_est_money( (int) $r['price_low'] ) . '–' . bp_est_money( (int) $r['price_high'] ) . ' · ' . esc_html( $r['type_label'] . ' · ' . $r['tier_label'] . ' · ' . bp_est_tons( $r['size_tons'] ) )
-			: esc_html( ( $row['outcome'] === 'call' ? 'Call for quote' : 'In-home estimate' ) . ' — ' . ( $r['reason'] ?? '' ) );
+		if ( $row['outcome'] !== 'priced' ) {
+			$what = esc_html( ( $row['outcome'] === 'call' ? 'Call for quote' : 'In-home estimate' ) . ' — ' . ( $r['reason'] ?? '' ) );
+		} elseif ( ! empty( $r['options'] ) ) {
+			$what = esc_html( ( $r['type_label'] ?? '' ) . ' · ' . bp_est_tons( $r['size_tons'] ?? '' ) );
+			foreach ( $r['options'] as $o ) $what .= '<br>' . esc_html( $o['label'] . ' ' . bp_est_range( $o ) );
+		} else { // logged before the side-by-side tiers (one chosen tier)
+			$what = bp_est_money( (int) ( $r['price_low'] ?? 0 ) ) . '–' . bp_est_money( (int) ( $r['price_high'] ?? 0 ) ) . ' · ' . esc_html( ( $r['type_label'] ?? '' ) . ' · ' . ( $r['tier_label'] ?? '' ) . ' · ' . bp_est_tons( $r['size_tons'] ?? '' ) );
+		}
 		$office = esc_html( $row['office_status'] ) . ( $row['office_error'] ? '<br><small>' . esc_html( $row['office_error'] ) . '</small>' : '' );
 		if ( in_array( $row['office_status'], [ 'failed', 'limited' ], true ) ) {
 			$office .= '<form method="post" style="margin-top:4px;">' . wp_nonce_field( 'bp_est_resend', '_wpnonce', true, false ) . '<button class="button button-small" name="bp_est_resend" value="' . esc_attr( $row['ref'] ) . '">Resend</button></form>';

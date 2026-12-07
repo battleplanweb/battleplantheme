@@ -972,7 +972,7 @@ function battleplan_getRandomImage($atts, $content = null ) {
 add_shortcode( 'get-row-of-pics', 'battleplan_getRowOfPics' );
 function battleplan_getRowOfPics($atts, $content = null ) {
 	$atts = bp_orderby_atts($atts, 'order_by');
-	$a = shortcode_atts( array( 'id'=>'', 'tag'=>'row-of-pics', 'link'=>'no', 'col'=>'4', 'row'=>'1', 'offset'=>'0', 'size'=>'half-s', 'valign'=>'center', 'class'=>'', 'order_by'=>'rand', 'order'=>'asc', 'shuffle'=>'no', 'lazy'=>'true', 'gap'=>'' ), $atts );
+	$a = shortcode_atts( array( 'id'=>'', 'tag'=>'row-of-pics', 'link'=>'no', 'col'=>'4', 'row'=>'1', 'offset'=>'0', 'size'=>'half-s', 'valign'=>'center', 'class'=>'', 'order_by'=>'rand', 'order'=>'asc', 'shuffle'=>'no', 'lazy'=>'true', 'gap'=>'', 'tax_operator'=>'and' ), $atts );
 	$col = esc_attr($a['col']);
 	$row = esc_attr($a['row']);
 	$size = esc_attr($a['size']);
@@ -994,6 +994,7 @@ function battleplan_getRowOfPics($atts, $content = null ) {
 		'orderby'         => esc_attr($a['order_by']),
 		'taxonomy'        => 'image-tags',
 		'terms'           => $tags,
+		'tax_operator'    => $a['tax_operator'],
 		'post_parent'     => ($id != '') ? $id : null,
 		'no_found_rows'   => true
 	]);

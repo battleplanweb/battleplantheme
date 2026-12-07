@@ -1,7 +1,7 @@
 /* Battle Plan Web Design — Customer Connect (public customer PWA)
    Mobile-first, app-like. White-label: inherits the client's site fonts and
    layers a single --cc-accent (set inline per client from the customer_connect config).
-   Uses em units throughout so it scales with the site's root size. */
+   Fixed px units (framework rule): the app renders the same on every site and screen. */
 
 :root {
 	/* Native-OS font stack — makes the PWA feel like a real app and never varies by client/site. */
@@ -21,8 +21,8 @@
 	--cc-ink-soft: #52606d;     /* secondary text */
 	--cc-line: #e2e6ea;         /* borders / dividers */
 
-	--cc-radius:                                               0.9em;
-	--cc-shadow:                                               0 0.15em 0.5em rgba(0, 0, 0, .06);
+	--cc-radius:                                               14px;
+	--cc-shadow:                                               0 2px 8px rgba(0, 0, 0, .06);
 
 	/* Back-compat aliases so existing --cc-accent usages map to the primary brand tone. */
 	--cc-accent:                                               var(--cc-brand);
@@ -79,8 +79,9 @@ body.has-customer-connect #main-content {
 
 #customer-connect-app {
 	font-family:                                               var(--cc-font);
+	font-size:                                                 16px;
 	color:                                                     var(--cc-ink);
-	max-width:                                                 34em;
+	max-width:                                                 544px;
 	margin:                                                    0 auto;
 	min-height:                                                100vh;
 	min-height:                                                100dvh;
@@ -104,24 +105,24 @@ body.has-customer-connect #main-content {
 	justify-content:                                           center;
 	min-height:                                                100vh;
 	min-height:                                                100dvh;
-	padding:                                                   1.5em;
+	padding:                                                   24px;
 }
 
 .cc-boot-inner { text-align: center; }
-.cc-boot-icon { border-radius: 1em; margin-bottom: 1.2em; }
+.cc-boot-icon { border-radius: 16px; margin-bottom: 19px; }
 
 .cc-check {
-	width:                                                     3em; height: 3em; margin: 0 auto 0.6em;
+	width:                                                     67px; height: 67px; margin: 0 auto 13px;
 	border-radius:                                             50%; background: var(--cc-accent); color: #fff;
-	font-size:                                                 1.4em; line-height: 3em; text-align: center; font-weight: bold;
+	font-size:                                                 22px; line-height: 67px; text-align: center; font-weight: bold;
 	animation:                                                 cc-pop 0.35s ease;
 }
 .cc-welcome { margin: 0; font-weight: bold; color: var(--cc-ink); }
 @keyframes cc-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 .cc-spinner {
-	width:                                                     2.2em; height: 2.2em; margin: 0 auto;
-	border:                                                    0.22em solid var(--cc-line);
+	width:                                                     35px; height: 35px; margin: 0 auto;
+	border:                                                    4px solid var(--cc-line);
 	border-top-color:                                          var(--cc-accent);
 	border-radius:                                             50%;
 	animation:                                                 cc-spin 0.8s linear infinite;
@@ -131,37 +132,36 @@ body.has-customer-connect #main-content {
 /* ---------- auth card ---------- */
 
 .cc-auth-card {
-	width:                                                     100%;
-	max-width:                                                 24em;
+	width:                                                     min(100%, 384px);
 	background:                                                var(--cc-surface);
 	border-radius:                                             var(--cc-radius);
 	box-shadow:                                                var(--cc-shadow);
-	padding:                                                   2em 1.6em;
+	padding:                                                   32px 26px;
 }
-.cc-auth-header { text-align: center; margin-bottom: 1.4em; }
-.cc-auth-icon { border-radius: 0.9em; margin-bottom: 0.8em; }
+.cc-auth-header { text-align: center; margin-bottom: 22px; }
+.cc-auth-icon { border-radius: 14px; margin-bottom: 13px; }
 .cc-auth-title {
 	font-family:                                               inherit;
-	font-size:                                                 1.5em; margin: 0; color: var(--cc-ink);
+	font-size:                                                 24px; margin: 0; color: var(--cc-ink);
 }
-.cc-auth-sub { margin: 0.2em 0 0; color: var(--cc-ink-soft); font-size: 0.95em; }
+.cc-auth-sub { margin: 3px 0 0; color: var(--cc-ink-soft); font-size: 15px; }
 
 /* ---------- forms ---------- */
 
-.cc-form { display: flex; flex-direction: column; gap: 0.9em; }
-.cc-form-lead { margin: 0 0 0.3em; color: var(--cc-ink-soft); font-size: 0.95em; line-height: 1.5; }
+.cc-form { display: flex; flex-direction: column; gap: 14px; }
+.cc-form-lead { margin: 0 0 5px; color: var(--cc-ink-soft); font-size: 15px; line-height: 1.5; }
 
 .cc-form label {
 	text-align:                                                left;
 }
 
-.cc-field { display: flex; flex-direction: column; gap: 0.35em; }
-.cc-field > span { font-size: 0.8em; font-weight: bold; color: var(--cc-ink-soft); }
+.cc-field { display: flex; flex-direction: column; gap: 6px; }
+.cc-field > span { font-size: 13px; font-weight: bold; color: var(--cc-ink-soft); }
 .cc-field input {
 	font:                                                      inherit;
-	padding:                                                   0.75em 0.85em;
+	padding:                                                   12px 14px;
 	border:                                                    1px solid var(--cc-line);
-	border-radius:                                             0.6em;
+	border-radius:                                             10px;
 	background:                                                #fff;
 	color:                                                     var(--cc-ink);
 	width:                                                     100%;
@@ -169,19 +169,19 @@ body.has-customer-connect #main-content {
 .cc-field input:focus {
 	outline:                                                   none;
 	border-color:                                              var(--cc-accent);
-	box-shadow:                                                0 0 0 0.15em color-mix(in srgb, var(--cc-accent) 25%, transparent);
+	box-shadow:                                                0 0 0 2px color-mix(in srgb, var(--cc-accent) 25%, transparent);
 }
 .cc-field[data-field="email"][hidden] { display: none; }
 
-.cc-row { display: flex; gap: 0.6em; }
+.cc-row { display: flex; gap: 10px; }
 .cc-row .cc-field { flex: 1; }
 
 /* ---------- buttons ---------- */
 
 .cc-btn {
 	font:                                                      inherit; font-weight: bold;
-	border:                                                    0; border-radius: 0.6em;
-	padding:                                                   0.8em 1em;
+	border:                                                    0; border-radius: 10px;
+	padding:                                                   13px 16px;
 	cursor:                                                    pointer;
 	background:                                                #eef1f4; color: var(--cc-ink);
 	transition:                                                filter 0.15s ease, background 0.15s ease;
@@ -189,81 +189,81 @@ body.has-customer-connect #main-content {
 .cc-btn:disabled { opacity: 0.6; cursor: default; }
 .cc-btn-primary { background: var(--cc-accent); color: var(--cc-accent-ink); }
 .cc-btn-primary:hover, .cc-btn-primary.active, .cc-btn-primary.tab-focus { filter: brightness(0.94); }
-.cc-link { background: none; color: var(--cc-accent); padding: 0.4em; }
+.cc-link { background: none; color: var(--cc-accent); padding: 6px; }
 .cc-link:hover, .cc-link.active, .cc-link.tab-focus { text-decoration: underline; }
-.cc-alt-toggle { background: none; color: var(--cc-accent); align-self: flex-start; padding: 0.1em 0; font-size: 0.9em; }
+.cc-alt-toggle { background: none; color: var(--cc-accent); align-self: flex-start; padding: 1px 0; font-size: 14px; }
 
 /* Large, prominent primary button (sign-in / verify). Solid brand color 1. */
-.cc-btn-lg { padding: 1em 1.2em; font-size: 1.02em; }
+.cc-btn-lg { padding: 16px 20px; font-size: 16px; }
 
 /* ---------- verification code: 6 boxes + countdown ---------- */
-.cc-code-boxes { display: flex; gap: 0.5em; justify-content: space-between; }
+.cc-code-boxes { display: flex; gap: 8px; justify-content: space-between; }
 #customer-connect-app .cc-code-box {
 	flex:                                                      1 1 0; min-width: 0; width: 100%;
 	aspect-ratio:                                              3 / 4;
-	font:                                                      inherit; font-size: 1.6em; font-weight: bold; text-align: center;
+	font:                                                      inherit; font-size: 26px; font-weight: bold; text-align: center;
 	color:                                                     var(--cc-ink);
 	border:                                                    1.5px solid var(--cc-line);
-	border-radius:                                             0.55em;
+	border-radius:                                             14px;
 	background:                                                #fff; padding: 0;
 }
 #customer-connect-app .cc-code-box:focus {
 	outline:                                                   none; border-color: var(--cc-brand);
-	box-shadow:                                                0 0 0 0.15em color-mix(in srgb, var(--cc-brand) 25%, transparent);
+	box-shadow:                                                0 0 0 4px color-mix(in srgb, var(--cc-brand) 25%, transparent);
 }
 .cc-code-timer {
-	margin:                                                    0; text-align: center; font-size: 0.9em; color: var(--cc-ink-soft);
-	background:                                                var(--cc-bg); border-radius: 0.6em; padding: 0.6em 0.8em;
+	margin:                                                    0; text-align: center; font-size: 14px; color: var(--cc-ink-soft);
+	background:                                                var(--cc-bg); border-radius: 9px; padding: 9px 12px;
 }
 .cc-code-timer strong { color: var(--cc-brand); font-variant-numeric: tabular-nums; }
 
-.cc-error { color: #b42318; font-size: 0.88em; margin: 0; }
+.cc-error { color: #b42318; font-size: 14px; margin: 0; }
 .cc-error[hidden], .cc-ok[hidden] { display: none; }
-.cc-ok { color: #067647; font-size: 0.88em; margin: 0; }
+.cc-ok { color: #067647; font-size: 14px; margin: 0; }
 
 /* ---------- app shell ---------- */
 
 .cc-app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 
 .cc-appbar {
-	display:                                                   flex; align-items: center; gap: 0.6em;
-	padding:                                                   0.9em 1.1em;
+	display:                                                   flex; align-items: center; gap: 10px;
+	padding:                                                   14px 18px;
 	background:                                                var(--cc-accent); color: var(--cc-accent-ink);
 	position:                                                  sticky; top: 0; z-index: 5;
 }
-.cc-appbar-title { flex: 1 1 auto; font-family: inherit; font-weight: bold; font-size: 1.15em; }
-.cc-appbar-actions { display: flex; align-items: center; gap: 0.5em; }
+.cc-appbar-title { flex: 1 1 auto; font-family: inherit; font-weight: bold; font-size: 18px; }
+.cc-appbar-actions { display: flex; align-items: center; gap: 8px; }
 .cc-appbar-btn {
-	width:                                                     2.2em; height: 2.2em; flex: 0 0 auto; border: 0; border-radius: 50%;
+	width:                                                     42px; height: 42px; flex: 0 0 auto; border: 0; border-radius: 50%;
 	background:                                                rgba(255, 255, 255, .18); color: inherit; cursor: pointer; position: relative;
 	display:                                                   flex; align-items: center; justify-content: center;
 	transition:                                                background 0.15s ease;
 }
 .cc-appbar-btn:hover, .cc-appbar-btn.active, .cc-appbar-btn.tab-focus { background: rgba(255, 255, 255, .32); }
-.cc-appbar-btn .cc-ico { width: 1.25em; height: 1.25em; }
+.cc-appbar-btn .cc-ico { width: 24px; height: 24px; }
 .cc-badge {
-	position:                                                  absolute; top: -0.2em; right: -0.2em;
-	min-width:                                                 1.25em; height: 1.25em; padding: 0 0.25em;
-	background:                                                #e11d48; color: #fff; border-radius: 0.7em;
-	font-size:                                                 0.6em; font-weight: bold; line-height: 1.25em; text-align: center;
+	position:                                                  absolute; top: -2px; right: -2px;
+	min-width:                                                 14px; height: 14px; padding: 0 3px;
+	background:                                                #e11d48; color: #fff; border-radius: 8px;
+	font-size:                                                 12px; font-weight: bold; line-height: 14px; text-align: center;
 }
 .cc-badge[hidden] { display: none; }
 
-.cc-optin { display: flex; flex-direction: column; gap: 0.5em; align-items: flex-start; }
-.cc-optin .cc-btn { margin-top: 0.3em; }
+.cc-optin { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.cc-optin .cc-btn { margin-top: 6px; }
 
-.cc-notif-list { display: flex; flex-direction: column; gap: 0.7em; }
-.cc-notif.is-unread { border-left: 0.25em solid var(--cc-accent); }
-.cc-notif-head { display: flex; justify-content: space-between; gap: 0.5em; align-items: baseline; }
+.cc-notif-list { display: flex; flex-direction: column; gap: 11px; }
+.cc-notif.is-unread { border-left: 4px solid var(--cc-accent); }
+.cc-notif-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .cc-notif-title { font-weight: bold; color: var(--cc-ink); }
-.cc-notif-when { font-size: 0.78em; color: var(--cc-ink-soft); white-space: nowrap; }
-.cc-notif-body { margin: 0.4em 0 0; font-size: 0.92em; }
-.cc-notif-link { display: inline-block; margin-top: 0.5em; color: var(--cc-accent); font-weight: bold; font-size: 0.9em; }
+.cc-notif-when { font-size: 12px; color: var(--cc-ink-soft); white-space: nowrap; }
+.cc-notif-body { margin: 6px 0 0; font-size: 15px; }
+.cc-notif-link { display: inline-block; margin-top: 7px; color: var(--cc-accent); font-weight: bold; font-size: 14px; }
 
 .cc-view {
 	flex:                                                      1;
-	padding:                                                   1.1em;
-	display:                                                   flex; flex-direction: column; gap: 1em;
+	padding:                                                   18px;
+	display:                                                   flex; flex-direction: column; gap: 16px;
 }
 
 /* ---------- cards ---------- */
@@ -272,26 +272,26 @@ body.has-customer-connect #main-content {
 	background:                                                var(--cc-surface);
 	border-radius:                                             var(--cc-radius);
 	box-shadow:                                                var(--cc-shadow);
-	padding:                                                   1.2em;
+	padding:                                                   19px;
 }
-.cc-card h2 { margin: 0 0 0.4em; font-family: inherit; font-size: 1.25em; }
+.cc-card h2 { margin: 0 0 8px; font-family: inherit; font-size: 20px; }
 .cc-card p { margin: 0; color: var(--cc-ink-soft); line-height: 1.55; }
 
 .cc-hero { background: linear-gradient(135deg, var(--cc-brand), var(--cc-brand-2)); color: #fff; }
 .cc-hero h2 { color: #fff; }
 .cc-hero p { color: rgba(255, 255, 255, .9); }
 
-.cc-quick { display: flex; flex-direction: column; gap: 0.8em; }
+.cc-quick { display: flex; flex-direction: column; gap: 13px; }
 .cc-quick-item {
 	text-align:                                                left; border: 0; cursor: pointer; width: 100%;
-	display:                                                   flex; flex-direction: column; gap: 0.2em;
+	display:                                                   flex; flex-direction: column; gap: 4px;
 }
-.cc-quick-item:hover, .cc-quick-item.active, .cc-quick-item.tab-focus { box-shadow: 0 0.3em 0.8em rgba(0, 0, 0, .1); }
+.cc-quick-item:hover, .cc-quick-item.active, .cc-quick-item.tab-focus { box-shadow: 0 5px 13px rgba(0, 0, 0, .1); }
 .cc-quick-title { font-weight: bold; color: var(--cc-ink); }
-.cc-quick-sub { font-size: 0.9em; color: var(--cc-ink-soft); }
+.cc-quick-sub { font-size: 14px; color: var(--cc-ink-soft); }
 
-.cc-account-form { margin-top: 0.4em; }
-.cc-signout { margin-top: 1em; color: #b42318; }
+.cc-account-form { margin-top: 6px; }
+.cc-signout { margin-top: 19px; color: #b42318; }
 
 /* ---------- side drawer menu (mirrors the Site Pulse sidebar) ---------- */
 
@@ -307,55 +307,55 @@ body.has-customer-connect #main-content {
 
 .cc-sidebar {
 	position:                                                  fixed; top: 0; left: 0; bottom: 0;
-	width:                                                     15em; max-width: 82vw;
+	width:                                                     min(240px, 82vw);
 	background:                                                var(--cc-brand); color: var(--cc-brand-ink);
-	display:                                                   flex; flex-direction: column; gap: 0.15em;
-	padding:                                                   0.5em;
+	display:                                                   flex; flex-direction: column; gap: 2px;
+	padding:                                                   8px;
 	overflow-y:                                                auto;
 	transform:                                                 translateX(-100%); transition: transform 0.25s ease;
-	box-shadow:                                                0.2em 0 1.4em rgba(0, 0, 0, .28);
+	box-shadow:                                                3px 0 22px rgba(0, 0, 0, .28);
 	z-index:                                                   1001;
 }
 #customer-connect-app.cc-menu-open .cc-sidebar { transform: none; }
 
 .cc-sidebar-head {
-	display:                                                   flex; align-items: center; gap: 0.6em;
-	padding:                                                   0.7em 0.6em 1em;
+	display:                                                   flex; align-items: center; gap: 10px;
+	padding:                                                   11px 10px 16px;
 }
-.cc-sidebar-logo { width: 1.9em; height: 1.9em; border-radius: 0.4em; flex: 0 0 auto; }
-.cc-sidebar-app { font-weight: bold; font-size: 1.05em; }
+.cc-sidebar-logo { width: 30px; height: 30px; border-radius: 6px; flex: 0 0 auto; }
+.cc-sidebar-app { font-weight: bold; font-size: 17px; }
 
 .cc-tab {
-	display:                                                   flex; align-items: center; gap: 0.8em; width: 100%;
+	display:                                                   flex; align-items: center; gap: 15px; width: 100%;
 	border:                                                    0; background: none; cursor: pointer;
 	color:                                                     var(--cc-brand-ink); opacity: 0.82;
-	font:                                                      inherit; font-weight: bold; font-size: 0.95em; text-align: left;
-	padding:                                                   0.8em; border-radius: 0.6em;
+	font:                                                      inherit; font-weight: bold; font-size: 15px; text-align: left;
+	padding:                                                   12px; border-radius: 9px;
 	transition:                                                background 0.15s ease, opacity 0.15s ease;
 }
 .cc-tab:hover, .cc-tab.active, .cc-tab.tab-focus { background: rgba(255, 255, 255, .14); opacity: 1; }
 .cc-tab.is-active { background: var(--cc-brand-2); color: var(--cc-brand-2-ink); opacity: 1; }
-.cc-tab .cc-ico { width: 1.2em; height: 1.2em; flex: 0 0 auto; }
+.cc-tab .cc-ico { width: 23px; height: 23px; flex: 0 0 auto; }
 .cc-tab-label { display: block; }
 .cc-tab-spacer { flex: 1 1 auto; }
 
 /* ---------- equipment (My Home) ---------- */
 
-.cc-loading { display: flex; justify-content: center; padding: 1.5em; }
+.cc-loading { display: flex; justify-content: center; padding: 24px; }
 .cc-empty p { text-align: center; }
-.cc-eq-intro p { font-size: 0.95em; }
+.cc-eq-intro p { font-size: 15px; }
 
-.cc-eq-list { display: flex; flex-direction: column; gap: 0.8em; }
-.cc-eq-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
+.cc-eq-list { display: flex; flex-direction: column; gap: 13px; }
+.cc-eq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cc-eq-title { font-weight: bold; color: var(--cc-ink); }
-.cc-eq-meta { margin: 0.5em 0 0; font-size: 0.88em; color: var(--cc-ink-soft); }
-.cc-eq-actions { display: flex; gap: 0.5em; margin-top: 0.9em; }
+.cc-eq-meta { margin: 7px 0 0; font-size: 14px; color: var(--cc-ink-soft); }
+.cc-eq-actions { display: flex; gap: 8px; margin-top: 14px; }
 
-.cc-btn-sm { padding: 0.5em 0.8em; font-size: 0.85em; background: #eef1f4; }
+.cc-btn-sm { padding: 7px 11px; font-size: 14px; background: #eef1f4; }
 
 .cc-chip {
-	font-size:                                                 0.72em; font-weight: bold;
-	padding:                                                   0.3em 0.6em; border-radius: 1em; white-space: nowrap;
+	font-size:                                                 12px; font-weight: bold;
+	padding:                                                   3px 7px; border-radius: 12px; white-space: nowrap;
 }
 .cc-chip-ok   { background: #e7f5ee; color: #067647; }
 .cc-chip-soon { background: #fef4e6; color: #b54708; }
@@ -364,21 +364,21 @@ body.has-customer-connect #main-content {
 
 .cc-eq-form select {
 	font:                                                      inherit;
-	padding:                                                   0.75em 0.85em;
+	padding:                                                   12px 14px;
 	border:                                                    1px solid var(--cc-line);
-	border-radius:                                             0.6em;
+	border-radius:                                             10px;
 	background:                                                #fff; color: var(--cc-ink); width: 100%;
 }
 .cc-eq-form textarea {
 	font:                                                      inherit;
-	padding:                                                   0.75em 0.85em;
+	padding:                                                   12px 14px;
 	border:                                                    1px solid var(--cc-line);
-	border-radius:                                             0.6em;
+	border-radius:                                             10px;
 	background:                                                #fff; color: var(--cc-ink); width: 100%; resize: vertical;
 }
 .cc-eq-form select:focus, .cc-eq-form textarea:focus {
 	outline:                                                   none; border-color: var(--cc-accent);
-	box-shadow:                                                0 0 0 0.15em color-mix(in srgb, var(--cc-accent) 25%, transparent);
+	box-shadow:                                                0 0 0 2px color-mix(in srgb, var(--cc-accent) 25%, transparent);
 }
 .cc-eq-delete { color: #b42318; }
 
@@ -392,30 +392,30 @@ body.has-customer-connect #main-content {
 #customer-connect-admin *, #customer-connect-admin *::before, #customer-connect-admin *::after { box-sizing: border-box; }
 
 /* Login stays a centered card (reuses the customer-app auth-card styling). */
-.cc-admin-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 1.5em; }
+.cc-admin-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 24px; }
 
 /* Content in the shared .sp-main stacks with breathing room. */
-#customer-connect-admin [data-slot="view"] { display: flex; flex-direction: column; gap: 1.2em; max-width: 44em; }
+#customer-connect-admin [data-slot="view"] { display: flex; flex-direction: column; gap: 19px; max-width: 704px; }
 .cc-send-form { display: flex; flex-direction: column; gap: 0; }
 
 /* Customer picker + roster (Customer Connect-specific, on top of shared cards/inputs). */
 .cc-cust-pick[hidden] { display: none; }
-.cc-cust-results { margin-top: 0.5em; display: flex; flex-direction: column; gap: 0.3em; }
+.cc-cust-results { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
 .cc-cust-opt {
 	text-align:                                                left; border: 1px solid var(--sp-secondary-color, #b9dbc2); background: #fff; cursor: pointer;
-	border-radius:                                             var(--sp-radius-sm, 8px); padding: 0.6em 0.75em; display: flex; flex-direction: column; gap: 0.15em;
+	border-radius:                                             var(--sp-radius-sm, 8px); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
 }
 .cc-cust-opt:hover, .cc-cust-opt.active, .cc-cust-opt.tab-focus { border-color: var(--sp-accent-color, #ec9a3c); }
 .cc-cust-name { font-weight: bold; color: var(--sp-text, #12161c); }
-.cc-cust-meta { font-size: 0.85em; color: var(--sp-text-secondary, #173522); }
-.cc-cust-none { font-size: 0.85em; color: var(--sp-text-secondary, #173522); padding: 0.4em 0; }
-.cc-chosen { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; background: var(--sp-secondary-lightest, #dae9de); border-radius: var(--sp-radius-sm, 8px); padding: 0.6em 0.9em; }
+.cc-cust-meta { font-size: 14px; color: var(--sp-text-secondary, #173522); }
+.cc-cust-none { font-size: 14px; color: var(--sp-text-secondary, #173522); padding: 5px 0; }
+.cc-chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--sp-secondary-lightest, #dae9de); border-radius: var(--sp-radius-sm, 8px); padding: 10px 14px; }
 
-.cc-cust-list { display: flex; flex-direction: column; gap: 0.8em; }
-.cc-cust-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 1em 1.4em; }
-.cc-cust-row-main { display: flex; flex-direction: column; gap: 0.15em; min-width: 0; }
-.cc-dot { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--sp-success, #2f8f57); vertical-align: middle; }
+.cc-cust-list { display: flex; flex-direction: column; gap: 13px; }
+.cc-cust-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 22px; }
+.cc-cust-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sp-success, #2f8f57); vertical-align: middle; }
 
-@media (min-width: 35em) {
-	#customer-connect-app { box-shadow: 0 0 2em rgba(0, 0, 0, .08); }
+@media (min-width: 576px) {
+	#customer-connect-app { box-shadow: 0 0 32px rgba(0, 0, 0, .08); }
 }

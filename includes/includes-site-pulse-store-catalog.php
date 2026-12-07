@@ -35,9 +35,20 @@ money path has no plugin in it. Plain metaboxes and $_POST.
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-/** Is the store module on for this install? One place, so every gate reads the same. */
+/**
+ * Two switches, one per module, so every gate reads the same:
+ *   sp_store_active()    — the Store module: the product catalog (CPT, storefront, product editor,
+ *                          inventory, shipping, downloads, memberships).
+ *   sp_commerce_active() — the E-Commerce module: cart, checkout, payments, webhooks, orders,
+ *                          customers, emails, fees, agreements, checkout questions. On by itself it
+ *                          sells paid bookings; Store on always means E-Commerce on.
+ */
 function sp_store_active(): bool {
 	return function_exists( 'site_pulse_module_on' ) && site_pulse_module_on( 'store' );
+}
+
+function sp_commerce_active(): bool {
+	return function_exists( 'site_pulse_module_on' ) && site_pulse_module_on( 'ecommerce' );
 }
 
 

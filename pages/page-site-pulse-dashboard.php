@@ -1425,6 +1425,7 @@ if ( function_exists( 'sp_fleet_is_hub' ) && sp_fleet_is_hub()
 	$printPage .= '<section class="sp-panel" id="sp-panel-fleet"><div class="sp-page">';
 	$printPage .=   '<div class="sp-page-head" data-sp-title="Site fleet"><div class="sp-page-head__eyebrow">Agency</div><h1 class="sp-page-head__title">Site fleet</h1></div>';
 	$printPage .=   '<button type="button" class="unique" id="sp-fleet-refresh-btn" hidden data-sp-more-action data-sp-icon="bolt" data-sp-sub="Reload every site\'s latest snapshot">Refresh fleet</button>';
+	if ( class_exists( 'SP_GBP_Export' ) ) $printPage .= SP_GBP_Export::panel();
 	$printPage .=   '<div class="sp-stack" id="sp-fleet-stats"></div>';
 	$printPage .=   '<div class="sp-stack">';
 	$printPage .=     '<div class="sp-control sp-control--lead"><span class="sp-control__icon">' . $svg( $icons['search'] ) . '</span><input type="search" id="sp-fleet-search" class="sp-input" placeholder="Search sites" autocomplete="off"></div>';

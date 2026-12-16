@@ -26,7 +26,18 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+if ( defined( 'BPGBP_EXPORT' ) && BPGBP_EXPORT === true && defined( 'BPGBP_REFRESH_TOKEN' ) && BPGBP_REFRESH_TOKEN ) {
+	require_once __DIR__ . '/includes-site-pulse-gbp-export.php';
+}
+
 class BPGBP_Hub {
+
+	/** Only the export controller builds requests. Never return the bearer token. */
+	public static function export_read( $row, $task, $page ) {
+		if ( ! class_exists( 'SP_GBP_Export' ) || ! SP_GBP_Export::allowed() ) throw new Exception( 'Denied' );
+		$url = SP_GBP_Export::url( $row, $task, $page );
+		return self::google_request( 'GET', $url, self::get_access_token() );
+	}
 
 	const NS              = 'bpgbp/v1';
 	const TOKEN_TRANSIENT = 'bpgbp_access_token';

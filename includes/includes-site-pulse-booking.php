@@ -44,6 +44,7 @@ require_once get_template_directory() . '/includes/includes-site-pulse-booking-n
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-passes.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-travel.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-sessions.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-booking-options.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-events.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-types.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-booking-public.php';
@@ -55,7 +56,7 @@ require_once get_template_directory() . '/includes/includes-site-pulse-booking-p
 // Booking owns its own schema version, separate from SITE_PULSE_DB_VERSION, so a
 // booking schema change doesn't re-run dbDelta across all ~40 core Site Pulse
 // tables on every install in the fleet (and vice versa). Same idiom as Fleet.
-define( 'SITE_PULSE_BOOKING_DB_VERSION', '1.10' );
+define( 'SITE_PULSE_BOOKING_DB_VERSION', '1.11' );
 
 /**
  * All booking tables live under the site_pulse_booking_ prefix, so the whole
@@ -570,6 +571,8 @@ function sp_book_install_db(): void {
 		slot_guard varchar(64) DEFAULT NULL,
 		units int(11) NOT NULL DEFAULT 1,
 		party_size int(11) NOT NULL DEFAULT 1,
+		option_key varchar(40) NOT NULL DEFAULT '',
+		option_label varchar(190) NOT NULL DEFAULT '',
 		status varchar(20) NOT NULL DEFAULT 'pending',
 		hold_expires_at datetime DEFAULT NULL,
 		source varchar(20) NOT NULL DEFAULT 'web',

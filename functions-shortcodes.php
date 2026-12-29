@@ -529,7 +529,9 @@ function battleplan_addBusinessHours( $atts, $content = null ) {
 
 	if ( esc_attr($a['mon1']) === "" && esc_attr($a['wkday1']) === "" ) :
 		$customer_info = customer_info();
+		// current-hours is Google's next-7-days list; fall back to the regular weekly hours when it's missing
 		$weekdayDescriptions = $customer_info['current-hours'] ?? [];
+		if ( empty($weekdayDescriptions) ) $weekdayDescriptions = $customer_info['hours']['weekdayDescriptions'] ?? [];
 		$stripLabel = fn($str) => trim(substr($str, strpos($str, ':') + 1));
 
 		$getHours = [

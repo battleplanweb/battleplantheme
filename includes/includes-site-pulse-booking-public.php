@@ -79,7 +79,7 @@ function sp_book_public_session( int $session_id ) {
 	$series = null;
 	if ( $opts['series'] ) {
 		$series = sp_book_series_state( $svc );
-		if ( ! $series['lead'] ) return new WP_Error( 'gone', 'This class is no longer on the schedule.' );
+		if ( ! $series['lead'] ) return new WP_Error( 'gone', 'This is no longer on the schedule.' );
 		$s = $series['lead'];
 	}
 
@@ -93,13 +93,23 @@ function sp_book_public_session( int $session_id ) {
 		$left = $series['left'];
 	}
 
+	// Price options: what each costs and how many are left. None bookable = full, whatever the seats say.
+	$choices  = sp_book_option_choices( $svc, $series ? $series['sessions'] : [ $s ], $open ? $left : 0 );
+	$any_free = ! $price['checkout'];
+	if ( $choices ) {
+		if ( ! array_filter( array_column( $choices, 'max' ) ) ) $left = 0;
+		$paid     = array_filter( array_column( $choices, 'checkout' ) );
+		$price    = [ 'cents' => min( array_column( $choices, 'cents' ) ), 'checkout' => (bool) $paid ];
+		$any_free = count( $paid ) < count( $choices );
+	}
+
 	$when = sp_book_session_when( $s );
 	if ( $series ) {
 		$n     = count( $series['sessions'] );
 		$first = $series['sessions'][0];
 		$last  = $series['sessions'][ $n - 1 ];
 		$times = sp_book_session_times( $first );
-		$when  = $n === 1 ? $when : sprintf( '%d classes · %s – %s%s', $n,
+		$when  = $n === 1 ? $when : sprintf( '%s · %s – %s%s', sp_book_series_count( $svc, $series['sessions'] ),
 			sp_book_to_local( (string) $first['starts_at'], 'D, M j' ),
 			sp_book_to_local( (string) $last['starts_at'], 'D, M j, Y' ),
 			$times !== '' ? ' · ' . $times : '' );
@@ -119,22 +129,38 @@ function sp_book_public_session( int $session_id ) {
 		'price'       => $price['cents'] ? '$' . number_format( $price['cents'] / 100, 2 ) : '',
 		'deposit'     => (string) $svc['requires_payment'] === 'deposit',
 		'checkout'    => $price['checkout'],
+		'options'     => sp_book_option_public( $choices ),
 		'book_label'  => $opts['book_label'],
 		'full_label'  => $opts['full_label'],
 		'url'         => $eid ? (string) get_permalink( $eid ) : '',
 		// Series only: how many dates the price covers, each date, and why it's closed once it has begun.
 		'series'      => $series ? count( $series['sessions'] ) : 0,
+		'series_text' => $series ? sp_book_series_count( $svc, $series['sessions'] ) : '',
 		'dates'       => $series ? array_map( 'sp_book_session_when', $series['sessions'] ) : [],
 		// Why it can't be booked, shown in place of the full label: a series that has begun, or a date
 		// past the "days ahead" window (when booking opens).
-		'closed'      => $series && $series['started'] ? 'This class has already started, so enrollment is closed.' : $opens,
+		'closed'      => $series && $series['started'] ? sp_book_series_started_text( $svc ) : $opens,
 		// Full, with a waitlist: the dialog offers to join it. A series is waitlisted as a whole.
 		'waitlist'    => ! empty( $opts['waitlist'] ),
 		'wl_kind'     => $series ? 'series' : 'session',
 		'wl_id'       => $series ? (int) $svc['id'] : (int) $s['id'],
 		// To accept before booking. A paid seat is asked at checkout instead, so only a free one shows them.
-		'agreements'  => ! $price['checkout'] && function_exists( 'sp_book_agreements_public' ) ? sp_book_agreements_public( (int) $svc['id'] ) : [],
+		'agreements'  => $any_free && function_exists( 'sp_book_agreements_public' ) ? sp_book_agreements_public( (int) $svc['id'] ) : [],
 	];
+}
+
+/** How many dates one price covers: "6 classes" for a class; "4 days" for an event (a retreat isn't classes). */
+function sp_book_series_count( array $svc, array $sessions ): string {
+	$n = count( $sessions );
+	if ( ! sp_book_service_opts( $svc )['event'] ) return $n . ( $n === 1 ? ' class' : ' classes' );
+	$days = [];
+	foreach ( $sessions as $s ) {
+		$day = sp_book_to_local( (string) $s['starts_at'], 'Y-m-d' );
+		// A date running past midnight, or two in one day: "days" would be the wrong count.
+		if ( isset( $days[ $day ] ) || $day !== sp_book_to_local( (string) $s['ends_at'], 'Y-m-d' ) ) return $n . ( $n === 1 ? ' date' : ' dates' );
+		$days[ $day ] = 1;
+	}
+	return $n . ( $n === 1 ? ' day' : ' days' );
 }
 
 /** "6:30pm–9:30pm" for a session, or '' when it runs all day. */
@@ -323,7 +349,9 @@ function sp_book_event_page_dates( $content, $post_id = 0 ) {
 	$price = sp_book_seat_price( $svc );
 	if ( sp_book_service_opts( $svc )['series'] ) return $content . sp_book_series_page_html( $svc, $price );
 	$out   = '<div class="event-booking-dates"><h2 class="event-booking-head">' . esc_html( count( $rows ) === 1 ? 'Reserve Your Spot' : 'Choose A Date' ) . '</h2>';
-	if ( $price['cents'] ) $out .= '<p class="event-booking-price">$' . esc_html( number_format( $price['cents'] / 100, 2 ) ) . ' per person</p>';
+	$options = sp_book_option_prices_html( $svc );
+	if ( $options !== '' ) $out .= $options;
+	elseif ( $price['cents'] ) $out .= '<p class="event-booking-price">$' . esc_html( number_format( $price['cents'] / 100, 2 ) ) . ' per person</p>';
 	$out .= '<ul class="event-booking-list">';
 	foreach ( $rows as $s ) {
 		$info = sp_book_public_session( (int) $s['id'] );
@@ -341,10 +369,15 @@ function sp_book_event_page_dates( $content, $post_id = 0 ) {
 function sp_book_series_page_html( array $svc, array $price ): string {
 	$st = sp_book_series_state( $svc );
 	if ( ! $st['lead'] ) return '';
-	$n   = count( $st['sessions'] );
-	$out = '<div class="event-booking-dates event-booking-series"><h2 class="event-booking-head">' . esc_html( $n === 1 ? 'Reserve Your Spot' : sprintf( 'Enroll In All %d Classes', $n ) ) . '</h2>';
-	if ( $price['cents'] ) {
-		$out .= '<p class="event-booking-price">$' . esc_html( number_format( $price['cents'] / 100, 2 ) ) . ' per person' . ( $n > 1 ? esc_html( sprintf( ' for all %d classes', $n ) ) : '' ) . '</p>';
+	$n     = count( $st['sessions'] );
+	$count = sp_book_series_count( $svc, $st['sessions'] );
+	$head  = $n === 1 ? 'Reserve Your Spot' : sprintf( sp_book_service_opts( $svc )['event'] ? 'All %s Included' : 'Enroll In All %s', ucwords( $count ) );
+	$out   = '<div class="event-booking-dates event-booking-series"><h2 class="event-booking-head">' . esc_html( $head ) . '</h2>';
+	$options = sp_book_option_prices_html( $svc );
+	if ( $options !== '' ) {
+		$out .= $options;
+	} elseif ( $price['cents'] ) {
+		$out .= '<p class="event-booking-price">$' . esc_html( number_format( $price['cents'] / 100, 2 ) ) . ' per person' . ( $n > 1 ? esc_html( ' for all ' . $count ) : '' ) . '</p>';
 	}
 	$out .= '<ul class="event-booking-list">';
 	foreach ( $st['sessions'] as $i => $s ) {
@@ -353,7 +386,7 @@ function sp_book_series_page_html( array $svc, array $price ): string {
 	}
 	$out .= '</ul>';
 	if ( $st['started'] ) {
-		$out .= '<p class="event-booking-closed">This class has already started, so enrollment is closed.</p>';
+		$out .= '<p class="event-booking-closed">' . esc_html( sp_book_series_started_text( $svc ) ) . '</p>';
 	} else {
 		$out .= '<div class="event-booking-enroll"><span class="event-booking-left" data-book-left="' . (int) $st['lead']['id'] . '"></span>' . sp_book_button_html( $st['lead'], $svc ) . '</div>';
 	}
@@ -380,7 +413,7 @@ function sp_book_ajax_seats_public(): void {
 
 	global $wpdb;
 	$rows = $wpdb->get_results(
-		"SELECT s.id, s.service_id, s.capacity, s.seats_taken, s.status, s.starts_at, v.status AS svc_status, v.lead_time_min, v.max_advance_days, v.meta
+		"SELECT s.id, s.service_id, s.capacity, s.seats_taken, s.status, s.starts_at, v.status AS svc_status, v.mode, v.lead_time_min, v.max_advance_days, v.meta
 		 FROM " . sp_book_table( 'sessions' ) . " s JOIN " . sp_book_table( 'services' ) . " v ON v.id = s.service_id
 		 WHERE s.id IN (" . implode( ',', $ids ) . ")",
 		ARRAY_A
@@ -391,7 +424,10 @@ function sp_book_ajax_seats_public(): void {
 		// A series date answers for the whole series: closed once it has started, tightest date's seats.
 		if ( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['series'] ) {
 			$sid = (int) $r['service_id'];
-			if ( ! isset( $series[ $sid ] ) ) $series[ $sid ] = sp_book_series_state( [ 'id' => $sid ] );
+			if ( ! isset( $series[ $sid ] ) ) {
+				$series[ $sid ] = sp_book_series_state( [ 'id' => $sid ] );
+				$series[ $sid ]['left'] = sp_book_left_with_options( $r, $series[ $sid ]['sessions'], $series[ $sid ]['left'] );
+			}
 			$st   = $series[ $sid ];
 			$open = $r['svc_status'] === 'active' && $r['status'] === 'scheduled' && ! $st['started'] && $st['lead'];
 			$out[ (int) $r['id'] ] = [ 'left' => $open ? $st['left'] : 0, 'open' => (bool) $open, 'waitlist' => ! empty( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['waitlist'] ) ];
@@ -400,7 +436,7 @@ function sp_book_ajax_seats_public(): void {
 		[ $earliest, $latest ] = sp_book_policy_bounds( [ 'lead_time_min' => $r['lead_time_min'], 'max_advance_days' => $r['max_advance_days'] ] );
 		$start = sp_book_utc_ts( (string) $r['starts_at'] );
 		$open  = $r['status'] === 'scheduled' && $r['svc_status'] === 'active' && $start >= $earliest && $start <= $latest;
-		$out[ (int) $r['id'] ] = [ 'left' => $open ? max( 0, (int) $r['capacity'] - (int) $r['seats_taken'] ) : 0, 'open' => $open, 'waitlist' => ! empty( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['waitlist'] ) ];
+		$out[ (int) $r['id'] ] = [ 'left' => $open ? sp_book_left_with_options( $r, [ $r ], (int) $r['capacity'] - (int) $r['seats_taken'] ) : 0, 'open' => $open, 'waitlist' => ! empty( sp_book_service_opts( [ 'meta' => $r['meta'] ] )['waitlist'] ) ];
 		// Not open yet (past the "days ahead" window): the button says when, not "Full".
 		if ( ! $open && $start > $latest ) $out[ (int) $r['id'] ]['opens'] = wp_date( 'M j', $start - (int) $r['max_advance_days'] * DAY_IN_SECONDS );
 	}
@@ -437,7 +473,16 @@ function sp_book_ajax_reserve_public(): void {
 	$info = sp_book_public_session( $id );
 	if ( is_wp_error( $info ) ) wp_send_json_error( [ 'message' => $info->get_error_message() ] );
 	if ( ! $info['open'] ) wp_send_json_error( [ 'message' => 'That date can\'t be booked online any more.' ] );
-	if ( $info['checkout'] ) wp_send_json_error( [ 'message' => 'This one is paid at checkout — please add it to your cart.' ] );
+	$option_key = sanitize_text_field( wp_unslash( (string) ( $_POST['option'] ?? '' ) ) );
+	$choice     = null;
+	if ( $info['options'] ) {
+		foreach ( $info['options'] as $c ) if ( $c['key'] === $option_key ) $choice = $c;
+		if ( ! $choice ) wp_send_json_error( [ 'message' => 'Please choose an option.' ] );
+		if ( $choice['max'] <= 0 ) wp_send_json_error( [ 'message' => 'Sorry, that option is sold out.' ] );
+	} else {
+		$option_key = '';
+	}
+	if ( $choice ? $choice['checkout'] : $info['checkout'] ) wp_send_json_error( [ 'message' => 'This one is paid at checkout — please add it to your cart.' ] );
 
 	$name  = sanitize_text_field( wp_unslash( (string) ( $_POST['name'] ?? '' ) ) );
 	$email = sanitize_email( wp_unslash( (string) ( $_POST['email'] ?? '' ) ) );
@@ -461,7 +506,8 @@ function sp_book_ajax_reserve_public(): void {
 	$booking = sp_book_claim( [
 		'service_id'     => (int) $s['service_id'],
 		'session_id'     => $id,
-		'party_size'     => $seats,
+		'party_size'     => $seats * sp_book_option_people( $option_key ),   // a shared option seats everyone in it
+		'option_key'     => $option_key,
 		'status'         => 'confirmed',
 		'source'         => 'web',
 		'customer_name'  => $name,

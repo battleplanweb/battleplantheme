@@ -13,7 +13,7 @@ get_header(); ?>
 		<?php bp_before_the_content(); ?>
 
 		<?php if ( have_posts() ) :
-			$archiveHeadline = 'Upcoming Events';
+			$archiveHeadline = 'Upcoming ' . esc_html( bp_events_label() );
 			$archiveIntro = bp_calendar_views( 'list' );
 			$grid = "3e";
 			$valign = "stretch";

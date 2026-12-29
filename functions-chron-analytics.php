@@ -16,8 +16,17 @@ use Google\Analytics\Data\V1beta\Filter\StringFilter;
 use Google\Analytics\Data\V1beta\Filter\InListFilter;
 use Google\Analytics\Data\V1beta\Filter\StringFilter\MatchType;
 
-function bp_run_chron_analytics(bool $force = false): void {
+// Optional companion to the existing reports. No extra Google requests or new cron schedule.
+function bp2_rolling_collection_enabled(): bool {
+    if (!defined('BP2_MARKETING') || BP2_MARKETING !== true || !defined('BP2_ROLLING') || BP2_ROLLING !== true) return false;
+    $dir = get_template_directory() . '/includes/';
+    if (!is_file($dir . 'includes-bp2-marketing.php') || !is_file($dir . 'includes-fleet-pulse-client.php')) return false;
+    require_once $dir . 'includes-bp2-marketing.php';
+    require_once $dir . 'includes-fleet-pulse-client.php';
+    return method_exists('BP2_Marketing', 'record_days') && BP2_Marketing::secure_pair();
+}
 
+function bp_run_chron_analytics(bool $force = false): void {
     // Microsoft Clarity runs independently of GA4 (own token, own API) — collect it either way.
     try {
         bp_clarity_collect_daily();
@@ -437,7 +446,10 @@ function bp_ga4_year_ranges(int $years): array {
 
 function bp_ga4_collect_daily_totals(BetaAnalyticsDataClient $client, $propertyId, int $years) {
     $allDaily = [];
-    foreach (bp_ga4_year_ranges($years) as $range) {
+    $rolling = bp2_rolling_collection_enabled() && !empty($propertyId)
+        && (string) $propertyId === (string) (customer_info()['google-tags']['prop-id'] ?? '');
+    $observed = [];
+    foreach (bp_ga4_year_ranges($years) as $index => $range) {
         $rows = bp_ga4_run_report_all_rows($client, [
             'property'        => 'properties/' . $propertyId,
             'dateRanges'      => [new DateRange(['start_date' => $range['start'], 'end_date' => $range['end']])],
@@ -453,7 +465,14 @@ function bp_ga4_collect_daily_totals(BetaAnalyticsDataClient $client, $propertyI
             'dimensionFilter' => bp_ga4_dimension_filter(),
         ]);
         foreach ($rows as $row) {
-            $date = $row['d'][0];
+            $date = $row['d'][0] ?? null;
+            if (!is_string($date) && !is_int($date)) continue;
+            if ($rolling && $index === 0) {
+                // One row per date. Duplicate or incomplete source rows are not zero-session days.
+                $observed[$date] = isset($observed[$date]) || count($row['m'] ?? []) !== 6
+                    ? [] : ['sessions' => $row['m'][0] ?? null];
+            }
+            if (count($row['m'] ?? []) < 6) continue;
             if (!isset($allDaily[$date])) {
                 $allDaily[$date] = ['sessions'=>0,'users'=>0,'newUsers'=>0,'engagedSessions'=>0,'pageviews'=>0,'engagementDuration'=>0.0];
             }
@@ -465,6 +484,7 @@ function bp_ga4_collect_daily_totals(BetaAnalyticsDataClient $client, $propertyI
             $allDaily[$date]['engagementDuration'] += (float)$row['m'][5];
         }
     }
+    if ($rolling) BP2_Marketing::record_days('bp_ga4_daily_clean', $observed);
     if (empty($allDaily)) return false;
 
     // Guard: a healthy pull returns years of days. If a transient GA4 issue collapses
@@ -1272,8 +1292,12 @@ function bp_gsc_token() {
 /** Search Console — per-day clicks / impressions / position over the trailing ~90 days (US), merge-appended.
  *  CTR is derived at render time from clicks ÷ impressions. Store: bp_gsc_totals_history[YYYYMMDD]. */
 function bp_gsc_collect_totals(): void {
+    $rolling = bp2_rolling_collection_enabled();
     $token = bp_gsc_token();
-    if (!$token) return;
+    if (!$token) {
+        if ($rolling) BP2_Marketing::record_days('bp_gsc_totals_history', []);
+        return;
+    }
     $siteUrl = 'sc-domain:' . str_replace(['https://', 'http://'], '', get_bloginfo('url'));
     $body = wp_json_encode([
         'startDate'             => date('Y-m-d', strtotime('-93 days')),
@@ -1287,13 +1311,20 @@ function bp_gsc_collect_totals(): void {
         'headers' => ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'application/json'],
         'body'    => $body,
     ]);
-    if (is_wp_error($resp) || wp_remote_retrieve_response_code($resp) !== 200) return;
+    if (is_wp_error($resp) || wp_remote_retrieve_response_code($resp) !== 200) {
+        if ($rolling) BP2_Marketing::record_days('bp_gsc_totals_history', []);
+        return;
+    }
     $data  = json_decode(wp_remote_retrieve_body($resp), true);
     $store = get_option('bp_gsc_totals_history');
     if (!is_array($store)) $store = [];
+    $observed = [];
     foreach ($data['rows'] ?? [] as $row) {
         $d = str_replace('-', '', $row['keys'][0] ?? '');   // YYYY-MM-DD → YYYYMMDD
         if (strlen($d) !== 8) continue;
+        if ($rolling && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $row['keys'][0])) {
+            $observed[$d] = isset($observed[$d]) ? [] : $row;
+        }
         $store[$d] = [
             'clicks'      => (int) ($row['clicks'] ?? 0),
             'impressions' => (int) ($row['impressions'] ?? 0),
@@ -1303,6 +1334,7 @@ function bp_gsc_collect_totals(): void {
     ksort($store);
     if (count($store) > 400) $store = array_slice($store, -400, null, true);
     update_option('bp_gsc_totals_history', $store, false);
+    if ($rolling) BP2_Marketing::record_days('bp_gsc_totals_history', $observed);
 }
 
 /** Search Console URL Inspection — indexed vs not-indexed counts over the site's real indexable pages: core
@@ -1362,6 +1394,12 @@ function bp_gsc_collect_index_coverage(bool $force = false): void {
         $stamp($t, '_bp_gsc_indexed',  (($isr['verdict'] ?? '') === 'PASS') ? '1' : '0');
         $stamp($t, '_bp_gsc_state',    sanitize_text_field($isr['coverageState'] ?? 'Unknown'));
         $stamp($t, '_bp_gsc_inspected', $now);
+        // The rotation timestamp also advances on errors. Only attest a successful URL-specific result.
+        if (defined('BP2_INTENT') && BP2_INTENT === true && defined('BP2_SEARCH') && BP2_SEARCH === true) {
+            $verdict = $isr['verdict'] ?? '';
+            $stamp($t, '_bp2_index_result', in_array($verdict, ['PASS','FAIL','NEUTRAL','PARTIAL'], true)
+                ? [$now, $t['url'], $verdict === 'PASS' ? 'previous pass' : 'review'] : []);
+        }
     }
     // Site-wide aggregate across post meta (core) + term meta (/service/ pages), split by page group. Saved every
     // pass (today's key is overwritten by later passes the same day) as long as ANY page has ever been checked.
@@ -1490,7 +1528,13 @@ function bp_gbp_collect_stats(): void {
 function bp_gbp_collect_performance(): void {
     if (!function_exists('bpgbp_client_is_configured') || !bpgbp_client_is_configured()) return;
     if (!function_exists('bpgbp_client_get')) return;
-    $resp = bpgbp_client_get('performance');
+    $rolling = bp2_rolling_collection_enabled();
+    $resp = bpgbp_client_get($rolling ? 'performance&bp2_recent=1' : 'performance');
+    if ($rolling) {
+        $valid = is_array($resp) && ($resp['ok'] ?? null) === true
+            && ($resp['bp2_site'] ?? null) === bpgbp_cfg('SITE_KEY') && is_array($resp['bp2_days'] ?? null);
+        BP2_Marketing::record_days('bp_gbp_perf_history', $valid ? $resp['bp2_days'] : []);
+    }
     if (is_wp_error($resp) || empty($resp['ok']) || empty($resp['metrics']) || !is_array($resp['metrics'])) return;
     $store = get_option('bp_gbp_perf_history');
     if (!is_array($store)) $store = [];

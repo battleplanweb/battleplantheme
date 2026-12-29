@@ -776,6 +776,8 @@ body.bp-book-open { overflow: hidden; }
 	width:                                                     100%;
 }
 
+.bp-book-field[hidden] { display: none; }   /* its display: grid would beat the hidden attribute */
+
 .bp-book-seats select { max-width: 120px; }
 
 .bp-book-hp {
@@ -854,6 +856,27 @@ body.bp-book-open { overflow: hidden; }
 .bp-book-choice .bp-book-choice-state { font-weight: bold; white-space: nowrap; }
 
 .bp-book-choice.is-full { opacity: 0.5; cursor: not-allowed; }
+
+/* Price options (a king bed, a bunk): the same boxes, each with its radio, wording and price. */
+.bp-book-options {
+	display:                                                   grid;
+	gap:                                                       8px;
+	margin:                                                    12px 0 16px;
+}
+
+.bp-book-option input { flex: 0 0 auto; margin: 0; }
+
+.bp-book-option-text { flex: 1 1 auto; min-width: 0; }
+
+.bp-book-option-note,
+.event-booking-note {
+	font-size:                                                 calc(var(--font-size-text) * 0.85);
+	opacity:                                                   0.75;
+}
+
+.bp-book-option:has(input:checked) { border-color: currentColor; }
+
+.event-booking-options { margin-bottom: 24px; }
 
 /* 2: Phones (landscape) + Tablets (portrait) — the calendar day is too small for a button:
    the whole session entry opens the dialog instead. */

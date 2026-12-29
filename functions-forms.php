@@ -1022,6 +1022,15 @@ function bp_handle_form_submission(WP_REST_Request $request) {
 	// --- Elevate Technology: "Event RSVP" submissions always go to the client ---
 	if (stripos((string)wp_parse_url(home_url(), PHP_URL_HOST), 'elevatemytech.com') !== false &&stripos(ltrim($ctx['subject']), 'Event RSVP') === 0) $ctx['spam'] = '';
 
+	// --- Advanced Fire & Safety: vague bot messages ("I'd like to hear more about what you think") ---
+	// They all come from Android, but so do real customers, so the message also has to have no number
+	// and no word a customer would use. Words match from their start: "inspect" covers "inspection".
+	if (empty($ctx['spam']) && stripos((string)wp_parse_url(home_url(), PHP_URL_HOST), 'firesafetyflorida.com') !== false && stripos($ctx['ua'], 'Android') !== false) {
+		$customer_words = 'fire|exting|extint|incend|inspec|certif|tag|recharg|refill|hydro|test|hood|suppress|ansul|sprinkler|alarm|smoke|detector|exit|emergenc|halon|boat|yacht|vessel|marin|captain|barco|train|quot|estimat|pric|precio|cotiz|cost|bid|invoice|bill|payment|account|order|buy|purchas|sell|install|replac|repair|servic|mainten|equipment|kitchen|restaurant|building|office|store|shop|warehouse|condo|hoa|propert|truck|vehicle|home|house|schedul|appoint|expire|annual|yearly|code|violat|complian|marshal|permit|cabinet|hose|blanket|job|hiring|employ|resume|technician|call|llam';
+		$form_message   = (string) bp_pick_field($ctx['fields'], 'message');
+		if (!preg_match('/\d|\b(?:' . $customer_words . ')/i', $form_message)) $ctx['spam'] = 'Vague';
+	}
+
 	// --- build email ---
 	$email = bp_build_email($ctx);
 	$email['attachments'] = $attachments;
@@ -1032,7 +1041,7 @@ function bp_handle_form_submission(WP_REST_Request $request) {
 		$match = (string)($ctx['spam_match'] ?? '');
 		$email['subject'] = '<- SPAM: Blocked ' . $ctx['spam'] . ($match !== '' ? ' "' . $match . '"' : '') . ' -> ' . $email['subject'];
 		if ($match !== '') $email['body'] = bp_spam_highlight($email['body'], $match);
-		bp_central_ip_log($ctx['ip']);
+		if ($ctx['spam'] !== 'Vague') bp_central_ip_log($ctx['ip']);   // a guess from the wording is no reason to block an IP fleet-wide
 	}
 
 	// --- test-mode reroute: message starting with "test" goes only to the developer ---
@@ -1874,7 +1883,7 @@ function bp_is_test_submission($fields) {
 }
 
 function bp_blocklist_emails() {
-	return [$_SERVER['HTTP_HOST'] ?? '', 'testing', 'test@', 'b2blistbuilding', 'amy.wilsonmkt@gmail', 'agency.leads.fish', 'landrygeorge8@gmail', 'digitalconciergeservice', 'themerchantlendr', 'fluidbusinessresources', 'focal-pointcoaching.net', 'zionps', 'rddesignsllc', 'domainworld', 'marketing.ynsw@gmail', 'seoagetechnology@gmail', 'excitepreneur.net', 'bullmarket.biz', 'tworld', 'garywhi777@gmail', 'ronyisthebest16@gmail', 'ronythomas611@gmail', 'ronythomasrecruiter@gmail', 'ideonagency.net', 'axiarobbie20@gmail', 'hyper-tidy', 'readyjob.org', 'thefranchisecreatornetwork', 'franchisecreatormarketing', 'legendarygfx', 'hitachi-metal-jp', 'expresscommerce.co', 'zaphyrpro', 'erjconsult', 'christymkts@gmail', 'theheritageseo', 'freedomwebdesigns', 'wesavesmallbusinesses@gmail', 'bimservicesllc.net', 'spamhunter.co', 'myspamburner.co', 'spamshield.co', 'excelestimation.net', 'dmccreativesolutions', 'mdhmx', 'digitalmarketingvas', 'rushmoreblueprint.co', 'answeraide', 'servicesuite.io', 'webtechxpress', 'medicopostura', 'anna.cramer@outlook', 'stephania.sander@yahoo', 'yourmarketingagencyfuture@gmail', '.pawsafer.sale', 'wexinc', 'erjsolutions', 'frequentlyonline', 'thawkingo', 'podiatristusa', 'besocialworldwide', 'taylah.jordan@gmail', 'garzagaragedoors', 'westholtmed.net', 'agape1life', 'bayougraphics', 'betterfinancialsolution', 'betterbusinessedge', 'econnectlocal', 'sbiestimationll', 'zentrades.pro', 'appfactoryhub', 'caredogbest', 'w-bmason', 'vibrantestimation', 'tylersupplycompany', 'steinerseo', 'foxmail', 'posicionamientoparapymes', 'testeurpascher', 'sbi-estimation', 'est.sbiestimation', 'jebcapitalpartners', 'bestcontractorsites', 'secondestimationllc', 'ipayperlead', 'difusionagencia', 'seedranchflavor', 'grupoiasa', 'hedgestone', '6pmarketing', 'sowsustainability', 'xruma', 'businesscoachvas', 'costestimating', 'theubique-group', 'earnmillions', 'logodesignsteam', 'gracegroupsllc', 'rushmoreblueprintpartners', 'wiseins1', 'cleaning-dallas', 'financingmycustomers', 'innovenservices', 'ismael57morenozvm@outlook', 'vasdirect', 'webmai.co', 'hdsupply', 'automisly', 'flinnrgs32', '.co.uk', 'OYOapp', 'getoffyourhighhorse', 'advancedbodyscan', 'clientcaf.info', 'brucesilverman.outsourcing', 'chemtreat', 'astoundz', 'xinyisolar.online', 'BISHOPKNIGHTLLC', 'rezult.org', 'casey.swiftt@aol', 'aecom-usa', 'academicproductions', 'houseflippers.biz', 'virtualhandsupport', 'pursuitind', 'magwitch', 'toptalentvas', 'mzfederal', 'moneysquad', 'dadknowsdiy', 'cahillestimating', 'bestaitools', 'dynamicvirtualmanager', 'expertcellent', 'dctechnolabs', 'ip-advocaat', 'bizbuydave', 'trustedvirtualteam', 'thevirtualsalesgroup', 'servicecallsaver', 'tile-stonecraetions', 'catehvac', 'bovafoodsco', 'usestateboilerinspector', 'kunal-kakkar', 'globalpartfinder', 'vladislavdev', 'frontierenergy', 'insuretuckertn', 'doanything', 'virtualeaseservice', 'humanwebdesign', 'dwbytes', 'onlinereviewfixer', 'archtri', 'aircoolsupply','restorecalls', 'businessbrokersleads', 'leaddesire', 'delphiconstructions', 'vettedvas', 'facilitiesfirstcall', 'smith-tanks', 'pathwaybuild', 'garrisonconstructions', 'boxedup.info', 'Ringboost', 'reachpiperich', 'springfieldsolutionsllc', 'sevenforone', 'miasoltan', 'govcrest', 'offer.aibusinesssites', 'almshib', 'shellprocurement-uae', 'allstar-estimation', 'net2phone', 'usefirstcallmechanical', 'fleetuckertn', 'crunchtimecapital', 'growthaspire.agency', 'vellops', 'kaletechsllc', 'disasterprepared.info', 'logangrowthcapital', 'tidalconstructionsgroup', 'onehello.site', 'dgridsenergy', 'exitlogangrowth', 'uselogangrowth', 'goodchoicedevelopment', 'grinderhaizlips', 'tidyhome.info', 'moritzmuench.dev', 'bookr.page', 'fieldpulse', 'scalelogangrowth', 'relomoving', 'msecomllc', 'sharngroup', 'draftrise', 'bitwisebuilt', 'powerhopper.energy', 'mandlsinc', 'sterlingcooper.us', 'automaxrevenue', 'getdandynow', 'raven.work', 'thornfieldgrowth', 'servicefirstgrowth', 'agentmail.to', 'gopiperich', 'seepiperich', 'sercogrps', 'getpiperich', 'irongatedatacenter', 'hollandwicksystems', 'tbcdevelopment', 'generation-freedom', 'enghouseteam', 'amstedrails-co', 'concord-corps', 'lfsadigital', 'tokenbanditstudio', 'hoffmancorps', 'bakemeawebsite', 'rosedale-recruiting', 'koubakmoop', 'viscongc', 'haloarchitect', 'premierecognison', 'drvnweb', 'suppylone', 'easedalepartners', 'sitehypedesigns', 'receptyv', 'grace-wels', 'cadtri', 'badoutdoors', 'woodfieldevelopment', 'turbo-addons', 'unapologeticresults', 'permitura', 'zacharyjackson', 'bookstilog', 'wasdalegrowth', 'geobit-ai', 'commoditopia', 'swarm-social', 'coldmy'];
+	return [$_SERVER['HTTP_HOST'] ?? '', 'testing', 'test@', 'b2blistbuilding', 'amy.wilsonmkt@gmail', 'agency.leads.fish', 'landrygeorge8@gmail', 'digitalconciergeservice', 'themerchantlendr', 'fluidbusinessresources', 'focal-pointcoaching.net', 'zionps', 'rddesignsllc', 'domainworld', 'marketing.ynsw@gmail', 'seoagetechnology@gmail', 'excitepreneur.net', 'bullmarket.biz', 'tworld', 'garywhi777@gmail', 'ronyisthebest16@gmail', 'ronythomas611@gmail', 'ronythomasrecruiter@gmail', 'ideonagency.net', 'axiarobbie20@gmail', 'hyper-tidy', 'readyjob.org', 'thefranchisecreatornetwork', 'franchisecreatormarketing', 'legendarygfx', 'hitachi-metal-jp', 'expresscommerce.co', 'zaphyrpro', 'erjconsult', 'christymkts@gmail', 'theheritageseo', 'freedomwebdesigns', 'wesavesmallbusinesses@gmail', 'bimservicesllc.net', 'spamhunter.co', 'myspamburner.co', 'spamshield.co', 'excelestimation.net', 'dmccreativesolutions', 'mdhmx', 'digitalmarketingvas', 'rushmoreblueprint.co', 'answeraide', 'servicesuite.io', 'webtechxpress', 'medicopostura', 'anna.cramer@outlook', 'stephania.sander@yahoo', 'yourmarketingagencyfuture@gmail', '.pawsafer.sale', 'wexinc', 'erjsolutions', 'frequentlyonline', 'thawkingo', 'podiatristusa', 'besocialworldwide', 'taylah.jordan@gmail', 'garzagaragedoors', 'westholtmed.net', 'agape1life', 'bayougraphics', 'betterfinancialsolution', 'betterbusinessedge', 'econnectlocal', 'sbiestimationll', 'zentrades.pro', 'appfactoryhub', 'caredogbest', 'w-bmason', 'vibrantestimation', 'tylersupplycompany', 'steinerseo', 'foxmail', 'posicionamientoparapymes', 'testeurpascher', 'sbi-estimation', 'est.sbiestimation', 'jebcapitalpartners', 'bestcontractorsites', 'secondestimationllc', 'ipayperlead', 'difusionagencia', 'seedranchflavor', 'grupoiasa', 'hedgestone', '6pmarketing', 'sowsustainability', 'xruma', 'businesscoachvas', 'costestimating', 'theubique-group', 'earnmillions', 'logodesignsteam', 'gracegroupsllc', 'rushmoreblueprintpartners', 'wiseins1', 'cleaning-dallas', 'financingmycustomers', 'innovenservices', 'ismael57morenozvm@outlook', 'vasdirect', 'webmai.co', 'hdsupply', 'automisly', 'flinnrgs32', '.co.uk', 'OYOapp', 'getoffyourhighhorse', 'advancedbodyscan', 'clientcaf.info', 'brucesilverman.outsourcing', 'chemtreat', 'astoundz', 'xinyisolar.online', 'BISHOPKNIGHTLLC', 'rezult.org', 'casey.swiftt@aol', 'aecom-usa', 'academicproductions', 'houseflippers.biz', 'virtualhandsupport', 'pursuitind', 'magwitch', 'toptalentvas', 'mzfederal', 'moneysquad', 'dadknowsdiy', 'cahillestimating', 'bestaitools', 'dynamicvirtualmanager', 'expertcellent', 'dctechnolabs', 'ip-advocaat', 'bizbuydave', 'trustedvirtualteam', 'thevirtualsalesgroup', 'servicecallsaver', 'tile-stonecraetions', 'catehvac', 'bovafoodsco', 'usestateboilerinspector', 'kunal-kakkar', 'globalpartfinder', 'vladislavdev', 'frontierenergy', 'insuretuckertn', 'doanything', 'virtualeaseservice', 'humanwebdesign', 'dwbytes', 'onlinereviewfixer', 'archtri', 'aircoolsupply','restorecalls', 'businessbrokersleads', 'leaddesire', 'delphiconstructions', 'vettedvas', 'facilitiesfirstcall', 'smith-tanks', 'pathwaybuild', 'garrisonconstructions', 'boxedup.info', 'Ringboost', 'reachpiperich', 'springfieldsolutionsllc', 'sevenforone', 'miasoltan', 'govcrest', 'offer.aibusinesssites', 'almshib', 'shellprocurement-uae', 'allstar-estimation', 'net2phone', 'usefirstcallmechanical', 'fleetuckertn', 'crunchtimecapital', 'growthaspire.agency', 'vellops', 'kaletechsllc', 'disasterprepared.info', 'logangrowthcapital', 'tidalconstructionsgroup', 'onehello.site', 'dgridsenergy', 'exitlogangrowth', 'uselogangrowth', 'goodchoicedevelopment', 'grinderhaizlips', 'tidyhome.info', 'moritzmuench.dev', 'bookr.page', 'fieldpulse', 'scalelogangrowth', 'relomoving', 'msecomllc', 'sharngroup', 'draftrise', 'bitwisebuilt', 'powerhopper.energy', 'mandlsinc', 'sterlingcooper.us', 'automaxrevenue', 'getdandynow', 'raven.work', 'thornfieldgrowth', 'servicefirstgrowth', 'agentmail.to', 'gopiperich', 'seepiperich', 'sercogrps', 'getpiperich', 'irongatedatacenter', 'hollandwicksystems', 'tbcdevelopment', 'generation-freedom', 'enghouseteam', 'amstedrails-co', 'concord-corps', 'lfsadigital', 'tokenbanditstudio', 'hoffmancorps', 'bakemeawebsite', 'rosedale-recruiting', 'koubakmoop', 'viscongc', 'haloarchitect', 'premierecognison', 'drvnweb', 'suppylone', 'easedalepartners', 'sitehypedesigns', 'receptyv', 'grace-wels', 'cadtri', 'badoutdoors', 'woodfieldevelopment', 'turbo-addons', 'unapologeticresults', 'permitura', 'zacharyjackson', 'bookstilog', 'wasdalegrowth', 'getnozme', 'geobit-ai', 'commoditopia', 'swarm-social', 'coldmy', 'tecdraws', 'digitalestimatingllc', 'getaxisplans', 'tiermenu', 'ambaum', 'beargripsproshops', 'dmbucket', 'purelinkx', 'datarrays', 'getfamous', 'ewingautogroup', 'toplineleads', 'zentarailabs', 'calderbrooksystems', 'booksdonenow', 'getgrowthenginedigital', 'proton.me', 'alldaymotion', 'calderbrooksystems', 'celestix', 'omniforge'];
 }
 
 function bp_blocklist_words() {
@@ -1906,20 +1915,47 @@ function bp_blocklist_words() {
         'https://',
         'www.',
         'Dear Customer',
+	   'set up a receptionist',
+	   'drawings, plans, and photos',
+	   'Openbook Capital',
+	   'Millbrook Capital',
+	   'I handpick and introduce',
 	   'I have several buyers',
+	   'Are you guys still focused on',
+	   'Are you guys still doing',
+	   'Are you open to adding',
+	   'Are you guys still taking on',
+	   'planning stage with financing secured',
+	   'within your fair budget',
 	   'falls within your capabilities',
+	   'Asking because my partners',
+	   'keyword-based advertising technology',
+	   'Not a quote request',
+	   'Would you be open to',
+	   'We set up automatic',
+	   'I help HVAC contractor',
+	   'Competitors are winning calls',
+	   'your company didn\'t show up',
+	   'AI call assistant',
+	   'We can bring you more',
         'Dear Sales',
         'Sir/Madam',
         'Hello Business Owner',
 	   'doubling your Google calls',
+	   'Our goal is to help contractors',
 	   'refreshing your website',
 	   'top 3 Google Map Pack',
 	   'more calls from Google',
+	   'taking on more volume',
+	   'sell a business',
 	   '5-star reputation',
+	   'do you guys still do',
         'HELLO SALES',
+	   'Plans go by transactions per month',
         'xxx',
         'bitcoin',
 	   'FullScope Drafting, LLC',
+	   'quick redesign concept',
         'mаlwаre',
 	   'would you be interested in',
 	   'if your team is available',
@@ -1956,11 +1992,13 @@ function bp_blocklist_words() {
         'mobile app development',
         'available for download',
         'at no cost',
+	   'My family office is interested',
         'boost your business',
 	   'Reply no and I won\'t contact you again',
         'targeted Customers',
 		'we would be happy to review',
 		'currently accepting new projects',
+		'would you want me to tell you how it works',
         'We help you get',
         'designing and development',
         'create your Website',
@@ -1988,6 +2026,8 @@ function bp_blocklist_words() {
         'data harvesting services',
         'collaborate with your company',
         'partner with you',
+	   'A partner of mine',
+	   'line of credit',
         'business brokers that represent buyers',
 	   'costing you money and leads',
         'a company based in the Philippines',
@@ -2031,8 +2071,10 @@ function bp_blocklist_words() {
         'fastest and most efficient way to destroy your wealth',
         'do you have surcharges when making payment',
         'Whatsapp',
+	   'My partners and I',
         'AUDIT ME, AMMAR',
         'handle more clients',
+	   'I’m eager to hear your take',
         'I can miss a lot of emails from spam',
         'Confidential – Please Forward to Owner',
         'homepage that seems out of place',

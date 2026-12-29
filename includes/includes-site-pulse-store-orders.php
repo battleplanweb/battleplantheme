@@ -160,6 +160,7 @@ function sp_store_order_detail( array $o ): array {
 		$items[] = [
 			'name'          => (string) $it['name'],
 			'variant'       => ( $it['variant_title'] !== '' && $it['variant_title'] !== 'Default' ) ? (string) $it['variant_title'] : '',
+			'note'          => sp_store_item_note( $it ),
 			'sku'           => (string) $it['sku'],
 			'qty'           => (int) $it['qty'],
 			'qty_refunded'  => (int) $it['qty_refunded'],

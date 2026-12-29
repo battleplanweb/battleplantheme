@@ -31,6 +31,57 @@ function site_pulse_pwa_icon_setting_url(): string {
 // Save the app icon from a pasted Media Library URL (or path). Resolves to the attachment ID when
 // possible (most robust); else stores the URL's path. Clearing reverts to the fallback chain. Drops
 // the generated-icon cache so the new icon rebuilds immediately.
+/**
+ * Settings → Site Defaults → Clear Website Cache. The same three things the WP admin offers as
+ * separate buttons, one step per request so none of them meets WP Engine's 60s gateway limit
+ * and the screen can say which one is running: 'house' = Dashboard → Settings (Chron B
+ * housekeeping), 'gbp' = Dashboard → GBP Sync (Chron A), 'cache' = the footer's Clear Cache.
+ * The cache goes LAST, so the pages it purges rebuild from the freshly synced data.
+ */
+add_action( 'wp_ajax_site_pulse_clear_website_cache', 'site_pulse_ajax_clear_website_cache' );
+function site_pulse_ajax_clear_website_cache(): void {
+	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
+	if ( ! site_pulse_admin_check( 'manage_settings' ) ) return;
+	@set_time_limit( 120 );
+
+	$step = sanitize_key( $_POST['step'] ?? '' );
+	// functions-chron.php can return before defining its helpers (its 3-second lock), so guard it.
+	$next = function_exists( 'bp_next_nightly_window' ) ? bp_next_nightly_window() : time() + DAY_IN_SECONDS;
+	$lvl  = ob_get_level();
+	try {
+		if ( $step === 'house' ) {
+			update_option( 'bp_chron_b_time', time() );
+			update_option( 'bp_chron_b_next', $next );
+			require_once get_template_directory() . '/functions-chron-housekeeping.php';
+			ob_start();
+			bp_run_chron_housekeeping( true );
+			ob_end_clean();
+			wp_send_json_success( [ 'message' => 'Settings refreshed.' ] );
+		}
+		if ( $step === 'gbp' ) {
+			update_option( 'bp_chron_a_time', time() );
+			update_option( 'bp_chron_a_next', $next );
+			require_once get_template_directory() . '/functions-chron-gbp.php';
+			ob_start();
+			bp_run_chron_gbp( true );
+			ob_end_clean();
+			wp_send_json_success( [ 'message' => 'Synced with Google.' ] );
+		}
+		if ( $step === 'cache' ) {
+			if ( ! function_exists( 'bp_clear_site_cache' ) ) wp_send_json_error( [ 'message' => 'Cache clearing is not available on this site.' ] );
+			$out = bp_clear_site_cache();
+			$msg = implode( ' · ', $out['results'] );
+			if ( $out['failed'] ) wp_send_json_error( [ 'message' => $msg ] );
+			wp_send_json_success( [ 'message' => 'Cache cleared.', 'detail' => $msg ] );
+		}
+	} catch ( \Throwable $e ) {
+		while ( ob_get_level() > $lvl ) ob_end_clean();
+		error_log( 'site_pulse_clear_website_cache (' . $step . '): ' . $e->getMessage() );
+		wp_send_json_error( [ 'message' => 'Something went wrong on this step. Try again in a minute.' ] );
+	}
+	wp_send_json_error( [ 'message' => 'Unknown step.' ] );
+}
+
 add_action( 'wp_ajax_site_pulse_admin_save_app_icon', 'site_pulse_ajax_admin_save_app_icon' );
 function site_pulse_ajax_admin_save_app_icon(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );

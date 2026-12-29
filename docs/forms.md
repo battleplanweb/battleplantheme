@@ -462,6 +462,8 @@ Spam submissions still receive a "thanks" response (so bots don't learn what tri
 
 **babescatering.com is exempt:** `bp_handle_form_submission()` clears the spam verdict for that domain (bot checks and blocklists alike), so every submission goes to the client.
 
+**firesafetyflorida.com blocks vague Android messages:** a submission from an Android whose message has no number and no customer word (the `$customer_words` list in `bp_handle_form_submission()`) is marked spam as `Vague`. `Vague` hits go to the spam mailbox like the rest, but are never sent to the central IP blocklist.
+
 ### Multi-step forms
 
 Wrap a form body in `[bp-form-steps]…[/bp-form-steps]` and structure the body with `<div class="bp-step">` and `<div class="bp-step-included">` markers, plus `[bp-next]` / `[bp-prev]` buttons. The progress bar wires up automatically.

@@ -19,8 +19,12 @@ if (!function_exists('is_plugin_active')) {
 $GLOBALS['bp_inline_css_buffer'] ??= [];
 
 // Holiday lights: December 1st through the 29th, unless the site sets "cancel-holiday" => "true".
-// One gate for both the stylesheet and the body class, so they can never disagree.
+// Never on Site Pulse: it's a back-end work app, not the website (Glendon, 2026-12-24).
+// One gate for both the stylesheet and the body class, so they can never disagree. It depends on the
+// page, so it must only be asked once the query has run (body_class, wp_enqueue_scripts), never while
+// the shared core-deferred bundle is built.
 function bp_holiday_lights_on() {
+    if (function_exists('bp_is_site_pulse_page') && bp_is_site_pulse_page()) return false;
     return (customer_info()['cancel-holiday'] ?? 'false') === 'false' && date('n') == 12 && date('j') < 30;
 }
 
@@ -39,7 +43,8 @@ function bp_get_css_sources() {
     if (bp_module_on(get_option('site-pulse'))) $deferred[] = '/style-site-pulse.css';
     if (is_plugin_active('cue/cue.php')) $deferred[] = '/style-cue.css';
 
-    if (bp_holiday_lights_on()) $deferred[] = '/style-holiday.css';
+    // style-holiday.css is NOT in this list: the bundle is shared by every page, and the lights are off
+    // on Site Pulse. It loads on its own, per page (see 'battleplan-holiday' below).
 
     return [
         'critical' => ['/style-normalize.css', '/style.css', '/style-grid.css', '/style-navigation.css'],
@@ -256,6 +261,13 @@ add_action('wp_enqueue_scripts', function () {
     wp_enqueue_style('battleplan-deferred', get_stylesheet_directory_uri() . '/dist/' . basename($path), [], _BP_VERSION . '.' . filemtime($path));
 }, 10);
 
+// Holiday lights: their own async stylesheet, decided per page (off on Site Pulse; see bp_holiday_lights_on)
+add_action('wp_enqueue_scripts', function () {
+    if (is_admin() || !bp_holiday_lights_on()) return;
+    $path = get_template_directory() . '/style-holiday.css';
+    if (file_exists($path)) wp_enqueue_style('battleplan-holiday', get_template_directory_uri() . '/style-holiday.css', [], filemtime($path));
+}, 10);
+
 // The compiled site CSS holds all the above-the-fold hero styling — the :root font/color
 // variables, the hero/.headline layout + font-size, and the site @font-face rules. Loading it
 // async (media=print/onload, as it used to be) meant the hero could not paint styled until the
@@ -311,7 +323,7 @@ add_action('wp_head', function() {
 }, 12);
 
 add_filter('style_loader_tag', function($tag, $handle) {
-    if ( is_admin() || $handle !== 'battleplan-deferred' ) return $tag;
+    if ( is_admin() || !in_array($handle, ['battleplan-deferred', 'battleplan-holiday'], true) ) return $tag;
 
     $async = "media='print' onload=\"this.onload=null;this.media='all'\"";
     $html  = str_replace([' />', "media='all'", 'media="all"'], ['>', $async, $async], $tag);

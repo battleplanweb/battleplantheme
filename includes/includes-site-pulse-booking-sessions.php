@@ -49,9 +49,11 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 function sp_book_service_opts( array $service ): array {
 	$meta = json_decode( (string) ( $service['meta'] ?? '' ), true );
 	$meta = is_array( $meta ) ? $meta : [];
+	$full = trim( (string) ( $meta['full_label'] ?? '' ) ) ?: 'Class Full';
+	if ( $full === 'Class Full' && ! empty( $meta['event'] ) ) $full = 'Sold Out';   // an event isn't a class
 	return [
 		'book_label' => trim( (string) ( $meta['book_label'] ?? '' ) ) ?: 'Book Now',
-		'full_label' => trim( (string) ( $meta['full_label'] ?? '' ) ) ?: 'Class Full',
+		'full_label' => $full,
 		'taxable'    => ! empty( $meta['taxable'] ),
 		'event_id'   => (int) ( $meta['event_id'] ?? 0 ),
 		// SERIES: one price buys a seat in every date (a 4-week class). Off = each date is booked on its own.
@@ -65,6 +67,8 @@ function sp_book_service_opts( array $service ): array {
 		'reminder_hours' => max( -1, (int) ( $meta['reminder_hours'] ?? 0 ) ),
 		// AGREEMENTS: the Store agreement ids a customer accepts to book (includes-site-pulse-store-agreements.php).
 		'agreements' => array_values( array_filter( array_map( 'intval', (array) ( $meta['agreements'] ?? [] ) ) ) ),
+		// PRICE OPTIONS: named choices that add to the price (includes-site-pulse-booking-options.php).
+		'options'    => array_values( array_filter( (array) ( $meta['options'] ?? [] ), static fn( $o ) => is_array( $o ) && ! empty( $o['id'] ) && ! empty( $o['prices'] ) ) ),
 	];
 }
 
@@ -572,7 +576,7 @@ function sp_book_ajax_attendees(): void {
 
 	$statuses = "'" . implode( "','", array_map( 'esc_sql', sp_book_active_statuses() ) ) . "'";
 	$rows = $wpdb->get_results( $wpdb->prepare(
-		"SELECT b.id, b.session_id, b.group_id, b.customer_name, b.customer_email, b.customer_phone, b.party_size, b.status, s.starts_at, s.ends_at
+		"SELECT b.id, b.session_id, b.group_id, b.customer_name, b.customer_email, b.customer_phone, b.party_size, b.option_key, b.option_label, b.status, s.starts_at, s.ends_at
 		 FROM " . sp_book_table( 'bookings' ) . " b JOIN " . sp_book_table( 'sessions' ) . " s ON s.id = b.session_id
 		 WHERE b.service_id = %d AND b.status IN ($statuses) AND s.status = 'scheduled'"
 		 . ( $series ? ' AND ( b.group_id = 0 OR b.group_id = b.id )' : $wpdb->prepare( ' AND s.starts_at > %s', sp_book_now() ) ) . "
@@ -593,6 +597,7 @@ function sp_book_ajax_attendees(): void {
 			'email'  => (string) $r['customer_email'],
 			'phone'  => (string) $r['customer_phone'],
 			'party'  => max( 1, (int) $r['party_size'] ),
+			'option' => (string) $r['option_label'] !== '' ? sp_book_option_qty_label( $r ) : '',
 			'status' => (string) $r['status'],
 		];
 	}

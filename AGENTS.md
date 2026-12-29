@@ -148,8 +148,6 @@ $customer_info = array(
         'event'     => array('phone_conversion_number', 'XXXXXXXXXXXXXXXX/XX-'),
     ),
     "scripts"       => array('magic-menu'), // optional extra scripts
-    "lcp"           => 'site-background.webp',   // desktop LCP image filename
-    "m-lcp"         => 'site-background-phone.webp', // mobile LCP image filename
     "cancel-holiday"=> "true",         // optional: disable holiday mode
 );
 ```

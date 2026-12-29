@@ -195,9 +195,10 @@ function sp_store_admin_order_detail( array $order ): void {
 	echo '<div style="flex:2 1 480px"><table class="widefat"><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>';
 	foreach ( $o['items'] as $it ) {
 		printf(
-			'<tr><td><strong>%s</strong>%s%s</td><td>%d</td><td>%s</td><td>%s</td></tr>',
+			'<tr><td><strong>%s</strong>%s%s%s</td><td>%d</td><td>%s</td><td>%s</td></tr>',
 			esc_html( $it['name'] ),
 			$it['variant'] ? '<br><span class="description">' . esc_html( $it['variant'] ) . '</span>' : '',
+			$it['note'] ? '<br><span class="description">' . esc_html( $it['note'] ) . '</span>' : '',
 			$it['sku'] ? '<br><span class="description">SKU ' . esc_html( $it['sku'] ) . '</span>' : '',
 			(int) $it['qty'], esc_html( $it['unit'] ), esc_html( $it['line'] )
 		);

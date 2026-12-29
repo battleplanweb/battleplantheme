@@ -1202,8 +1202,37 @@ a#bbblink {
 	pointer-events:                                            auto;
 }
 
-.section.style-lock.on-screen + #page {
+.section.style-lock.on-screen:not([data-screen-lock="false"]) + #page {
 	pointer-events:                                            none;
+}
+
+/* Dim the page behind a top / bottom / header popup that locks it. A shadow, because a fixed
+   ::before would be trapped inside the section by its transform. Modals bring their own backdrop. */
+.section.style-lock.on-screen:not([data-screen-lock="false"]):not([data-pos="modal"]):not([data-pos="center"]) {
+	box-shadow:                                                0 0 0 200vmax var(--black-med);
+}
+
+.section.style-lock.position-header.on-screen:not([data-screen-lock="false"]) {
+	position:                                                  relative;
+	z-index:                                                   999999997;
+}
+
+/* screen_lock="false": the page stays usable. One layer down, so a modal opened meanwhile covers it. */
+.section.section-lock[data-screen-lock="false"]:not(.position-header) {
+	z-index:                                                   999999996;
+}
+
+.section.style-lock[data-screen-lock="false"][data-pos="modal"].on-screen,
+.section.style-lock[data-screen-lock="false"][data-pos="center"].on-screen {
+	background:                                                none;
+	border:                                                    none;
+	pointer-events:                                            none;
+	overflow-y:                                                visible;
+}
+
+.section.style-lock[data-screen-lock="false"][data-pos="modal"].on-screen > .flex,
+.section.style-lock[data-screen-lock="false"][data-pos="center"].on-screen > .flex {
+	pointer-events:                                            auto;
 }
 
 body.locked {

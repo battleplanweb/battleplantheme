@@ -54,6 +54,36 @@ function bp_event_date_blocks( $post_id ) {
 	) );
 }
 
+// Date blocks for DISPLAY: back-to-back days with the same times become one range, so a four-day
+// retreat booked as four dates reads "May 13-16", not four lines. Only a block starting the day after
+// the last one ends is joined; a gap or a different time stays its own line.
+function bp_event_merge_days( array $blocks ) {
+	$rows = array();
+	foreach ( $blocks as $b ) {
+		$s = strtotime( (string) ( $b['s_date'] ?? '' ) );
+		if ( ! $s ) continue;
+		$e = ! empty( $b['e_date'] ) ? strtotime( (string) $b['e_date'] ) : $s;
+		$b['s_date'] = date( 'Y-m-d', $s );
+		$b['e_date'] = date( 'Y-m-d', max( $s, $e ?: $s ) );
+		$rows[] = $b;
+	}
+	usort( $rows, function( $a, $b ) { return strcmp( $a['s_date'].( $a['s_time'] ?? '' ), $b['s_date'].( $b['s_time'] ?? '' ) ); } );
+
+	$out = array();
+	foreach ( $rows as $b ) {
+		$i = count( $out ) - 1;
+		if ( $i >= 0
+			&& $b['s_date'] === date( 'Y-m-d', strtotime( $out[$i]['e_date'].' +1 day' ) )
+			&& ( $b['s_time'] ?? '' ) === ( $out[$i]['s_time'] ?? '' )
+			&& ( $b['e_time'] ?? '' ) === ( $out[$i]['e_time'] ?? '' ) ) {
+			$out[$i]['e_date'] = $b['e_date'];
+		} else {
+			$out[] = $b;
+		}
+	}
+	return $out;
+}
+
 // The event's next date as a timestamp (midnight): the first date block that hasn't ended —
 // today while one is under way. 0 when it has no dates. Sorts the list and dates its badge.
 function bp_event_next_date( $post_id ) {
@@ -351,6 +381,14 @@ function battleplan_createEventLog() {
 /*--------------------------------------------------------------
 # Setup Custom Events + Fields
 --------------------------------------------------------------*/
+/** What the site calls its events, from the post type's labels ("Events" / "Event" by default). A site
+ *  renames them with register_post_type_args (e.g. Retreats), and the public headlines follow. */
+function bp_events_label( bool $many = true ): string {
+	$obj = get_post_type_object( 'events' );
+	if ( ! $obj ) return $many ? 'Events' : 'Event';
+	return (string) ( $many ? $obj->labels->name : $obj->labels->singular_name );
+}
+
 add_action( 'init', 'battleplan_registerEventPostType', 0 );
 function battleplan_registerEventPostType() {
 	register_post_type( 'events', array (
@@ -524,7 +562,7 @@ function battleplan_add_event_acf_fields() {
 add_shortcode( 'get-event-calendar', 'battleplan_getEventCalendar' );
 function battleplan_getEventCalendar($atts, $content = null ) {
 	// (On a site with Booking but no Events, includes-site-pulse-booking-public.php supplies this shortcode.)
-	echo bp_calendar_markup( 'Upcoming Events' );
+	echo bp_calendar_markup( 'Upcoming ' . bp_events_label() );
 }
 
 // Display teasers of upcoming events

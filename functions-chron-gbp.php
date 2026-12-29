@@ -181,8 +181,12 @@ function bp_run_chron_gbp(bool $force = false): void {
 				$google_info[$placeID]['country']      = $comp['country_abbr'] ?: $comp['country_full'];
 				$google_info[$placeID]['lat']          = isset($gbp['location']['latitude'])  ? (float)$gbp['location']['latitude']  : null;
 				$google_info[$placeID]['long']         = isset($gbp['location']['longitude']) ? (float)$gbp['location']['longitude'] : null;
-				$google_info[$placeID]['hours']        = $gbp['regularOpeningHours'] ?? null;
-				$google_info[$placeID]['current-hours'] = $gbp['currentOpeningHours'] ?? null;
+				// Google sometimes answers without currentOpeningHours (listing just edited, "opening soon",
+				// special hours). Storing that null wiped the hours: the next customer_info save re-merges
+				// from THIS option, so [get-hours] showed days with no times until a manual GBP Sync. Fall
+				// back to the weekly hours, then to the last good value already stored here.
+				$google_info[$placeID]['hours']         = $gbp['regularOpeningHours'] ?? ($google_info[$placeID]['hours'] ?? null);
+				$google_info[$placeID]['current-hours'] = $gbp['currentOpeningHours'] ?? $gbp['regularOpeningHours'] ?? ($google_info[$placeID]['current-hours'] ?? null);
 			}
 
 // 3) Only commit + advance the sync date when at least one Place ID fetched cleanly.

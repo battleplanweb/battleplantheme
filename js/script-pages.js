@@ -1793,6 +1793,18 @@ document.addEventListener("DOMContentLoaded", function () {
 			localStorage.setItem('bp_pageviews', String(bpVisits));
 		} catch (e) {}
 
+		// Open a popup. screen_lock="false" leaves the page scrollable and clickable behind it.
+		const openLock = section => {
+			section.classList.add("on-screen");
+			if (section.dataset.screenLock !== "false") {
+				document.body.classList.add('locked');
+				// A header popup sits in the page flow, so a visitor who has scrolled down
+				// would get a frozen page with the message out of sight above them.
+				if (section.dataset.pos === "header") window.scrollTo({ top: 0, behavior: 'instant' });
+			}
+			section.focus();
+		};
+
 		sections.forEach(section => {
 			const sectionID = section.id;
 			const initDelay = section.dataset.delay;
@@ -1817,11 +1829,7 @@ document.addEventListener("DOMContentLoaded", function () {
 			if (buttonActivated === "yes") {
 				const modal = getObject('.modal-btn');
 				if (modal) {
-					modal.addEventListener('click', () => {
-						section.classList.add("on-screen");
-						document.body.classList.add('locked');
-						section.focus();
-					});
+					modal.addEventListener('click', () => openLock(section));
 				}
 			}
 
@@ -1856,9 +1864,7 @@ document.addEventListener("DOMContentLoaded", function () {
 						if (shown) return;
 						shown = true;
 						cleanup();
-						section.classList.add("on-screen");
-						document.body.classList.add('locked');
-						section.focus();
+						openLock(section);
 					};
 
 					// Timed trigger — set delay="none" (or 0) to disable, e.g. for exit-only popups.
@@ -1907,7 +1913,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
 	function handleButtonClose(section, sectionID, cookieExpire) {
 		section.classList.remove("on-screen");
-		document.body.classList.remove('locked');
+		// Stay locked if another popup that locks the screen is still open.
+		document.body.classList.toggle('locked', !!getObject('.section-lock.on-screen:not([data-screen-lock="false"])'));
 		setCookie("display-" + sectionID, "no", cookieExpire);
 		if (section.dataset.pos === "header") {
 			section.style.cssText = "max-height:0; padding-top:0; padding-bottom:0; margin-top:0; margin-bottom:0;";

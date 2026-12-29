@@ -137,14 +137,16 @@
 	--sp-text-xl:                                              clamp(24px, calc(22.857px + 0.286vw), 28px);
 	--sp-title:                                                34rem;
 	--sp-display:                                              44rem;
-	--sp-space-1:                                              clamp(4px, calc(3.429px + 0.143vw), 6px);
-	--sp-space-2:                                              clamp(8px, calc(7.429px + 0.143vw), 10px);
-	--sp-space-3:                                              clamp(12px, calc(11.429px + 0.143vw), 14px);
-	--sp-space-4:                                              clamp(16px, calc(15.429px + 0.143vw), 18px);
-	--sp-space-5:                                              clamp(20px, calc(18.857px + 0.286vw), 24px);
-	--sp-space-6:                                              clamp(24px, calc(22.857px + 0.286vw), 28px);
-	--sp-space-7:                                              clamp(32px, calc(30.857px + 0.286vw), 36px);
-	--sp-space-8:                                              clamp(48px, calc(46.857px + 0.286vw), 52px);
+	/* Spacing: one fixed whole-pixel scale on a 4px base (never fluid, so a gap is the same on every
+	   screen). Rhythm: 24 between a screen's blocks · 16 between stacked items · 12 inside a card. */
+	--sp-space-1:                                              4px;
+	--sp-space-2:                                              8px;
+	--sp-space-3:                                              12px;
+	--sp-space-4:                                              16px;
+	--sp-space-5:                                              20px;
+	--sp-space-6:                                              24px;
+	--sp-space-7:                                              32px;
+	--sp-space-8:                                              48px;
 	--sp-radius-sm:                                            var(--radius-sm);
 	--sp-radius-md:                                            var(--radius-md);
 	--sp-radius-lg:                                            var(--radius-lg);
@@ -367,7 +369,6 @@ body.has-site-pulse:has(#sp-app) #loader { display: none !important; }
 .sp-grid > * { min-width: 0; }
 
 .sp-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-space-3); min-width: 0; }   /* minmax: long lines wrap instead of widening the section */
-:where(.sp-card, .sp-section, .sp-stack, .sp-grid) > :is(.sp-form-group, p) { margin: 0; }   /* a gap container spaces its fields and paragraphs; no margin on top of the gap */
 .sp-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-space-3); }
 .sp-section__title { margin: 0; font-size: var(--sp-text-lg); font-weight: bold; line-height: 1.25; }
 
@@ -546,6 +547,10 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 	--_btn-edge-hover:                                         var(--sp-danger-ink);
 }
 .sp-btn--block { width: 100%; }
+/* A button is the width of its words, never the width of the box it sits in: a button placed straight
+   in a card, stack, section or sheet would otherwise stretch to fill the grid column. (Glendon,
+   2026-12-24: "I HATE these wide buttons.") Only .sp-btn--block fills a line, and only on purpose. */
+:where(.sp-panel, .sp-page, .sp-card, .sp-stack, .sp-section, .sp-sheet__body, .sp-modal) > .sp-btn { justify-self: start; }
 .sp-btn--icon { --_btn-radius: var(--sp-radius-pill); width: var(--sp-control-h); padding: 0; }
 /* Compact, for actions repeated on every card of a long list. */
 .sp-btn--sm { --_btn-radius: var(--sp-radius-sm); min-height: 36px; padding: 0 var(--sp-space-3); font-size: var(--sp-text-sm); }
@@ -563,8 +568,9 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 	--_btn-bd-hover:                                           var(--sp-danger-ink);
 	--_btn-edge-hover:                                         var(--sp-danger-ink);
 }
-.sp-thumb-x { position: absolute; top: var(--sp-space-1); right: var(--sp-space-1); z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--sp-ink) 70%, transparent); color: var(--sp-surface); font-size: var(--sp-text-md); line-height: 1; cursor: pointer; }
-.sp-thumb-x:hover { background: var(--sp-danger); }
+/* The remove button on a photo: the same red trash circle, small, pinned to the photo's corner. */
+.sp-thumb-x { position: absolute; top: var(--sp-space-1); right: var(--sp-space-1); z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--sp-danger-ink); border-radius: 50%; background: var(--sp-surface); box-shadow: var(--sp-shadow-1); color: var(--sp-danger-ink); line-height: 1; cursor: pointer; }
+.sp-thumb-x:is(:hover, .active, .tab-focus) { background: color-mix(in oklab, var(--sp-danger) 12%, var(--sp-surface)); }
 .sp-thumb-x .sp-icon { width: 16px; height: 16px; }
 /* Photo tile: a square picture (its own remove ×, drag to reorder), or a dashed "+ Photo" button in its place.
    Jobsites (a grid of them) and Events (one featured photo). touch-action: none so a finger drag moves the photo. */
@@ -604,15 +610,18 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 .sp-actions, .sp-form-row { display: flex; flex-wrap: wrap; gap: var(--sp-space-3); }
 .sp-form-row .sp-form-group { flex: 1 1 0; min-width: 120px; }   /* fields share the row; --grow takes twice the room */
 .sp-form-row .sp-form-group--grow { flex: 2 1 0; }
-.sp-actions > .sp-btn { flex: 1 1 140px; }
-/* All on one line, sharing the width equally (e.g. Call · Text · Email). */
+/* Every row of buttons, everywhere: one compact line, each button the width of its words, never
+   stretched to fill. (Rows only wrap when the screen is too narrow to hold them.) */
+.sp-actions { align-items: center; }
+.sp-actions > .sp-btn { flex: 0 1 auto; }
+/* All on one line, never wrapping (e.g. Call · Text · Email): tighter sides so they fit a phone. */
 .sp-actions--fit { flex-wrap: nowrap; }
-.sp-actions--fit > .sp-btn { flex: 1 1 0; min-width: 0; padding-left: var(--sp-space-2); padding-right: var(--sp-space-2); }
-/* A form's Save / Cancel row: buttons at their own width, under the fields (in a pop-up they share the
-   width and stick to the bottom; see 16b). A gap container spaces it instead of the margin. */
+.sp-actions--fit > .sp-btn { min-width: 0; padding-left: var(--sp-space-3); padding-right: var(--sp-space-3); }
+/* A form's Save / Cancel row: buttons at their own width, under the fields (in a pop-up it sticks to
+   the bottom; see 16b). A gap container spaces it instead of the margin. */
 .sp-actions--form { margin-top: var(--sp-space-3); }
 .sp-actions--form > .sp-btn { flex: 0 0 auto; }
-:where(.sp-card, .sp-section, .sp-stack, .sp-grid, .sp-sheet__body) > .sp-actions--form { margin-top: 0; }
+:where(.sp-panel, .sp-page, .sp-card, .sp-section, .sp-stack, .sp-grid, .sp-sheet__body) > .sp-actions--form { margin-top: 0; }
 
 /* --------------------------------------------------------------------------
    6. Card
@@ -634,7 +643,17 @@ a.sp-btn:visited:hover { color: var(--_btn-fg-hover); }
 	box-shadow:                                                var(--sp-shadow-1);
 	color:                                                     var(--sp-ink);
 }
-:where(.sp-page, .sp-stack, .sp-section, .sp-grid, .sp-sheet__body) > .sp-card { margin: 0; }
+/* THE SPACING RULE, for every screen (Glendon, 2026-12-24: "no excuse for every screen to look different").
+   Space between blocks comes only from the container's gap: the panel (24), a page (24), a stack (16), a
+   card, section or grid (12), a sheet (16). The blocks inside never add a top or bottom margin of their
+   own, so nothing doubles up and nothing touches what's above it. Out-ranks module margins on purpose.
+   Headings are left out (a bare <h3> band header bleeds with negative margins), and so are the pop-up's
+   sticky Save row and card header bands, which bleed to the card's edges. */
+body.has-site-pulse :is(.sp-panel, .sp-page, .sp-card, .sp-section, .sp-stack, .sp-grid, .sp-sheet__body)
+	> :is(p, ul, ol, form, .sp-form-group, .sp-card, .sp-toolbar, .sp-notice, .sp-page-head, .sp-section, .sp-stack, .sp-grid, .sp-tabs, .sp-table, .sp-empty, .sp-btn) { margin-block: 0; }
+/* The same in a row of controls: the row's gap spaces them and its align-items lines them up, so a
+   framework input margin can't knock one out of line. */
+body.has-site-pulse :is(.sp-toolbar, .sp-actions) > * { margin-block: 0; }
 /* A card that acts as a button (e.g. a stat card that filters the list), and the one that's on. */
 .sp-card.is-clickable { cursor: pointer; transition: border-color var(--sp-ease), background-color var(--sp-ease); }
 .sp-card.is-clickable:hover { border-color: var(--sp-brand); }
@@ -818,6 +837,7 @@ button.sp-row:hover,
 .sp-chip[role="button"] { cursor: pointer; }
 .sp-chip[role="button"]:hover { box-shadow: 0 0 0 2px var(--sp-line-strong); }
 .sp-chip__count { margin-left: var(--sp-space-1); padding: 0 var(--sp-space-1); border-radius: var(--sp-radius-pill); background: color-mix(in oklab, var(--sp-surface) 25%, transparent); }
+.sp-row__main .sp-chip { height: auto; min-height: 26px; max-width: 100%; padding-block: var(--sp-space-1); line-height: 1.25; white-space: normal; }   /* a long one (an event's name) wraps inside its row, never under the buttons */
 .sp-chip-status { text-transform: capitalize; }   /* status words come in lower case */
 
 .sp-count {
@@ -873,7 +893,7 @@ button.sp-row:hover,
 
 /* Screen overrides: Notes rows show a taller body preview; Action Items titles read at normal weight. */
 #sp-notes-list .sp-row__text { min-height: 230px; }
-#sp-action-items-list .sp-row__title { font-weight: normal; }
+#sp-action-items-list .sp-row__title { font-weight: normal; white-space: pre-line; }
 .sp-avatar--t2 { background: var(--sp-brand-soft); color: var(--sp-brand); }
 .sp-avatar--t3 { background: var(--sp-success-soft); color: var(--sp-success-ink); }
 .sp-avatar--t4 { background: var(--sp-well); color: var(--sp-ink-2); }
@@ -1057,7 +1077,7 @@ button.sp-stat { cursor: pointer; }
 .sp-tabs {
 	display:                                                   flex;
 	gap:                                                       var(--sp-space-6);
-	overflow-x:                                                auto;
+	overflow:                                                  auto hidden;   /* sideways only: the tabs' -1px overlap would add an up/down scrollbar */
 	border-bottom:                                             1px solid var(--sp-line);
 	scrollbar-width:                                           none;
 }
@@ -1566,7 +1586,7 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 .sp-sheet.is-open { transform: none; }
 .sp-sheet__grip { width: 40px; height: 4px; flex: none; margin: 10px auto 0; border-radius: var(--sp-radius-pill); background: var(--sp-line-strong); }
 .sp-sheet__head { display: flex; align-items: flex-start; gap: var(--sp-space-3); padding: var(--sp-space-3) var(--sp-space-5) 0; }
-.sp-sheet__title { flex: 1; margin: 0; font-size: var(--sp-text-xl); font-weight: bold; line-height: 1.2; letter-spacing: -1px; }
+.sp-sheet__title { flex: 1; margin: 0; font-size: var(--sp-text-xl); font-weight: bold; line-height: 1.2; letter-spacing: -1px; white-space: pre-line; }
 .sp-sheet__close {
 	display:                                                   grid;
 	place-items:                                               center;
@@ -1583,13 +1603,14 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 }
 .sp-sheet__close:hover { background: color-mix(in oklab, var(--sp-brand) 18%, var(--sp-surface)); }
 /* Rows are max-content so a card (overflow: hidden) is never squashed to fit — the body scrolls instead. */
-.sp-sheet__body { display: grid; grid-auto-rows: max-content; gap: 0; align-content: start; min-height: 0; padding: var(--sp-space-4) var(--sp-space-5) var(--sp-space-5); overflow-y: auto; overscroll-behavior: contain; }
+.sp-sheet__body { display: grid; grid-auto-rows: max-content; gap: var(--sp-space-4); align-content: start; min-height: 0; padding: var(--sp-space-4) var(--sp-space-5) var(--sp-space-5); overflow-y: auto; overscroll-behavior: contain; }
 .sp-sheet__body > .sp-list { margin: 0 calc(-1 * var(--sp-space-5)); }
-.sp-sheet__foot { display: flex; gap: var(--sp-space-3); padding: var(--sp-space-3) var(--sp-space-5) var(--sp-space-5); border-top: 1px solid var(--sp-line); }
-.sp-sheet__foot > .sp-btn { flex: 1; }
-/* A footer that also carries an item's tools (Add details · Change due date · Edit) stacks them over
-   the main buttons, so they stay in reach however long the sheet's content runs. */
-.sp-sheet__foot:has(> [data-sp-item-tools], > [data-sp-note-form]) { flex-direction: column; align-items: stretch; gap: var(--sp-space-2); }   /* beats the trash-row flex rule */
+.sp-sheet__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-space-3); padding: var(--sp-space-4) var(--sp-space-5) var(--sp-space-5); border-top: 1px solid var(--sp-line); }
+/* A footer that also carries an item's tools (Add details · Change due date · Edit) puts them on a line
+   of their own over the main buttons, so they stay in reach however long the sheet's content runs.
+   (Out-ranks the trash-row rule below, which would otherwise keep everything on one line.) */
+body.has-site-pulse .sp-sheet__foot:has(> [data-sp-item-tools], > [data-sp-note-form]) { flex-wrap: wrap; }
+.sp-sheet__foot > :is([data-sp-item-tools], [data-sp-note-form]) { flex: 0 0 100%; }
 /* Confirm sheet (spConfirm): above the older pop-ups (z 99999) so it can confirm from inside one. */
 .sp-scrim.sp-scrim--confirm { z-index: 100001; }
 .sp-sheet.sp-sheet--confirm { z-index: 100002; max-width: 440px; }
@@ -1663,6 +1684,10 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 	color:                                                     var(--sp-ink);
 	animation:                                                 sp-sheet-up 280ms cubic-bezier(.2, .8, .2, 1);
 }
+/* A native <dialog class="sp-modal"> (showModal) sits in the top layer with no backdrop wrapper: keep it
+   pinned to the screen. position:relative above would anchor it to the top of the page instead. */
+dialog.sp-modal[open] { position: fixed; inset: 0; margin: auto; }
+dialog.sp-modal::backdrop { background: color-mix(in oklab, var(--sp-ink) 45%, transparent); }
 .sp-modal::before {
 	content:                                                   "";
 	display:                                                   block;
@@ -1719,11 +1744,10 @@ th.sp-sort-desc::after { border-top: 5px solid currentColor; opacity: 0.85; }
 	background:                                                var(--sp-surface);
 }
 .sp-modal__actions > .sp-btn,
-.sp-modal .sp-actions--form > .sp-btn { flex: 1 1 140px; }
+.sp-modal .sp-actions--form > .sp-btn { flex: 0 1 auto; }
 /* A trash (icon) button rides on the same line instead of wrapping to a row of its own. */
-/* (JS spTidyActionRows turns any Delete in these rows into this icon and moves it to the end.) Always a
-   fixed circle — the high specificity beats every row's own "buttons grow to fill" rule (e.g. the pop-up
-   form's flex: 1 1 140px), so the text buttons take the rest of the line. */
+/* (JS spTidyRemoveButtons turns any Delete / Remove / × in these rows into this icon and moves it to the
+   end.) Always a fixed circle, whatever a row's own button rule says. */
 body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot) > .sp-btn.sp-btn--icon {
 	flex:                                                      none;
 	align-self:                                                center;
@@ -1737,9 +1761,10 @@ body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot) > .sp-
 	aspect-ratio:                                              1;
 	/* a circle, never stretched to the row's height */
 }
-/* With a trash button the row never wraps: the text buttons share what's left, however narrow. */
+/* With a trash button the row never wraps: the text buttons keep their own width, shrinking only if the
+   screen is too narrow to hold them all. */
 :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot):has(> .sp-btn--icon) { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-space-3); }
-body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot):has(> .sp-btn--icon) > .sp-btn:not(.sp-btn--icon) { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
+body.has-site-pulse :is(.sp-actions, .sp-modal__actions, .sp-sheet__foot):has(> .sp-btn--icon) > .sp-btn:not(.sp-btn--icon) { flex: 0 1 auto; min-width: 0; width: auto; margin: 0; }
 
 @media (min-width: 861px) {
 	.sp-modal__backdrop { align-items: center; padding: var(--sp-space-6); }
@@ -2149,7 +2174,7 @@ body.has-site-pulse .sp-input--locked { background: var(--sp-line); opacity: 0.8
 /* Multi-option confirm dialog (spChoiceDialog) — e.g. delete-for-everyone vs just-remove-me. */
 .sp-choice-dialog { width: min(100%, 460px); }
 .sp-choice-msg { margin: var(--sp-space-1) 0 var(--sp-space-4); color: var(--sp-ink); }
-.sp-stack-choice .sp-btn { width: 100%; }
+.sp-stack-choice { display: flex; flex-wrap: wrap; align-items: center; }   /* the choices sit side by side at their own width, like every button row */
 
 /*--------------------------------------------------------------
 # Help affordance — spHelp() in the JS
@@ -2943,10 +2968,10 @@ a.sp-god-admin.sp-button:focus-visible {
 
 .sp-panel { display: none; }
 
-.sp-panel.active { display: block; }
-
-/* Older screens sit straight in the panel (no .sp-page gap), so their page head carries the space below it. */
-.sp-page-head-panel { margin-bottom: var(--sp-space-5); }
+.sp-panel.active { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-space-6); align-content: start; }
+/* An empty placeholder the JS fills later (a list, a notice, a "more" button) takes no gap until it has
+   something in it. Loaders, maps and charts keep their box. */
+:where(.sp-panel, .sp-page) > :is(div, section, p):empty:not(.sp-loading, .sp-skeleton, [class*="map"], [class*="chart"], [class*="canvas"], [class*="progress"]) { display: none; }
 
 .sp-form-group { margin-bottom: var(--sp-space-3); }
 
@@ -3232,28 +3257,29 @@ input[type="file"].sp-input {
 	color:                                                     var(--sp-ink-3);
 }
 
-/* Style the native "Choose File" button to match the app's ghost button. */
+/* The native "Choose File" button is drawn as the app's standard outlined button (.sp-btn): same height,
+   radius, type and colours, so a file picker never looks like a different product. */
 .sp-toll-file::file-selector-button,
 input[type="file"].sp-input::file-selector-button {
+	height:                                                    var(--sp-control-h);
 	margin-right:                                              var(--sp-space-3);
-	padding:                                                   var(--button-padding);
-	font-family:                                               var(--button-font-family);
-	font-weight:                                               var(--button-font-weight);
-	font-size:                                                 var(--button-font-size);
-	line-height:                                               var(--button-line-height);
-	color:                                                     var(--sp-mark);
-	background:                                                var(--sp-surface);
-	border:                                                    1px solid var(--sp-mark);
-	border-radius:                                             var(--button-border-radius);
+	padding:                                                   0 var(--sp-space-5);
+	border:                                                    1px solid var(--sp-brand);
+	border-radius:                                             var(--sp-radius-md);
+	background:                                                linear-gradient(180deg, var(--sp-surface), color-mix(in oklab, var(--sp-brand) 6%, var(--sp-surface)));
+	box-shadow:                                                inset 0 -2px 0 color-mix(in oklab, var(--sp-brand) 24%, transparent), 0 2px 3px var(--sp-drop-soft);
+	color:                                                     var(--sp-brand);
+	font:                                                      inherit;
+	font-size:                                                 var(--sp-text-base);
+	font-weight:                                               bold;
 	cursor:                                                    pointer;
-	transition:                                                var(--button-transition);
+	transition:                                                background-color var(--sp-ease), box-shadow var(--sp-ease);
 }
 
-.sp-toll-file::file-selector-button:hover,
-input[type="file"].sp-input::file-selector-button:hover {
-	color:                                                     var(--sp-mark-strong);
-	background:                                                var(--sp-mark-soft);
-	border-color:                                              var(--sp-mark-strong);
+.sp-toll-file:is(:hover, .active, .tab-focus)::file-selector-button,
+input[type="file"].sp-input:is(:hover, .active, .tab-focus)::file-selector-button {
+	background:                                                linear-gradient(180deg, color-mix(in oklab, var(--sp-brand) 6%, var(--sp-surface)), var(--sp-brand-tint));
+	box-shadow:                                                inset 0 0 0 1px var(--sp-brand), inset 0 -2px 0 color-mix(in oklab, var(--sp-brand) 24%, transparent);
 }
 
 .sp-toll-day { padding: var(--sp-space-4) var(--sp-space-5); }
@@ -3590,11 +3616,11 @@ input[type="file"].sp-input::file-selector-button:hover {
 body.has-site-pulse .sp-evt-form #sp-evtf-content { height: 380px; }
 body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 104px; }
 
-.sp-evt-photo { max-width: 220px; }
+.sp-evt-photo { display: grid; gap: var(--sp-space-2); max-width: 220px; }
 
-.sp-evt-photo .sp-photo--add { width: 100%; }
+.sp-evt-photo .sp-photo--add { width: 100%; aspect-ratio: 4 / 3; }
 
-.sp-evt-photo .sp-photo__img { aspect-ratio: 4 / 3; cursor: default; }
+.sp-evt-photo .sp-photo__img { aspect-ratio: 4 / 3; cursor: pointer; }
 
 
 /*==============================================================================
@@ -3780,6 +3806,13 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 ==============================================================================*/
 .sp-aai-col { flex: 1 1 0; min-width: 0; margin-bottom: var(--sp-space-3); }
 .sp-aai-col :is(.sp-input, .sp-select) { width: 100%; box-sizing: border-box; }
+/* Add / Edit: labels down the left, the other fields beside them, so the form stays short */
+.sp-grid-action { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 861px) { .sp-grid-action { grid-template-columns: minmax(260px, 1fr) 2fr; align-items: start; } }
+/* Project drop-down: each project is a radio row with its trash button at the end */
+.sp-picker-project .sp-picker__panel { width: 100%; min-width: 260px; }
+.sp-project-row { display: flex; align-items: center; gap: var(--sp-space-1); }
+.sp-project-row > .sp-picker__row { flex: 1 1 auto; min-width: 0; }
 
 /* Phones: one field per row — Label, then Also assign to, then Urgency and Due date. */
 
@@ -4344,7 +4377,6 @@ body.has-site-pulse .sp-evt-form #sp-evtf-excerpt { height: 190px; min-height: 1
 /* Mark all read: its own row just above the list (under the push prompt). */
 .sp-notification-actions { padding: var(--sp-space-2) var(--sp-space-5); border-bottom: 1px solid var(--sp-line); }
 
-.sp-notification-actions .sp-btn { width: 100%; }
 
 /* Per-device "turn on push" prompt in the notification bell panel. */
 
@@ -4834,6 +4866,62 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 	.sp-stats-fleet > .sp-stat:nth-child(odd) { border-left: 0; }
 }
 
+/* Fleet SEO uses the same rows and tabs as Action Items. */
+/* Keep the selected result on the page next to the list. */
+.sp-seo-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); align-items:start; gap:var(--sp-space-4); }
+.sp-seo-grid > .sp-list { margin:0; align-content:start; max-height:65vh; overflow:auto; }
+.sp-seo-grid .sp-row[aria-pressed="true"] { background:var(--sp-well); box-shadow:inset 3px 0 var(--sp-brand); }
+.sp-seo-grid .sp-row[aria-pressed="true"] .sp-row__title { color:var(--sp-brand); }
+.sp-seo-grid > .sp-seo-choice { display:none; }
+.sp-seo .sp-seo-info h3 { margin:0; }
+.sp-seo .sp-fleet-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); }
+.sp-seo .sp-fleet-metric { align-self:start; }
+.sp-seo .sp-seo-trend { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:var(--sp-space-3); margin-top:var(--sp-space-3); }
+.sp-seo-trend > strong { grid-column:2; grid-row:1; }
+.sp-seo-trend > :first-child { grid-row:1 / 3; }
+.sp-seo-trend > :last-child { grid-column:2; }
+.sp-seo .bp2pr .results > article { padding:var(--sp-space-4); }
+@media (max-width: 900px) {
+ .sp-seo-grid,.sp-seo .sp-seo-trend { grid-template-columns:minmax(0,1fr); }
+ .sp-seo .sp-seo-trend > * { grid-column:auto; grid-row:auto; }
+ .sp-seo-grid > .sp-list { display:none; }
+ .sp-seo-grid > .sp-seo-choice { display:block; min-width:0; width:100%; }
+}
+.sp-seo [hidden] { display: none !important; }
+.sp-seo { overflow-wrap: anywhere; min-width: 0; }
+.sp-seo .sp-toolbar > .sp-field { flex: 1 1 240px; min-width: 0; }
+.sp-seo .sp-row { cursor: pointer; white-space: normal; }
+.sp-seo .sp-row__main { min-width: 0; }
+.sp-seo .sp-row__main > .sp-chip { justify-self: start; }
+.sp-seo .sp-list > article { padding: 0; }
+.sp-seo .sp-tabs { min-width: 0; }
+.sp-seo .sp-list > h3.sp-group__head { margin: 0; cursor: default; }
+.sp-seo button.sp-stat { cursor: pointer; }
+#sp-panel-fleet-seo summary { list-style: none; }
+#sp-panel-fleet-seo summary::-webkit-details-marker { display: none; }
+@media print { .sp-seo { display: none !important; } }
+/* Fleet search uses the shared controls and cards. Only arrange the research data here. */
+
+.bp2pr .bp-columns { display: grid; grid-template-columns: minmax(0, 3fr) repeat(6, minmax(0, 1fr)); gap: var(--sp-space-2); text-align: right; font-variant-numeric: tabular-nums; }
+.bp2pr .bp-columns > :first-child { text-align: left; }
+.bp2pr .bp-columns.sp-help-text { padding-inline: var(--sp-space-4); }
+.bp2pr .bp-cell small { display: none; }
+.sp-seo .bp-plot { display: block; width: 100%; }
+@media (max-width: 960px) {
+  :is(.sp-seo,.bp2pr) .tiles { grid-auto-flow: row; grid-template-columns: repeat(3,minmax(0,1fr)); row-gap: var(--sp-space-3); }
+  :is(.sp-seo,.bp2pr) .tiles > :nth-child(3n+1) { border-left: 0; }
+  .bp2pr .bp-columns { grid-template-columns: repeat(3,minmax(0,1fr)); text-align: left; }
+  .bp2pr .bp-columns > b { grid-column: 1 / -1; }
+  .bp2pr .bp-columns.sp-help-text { display: none; }
+  .bp2pr .bp-cell small { display: block; }
+}
+.bp2pr .sp-toolbar-filters > .sp-select { min-width: 0; max-width: 100%; }
+@media (max-width: 576px) {
+  .bp2pr .sp-toolbar-filters { grid-template-columns: minmax(0, 1fr); }
+  .bp2pr .sp-toolbar-filters > .sp-select { width: 100%; }
+}
+
+
 /* One card per site; the head opens the detail. */
 .sp-card-fleet { padding: 0; overflow: hidden; transition: border-color var(--sp-ease); }
 .sp-card-fleet:hover { border-color: var(--sp-line-strong); }
@@ -4882,7 +4970,7 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 /* A save button belongs AFTER the thing it saves, so this variant sits below its content. */
 .sp-book-card-actions-end { margin: var(--sp-space-4) 0 0; }
 
-.sp-book-subhead { margin: var(--sp-space-6) 0 var(--sp-space-1); }
+.sp-book-subhead { margin: var(--sp-space-6) 0 var(--sp-space-2); }
 
 /* Modal forms — a two-up grid of short fields, collapsing on narrow screens. */
 .sp-book-form-grid {
@@ -5136,6 +5224,7 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 	display:                                                   flex;
 	flex-direction:                                            column;
 	gap:                                                       2px;
+	margin:                                                    0;   /* the base li margin left the last tile taller */
 	flex:                                                      1 1 110px;
 	padding:                                                   var(--sp-space-2) var(--sp-space-3);
 	background:                                                var(--sp-canvas);
@@ -5188,6 +5277,22 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 }
 
 .sp-book-window-row .sp-input[type="time"] { max-width: 150px; }
+
+/* A price option being edited: its name and how many, then one line per price (people, adds, note). */
+.sp-book-opt-row {
+	display:                                                   grid;
+	grid-template-columns:                                     80px 120px minmax(0, 1fr) 40px;
+	align-items:                                               end;
+	gap:                                                       var(--sp-space-1) var(--sp-space-2);
+}
+
+.sp-book-opt-row--head { grid-template-columns: minmax(0, 1fr) 120px 40px; }
+
+.sp-book-opt-row .sp-form-group { margin: 0; min-width: 0; }
+
+.sp-book-opt-row .sp-input { width: 100%; min-width: 0; }
+
+.sp-book-opt-total { grid-column: 1 / -1; }
 
 
 /* The span being shown, between its ‹ › arrows: reads like the BOOKING eyebrow above the title. */
@@ -5244,6 +5349,13 @@ body.has-site-pulse .sp-profile-card #sp-pf-bio { height: 120px; }
 	.sp-book-window-row { grid-template-columns: 1fr auto max-content auto; }
 
 	.sp-book-window-row .sp-bf-wlabel { grid-column: 1 / -1; }
+
+	/* A price line: people and adds side by side, the note under them. */
+	.sp-book-opt-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+
+	.sp-book-opt-row--head { grid-template-columns: minmax(0, 1fr) 90px 40px; }
+
+	.sp-book-opt-row:not(.sp-book-opt-row--head) .sp-form-group:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Emails: the Booking template blocks, plus this editor's own test button and subject. */
 .sp-book-template-head .sp-sn-test { margin-inline-start: auto; }

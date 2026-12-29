@@ -35,6 +35,11 @@ function sp_msg_contacts( int $exclude_user_id ): array {
 }
 
 function sp_msg_user( int $uid ): array {
+	// Negative ids are people on another site, mirrored into the hub's inbox (includes-site-pulse-messages-hub.php).
+	if ( $uid < 0 ) {
+		$r = function_exists( 'sp_msghub_person_row' ) ? sp_msghub_person_row( $uid ) : null;
+		return [ 'id' => $uid, 'name' => $r ? (string) $r['name'] : 'Unknown user', 'photo' => $r ? (string) $r['photo'] : '' ];
+	}
 	$u = get_userdata( $uid );
 	return [
 		'id'    => $uid,
@@ -118,7 +123,11 @@ function sp_msg_conversation_meta( int $conv_id, int $viewer ): array {
 		$title  = $other ? $other[0]['name'] : 'Conversation';
 		$avatar = $other ? (string) ( $other[0]['photo'] ?? '' ) : ''; // the DM partner's directory photo
 	}
+	// A conversation mirrored from another site (hub only) says which site it's on.
+	$site = $conv && ! empty( $conv['remote_site'] ) && function_exists( 'sp_msghub_site_label' ) ? sp_msghub_site_label( (string) $conv['remote_site'] ) : '';
+	if ( '' !== $site ) $title .= ' · ' . $site;
 	return [
+		'site'         => $site,
 		'id'           => $conv_id,
 		'is_group'     => $conv ? (int) $conv['is_group'] : 0,
 		'created_by'   => $conv ? (int) $conv['created_by'] : 0,
@@ -186,7 +195,16 @@ function site_pulse_ajax_messages_contacts(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	$me = site_pulse_effective_user_id();
 	if ( ! $me ) wp_send_json_error( [ 'message' => 'Not signed in.' ] );
-	wp_send_json_success( [ 'contacts' => sp_msg_contacts( $me ) ] );
+	// At the hub, battleplanweb can also pick another site and message its people.
+	$hub  = function_exists( 'sp_msghub_hub_user_ok' ) && sp_msghub_hub_user_ok();
+	$site = $hub ? sanitize_title( (string) ( $_POST['site'] ?? '' ) ) : '';
+	$out  = [ 'sites' => $hub ? sp_msghub_sites_list() : [], 'site' => $site ];
+	if ( '' !== $site ) {
+		$remote = sp_msghub_remote_contacts( $site );
+		if ( is_wp_error( $remote ) ) wp_send_json_success( $out + [ 'contacts' => [], 'error' => $remote->get_error_message() ] );
+		wp_send_json_success( $out + [ 'contacts' => $remote ] );
+	}
+	wp_send_json_success( $out + [ 'contacts' => sp_msg_contacts( $me ) ] );
 }
 
 // The viewer's conversations: title, last preview, unread count — most-recent first.
@@ -432,6 +450,10 @@ function site_pulse_ajax_messages_seen(): void {
 		[ 'seen_message_id' => $last, 'seen_at' => current_time( 'mysql' ) ],
 		[ 'conversation_id' => $cid, 'user_id' => $me ]
 	);
+	do_action( 'sp_msg_conversation_changed', $cid ); // a client site tells the hub; the hub tells the client (below)
+	if ( function_exists( 'sp_msghub_remote_of' ) && sp_msghub_remote_of( $cid ) ) {
+		site_pulse_reply_then( [], fn() => sp_msghub_forward_seen( $cid ) );
+	}
 	wp_send_json_success();
 }
 
@@ -441,6 +463,13 @@ function site_pulse_ajax_messages_start_dm(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	$me    = site_pulse_effective_user_id();
 	$other = (int) ( $_POST['user_id'] ?? 0 );
+	$site  = sanitize_title( (string) ( $_POST['site'] ?? '' ) );
+	if ( '' !== $site ) { // someone on another site (hub only)
+		if ( ! function_exists( 'sp_msghub_hub_user_ok' ) || ! sp_msghub_hub_user_ok() ) wp_send_json_error( [ 'message' => 'Not allowed.' ] );
+		$cid = sp_msghub_remote_start( $site, [ $other ] );
+		if ( is_wp_error( $cid ) ) wp_send_json_error( [ 'message' => $cid->get_error_message() ] );
+		wp_send_json_success( [ 'conversation_id' => $cid ] );
+	}
 	if ( ! $me || ! $other || $other === $me ) wp_send_json_error( [ 'message' => 'Invalid recipient.' ] );
 	if ( ! site_pulse_get_user_profile( $other ) ) wp_send_json_error( [ 'message' => 'That user can’t receive messages.' ] );
 	$cid = sp_msg_find_or_create_dm( $me, $other );
@@ -458,6 +487,13 @@ function site_pulse_ajax_messages_create_group(): void {
 	$title  = trim( (string) wp_unslash( $_POST['title'] ?? '' ) );
 	$ids    = json_decode( (string) wp_unslash( $_POST['user_ids'] ?? '[]' ), true );
 	$ids    = is_array( $ids ) ? array_unique( array_map( 'intval', $ids ) ) : [];
+	$site   = sanitize_title( (string) ( $_POST['site'] ?? '' ) );
+	if ( '' !== $site ) { // a group on another site (hub only)
+		if ( ! function_exists( 'sp_msghub_hub_user_ok' ) || ! sp_msghub_hub_user_ok() ) wp_send_json_error( [ 'message' => 'Not allowed.' ] );
+		$cid = sp_msghub_remote_start( $site, $ids, $title, true );
+		if ( is_wp_error( $cid ) ) wp_send_json_error( [ 'message' => $cid->get_error_message() ] );
+		wp_send_json_success( [ 'conversation_id' => $cid ] );
+	}
 	$ids    = array_values( array_filter( $ids, fn( $id ) => $id && $id !== $me && site_pulse_get_user_profile( $id ) ) );
 	if ( ! $me )            wp_send_json_error( [ 'message' => 'Not signed in.' ] );
 	if ( count( $ids ) < 2 ) wp_send_json_error( [ 'message' => 'Pick at least two people for a group.' ] );
@@ -474,6 +510,7 @@ function site_pulse_ajax_messages_create_group(): void {
 	$cid = (int) $wpdb->insert_id;
 	sp_msg_add_participant( $cid, $me );
 	foreach ( $ids as $id ) sp_msg_add_participant( $cid, $id );
+	do_action( 'sp_msg_conversation_changed', $cid );
 
 	wp_send_json_success( [ 'conversation_id' => $cid ] );
 }
@@ -488,6 +525,7 @@ function site_pulse_ajax_messages_add_member(): void {
 	$conv = sp_msg_require_group_creator( $me, $cid );
 	if ( ! $uid || ! site_pulse_get_user_profile( $uid ) ) wp_send_json_error( [ 'message' => 'Invalid user.' ] );
 	sp_msg_add_participant( $cid, $uid, sp_msg_max_message_id( $cid ) );
+	do_action( 'sp_msg_conversation_changed', $cid );
 	wp_send_json_success( [ 'conversation' => sp_msg_conversation_meta( $cid, $me ) ] );
 }
 
@@ -502,6 +540,7 @@ function site_pulse_ajax_messages_remove_member(): void {
 	if ( $uid === (int) $conv['created_by'] ) wp_send_json_error( [ 'message' => 'The creator can’t be removed.' ] );
 	global $wpdb;
 	$wpdb->delete( site_pulse_table( 'conversation_participants' ), [ 'conversation_id' => $cid, 'user_id' => $uid ] );
+	do_action( 'sp_msg_conversation_changed', $cid );
 	wp_send_json_success( [ 'conversation' => sp_msg_conversation_meta( $cid, $me ) ] );
 }
 
@@ -512,8 +551,10 @@ function site_pulse_ajax_messages_leave(): void {
 	$me  = site_pulse_effective_user_id();
 	$cid = (int) ( $_POST['conversation_id'] ?? 0 );
 	if ( ! $me || ! $cid || ! sp_msg_is_participant( $cid, $me ) ) wp_send_json_error( [ 'message' => 'Not a member.' ] );
+	if ( function_exists( 'sp_msghub_remote_of' ) && sp_msghub_remote_of( $cid ) ) wp_send_json_error( [ 'message' => 'This group lives on another site. Leave it there, or delete the conversation here to hide it.' ] );
 	global $wpdb;
 	$wpdb->delete( site_pulse_table( 'conversation_participants' ), [ 'conversation_id' => $cid, 'user_id' => $me ] );
+	do_action( 'sp_msg_conversation_changed', $cid );
 	wp_send_json_success( [ 'left' => true ] );
 }
 
@@ -535,6 +576,7 @@ function sp_msg_require_group_creator( int $me, int $cid ): array {
 	global $wpdb;
 	$conv = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM " . site_pulse_table( 'conversations' ) . " WHERE id = %d", $cid ), ARRAY_A );
 	if ( ! $conv || ! (int) $conv['is_group'] )       wp_send_json_error( [ 'message' => 'Not a group.' ] );
+	if ( ! empty( $conv['remote_site'] ) )             wp_send_json_error( [ 'message' => 'This group lives on another site. Manage its members there.' ] );
 	if ( (int) $conv['created_by'] !== $me )          wp_send_json_error( [ 'message' => 'Only the group creator can manage members.' ] );
 	return $conv;
 }
@@ -553,8 +595,11 @@ function site_pulse_ajax_messages_send(): void {
 	$body = sanitize_textarea_field( $body );
 	global $wpdb;
 	$reply_to = sp_msg_valid_reply_to( (int) ( $_POST['reply_to_id'] ?? 0 ), $cid );
+	// A conversation mirrored from another site: that site saves it first, or nothing is saved.
+	$remote_id = function_exists( 'sp_msghub_forward_message' ) ? sp_msghub_forward_message( $cid, $body, $reply_to ) : null;
+	if ( is_wp_error( $remote_id ) ) wp_send_json_error( [ 'message' => $remote_id->get_error_message() ] );
 	$now = current_time( 'mysql' );
-	$wpdb->insert( site_pulse_table( 'messages' ), [
+	$msg_id = sp_msg_insert( [
 		'conversation_id' => $cid,
 		'sender_id'       => $me,
 		'recipient_id'    => 0,
@@ -562,14 +607,15 @@ function site_pulse_ajax_messages_send(): void {
 		'is_read'         => 0,
 		'reply_to_id'     => $reply_to,
 		'created_at'      => $now,
+		'remote_id'       => $remote_id,
 	] );
-	$msg_id = (int) $wpdb->insert_id;
 
 	$wpdb->update( site_pulse_table( 'conversations' ), [ 'updated_at' => $now ], [ 'id' => $cid ] );
 	// Sender has implicitly read their own message.
 	$wpdb->update( site_pulse_table( 'conversation_participants' ), [ 'last_read_message_id' => $msg_id ], [ 'conversation_id' => $cid, 'user_id' => $me ] );
 
 	sp_msg_notify_participants( $cid, $me, $body );
+	do_action( 'sp_msg_message_added', $cid, $msg_id );
 
 	wp_send_json_success( [ 'message' => [
 		'id'          => $msg_id,
@@ -594,6 +640,21 @@ function sp_msg_valid_reply_to( int $reply_to_id, int $cid ): int {
 		$reply_to_id, $cid
 	) );
 	return $ok ? $reply_to_id : 0;
+}
+
+// Insert a message row and return its id. A copy of another site's message (remote_id set) can lose a
+// race with the same message arriving by that site's own push; the unique (conversation, remote_id) key
+// refuses the second insert, so hand back the row that won.
+function sp_msg_insert( array $row ): int {
+	global $wpdb;
+	$t = site_pulse_table( 'messages' );
+	if ( empty( $row['remote_id'] ) ) unset( $row['remote_id'] );
+	$wpdb->insert( $t, $row );
+	$id = (int) $wpdb->insert_id;
+	if ( ! $id && ! empty( $row['remote_id'] ) ) {
+		$id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $t WHERE conversation_id = %d AND remote_id = %d", $row['conversation_id'], $row['remote_id'] ) );
+	}
+	return $id;
 }
 
 // Upload a file and post it as a message (optionally with a caption from the composer). Multipart;
@@ -651,8 +712,17 @@ function site_pulse_ajax_messages_upload_send(): void {
 
 	global $wpdb;
 	$reply_to = sp_msg_valid_reply_to( (int) ( $_POST['reply_to_id'] ?? 0 ), $cid );
+	// Another site's conversation: the file stays here and that site links to it. If it won't take the
+	// message, drop the file too.
+	$remote_id = function_exists( 'sp_msghub_forward_message' )
+		? sp_msghub_forward_message( $cid, $body, $reply_to, [ 'url' => $moved['url'], 'name' => $name, 'mime' => $moved['type'] ] )
+		: null;
+	if ( is_wp_error( $remote_id ) ) {
+		if ( ! empty( $moved['file'] ) ) wp_delete_file( $moved['file'] );
+		wp_send_json_error( [ 'message' => $remote_id->get_error_message() ] );
+	}
 	$now = current_time( 'mysql' );
-	$wpdb->insert( site_pulse_table( 'messages' ), [
+	$msg_id = sp_msg_insert( [
 		'conversation_id' => $cid,
 		'sender_id'       => $me,
 		'recipient_id'    => 0,
@@ -663,12 +733,13 @@ function site_pulse_ajax_messages_upload_send(): void {
 		'attach_mime'     => sanitize_text_field( $moved['type'] ),
 		'reply_to_id'     => $reply_to,
 		'created_at'      => $now,
+		'remote_id'       => $remote_id,
 	] );
-	$msg_id = (int) $wpdb->insert_id;
 
 	$wpdb->update( site_pulse_table( 'conversations' ), [ 'updated_at' => $now ], [ 'id' => $cid ] );
 	$wpdb->update( site_pulse_table( 'conversation_participants' ), [ 'last_read_message_id' => $msg_id ], [ 'conversation_id' => $cid, 'user_id' => $me ] );
 	sp_msg_notify_participants( $cid, $me, $body !== '' ? $body : ( '📎 ' . $name ) );
+	do_action( 'sp_msg_message_added', $cid, $msg_id );
 
 	wp_send_json_success( [ 'message' => [
 		'id'          => $msg_id,
@@ -782,13 +853,14 @@ function site_pulse_ajax_messages_rotate_attachment(): void {
 // pointers). So here we only wake the recipient's devices (push) and optionally email; nothing is
 // written to the notifications table. The bell is reserved for system notifications.
 function sp_msg_notify_participants( int $conv_id, int $sender_id, string $body ): void {
-	$sender = get_userdata( $sender_id );
-	$name   = $sender ? site_pulse_display_name( $sender ) : 'Someone';
+	$sender = $sender_id > 0 ? get_userdata( $sender_id ) : null;
+	$name   = $sender ? site_pulse_display_name( $sender ) : ( $sender_id < 0 ? sp_msg_user( $sender_id )['name'] : 'Someone' );
 	$meta   = sp_msg_conversation_meta( $conv_id, $sender_id );
-	$prefix = $meta['is_group'] ? sprintf( '%s in %s', $name, $meta['title'] ) : $name;
+	$prefix = $meta['is_group'] ? sprintf( '%s in %s', $name, $meta['title'] ) : $name . ( ! empty( $meta['site'] ) ? ' · ' . $meta['site'] : '' );
 
 	foreach ( sp_msg_participant_ids( $conv_id ) as $uid ) {
-		if ( $uid === $sender_id ) continue;
+		if ( $uid === $sender_id || $uid <= 0 ) continue; // negative = someone on another site; their own site alerts them
+		if ( function_exists( 'sp_msghub_skip_local_notify' ) && sp_msghub_skip_local_notify( $uid ) ) continue; // the hub alerts battleplanweb instead
 		// Each recipient's own Chat messages choices (Settings → Notifications), within the app switches.
 		// Push goes with EVERY message, so the app's badge stays right.
 		if ( site_pulse_user_wants( $uid, 'message', 'push' ) && function_exists( 'site_pulse_push_send' ) ) site_pulse_push_send( $uid );
@@ -848,11 +920,15 @@ function site_pulse_ajax_messages_edit(): void {
 
 	global $wpdb;
 	$table  = site_pulse_table( 'messages' );
-	$sender = (int) $wpdb->get_var( $wpdb->prepare( "SELECT sender_id FROM $table WHERE id = %d", $id ) );
+	$row    = $wpdb->get_row( $wpdb->prepare( "SELECT sender_id, conversation_id FROM $table WHERE id = %d", $id ), ARRAY_A );
+	$sender = $row ? (int) $row['sender_id'] : 0;
 	if ( $sender !== $me ) wp_send_json_error( [ 'message' => 'You can only edit your own messages.' ] );
 
 	$body = sanitize_textarea_field( $body );
+	$fwd  = function_exists( 'sp_msghub_forward_change' ) ? sp_msghub_forward_change( $id, 'edit', $body ) : null;
+	if ( is_wp_error( $fwd ) ) wp_send_json_error( [ 'message' => $fwd->get_error_message() ] );
 	$wpdb->update( $table, [ 'body' => $body, 'edited' => 1 ], [ 'id' => $id ] );
+	do_action( 'sp_msg_message_edited', (int) $row['conversation_id'], $id, $body );
 	wp_send_json_success( [ 'id' => $id, 'body' => $body ] );
 }
 
@@ -866,10 +942,14 @@ function site_pulse_ajax_messages_delete(): void {
 
 	global $wpdb;
 	$table  = site_pulse_table( 'messages' );
-	$sender = (int) $wpdb->get_var( $wpdb->prepare( "SELECT sender_id FROM $table WHERE id = %d", $id ) );
+	$row    = $wpdb->get_row( $wpdb->prepare( "SELECT sender_id, conversation_id FROM $table WHERE id = %d", $id ), ARRAY_A );
+	$sender = $row ? (int) $row['sender_id'] : 0;
 	if ( $sender !== $me ) wp_send_json_error( [ 'message' => 'You can only delete your own messages.' ] );
 
+	$fwd = function_exists( 'sp_msghub_forward_change' ) ? sp_msghub_forward_change( $id, 'delete' ) : null;
+	if ( is_wp_error( $fwd ) ) wp_send_json_error( [ 'message' => $fwd->get_error_message() ] );
 	$wpdb->delete( $table, [ 'id' => $id ] );
+	do_action( 'sp_msg_message_deleted', (int) $row['conversation_id'], $id );
 	wp_send_json_success( [ 'id' => $id ] );
 }
 
@@ -952,7 +1032,7 @@ function site_pulse_ajax_messages_action_suggest(): void {
 
 	$others = [];
 	foreach ( sp_msg_participant_ids( $ctx['conversation_id'] ) as $uid ) {
-		if ( $uid !== $me ) $others[] = sp_msg_user( $uid );
+		if ( $uid !== $me && $uid > 0 ) $others[] = sp_msg_user( $uid );
 	}
 
 	wp_send_json_success( [ 'items' => $out, 'conversation_id' => $ctx['conversation_id'], 'others' => $others, 'empty' => empty( $out ) ] );
@@ -975,7 +1055,7 @@ function site_pulse_ajax_messages_action_create(): void {
 	$assignees = [];
 	if ( $assign !== 'other' ) $assignees[] = $me;
 	if ( $assign !== 'me' ) {
-		foreach ( sp_msg_participant_ids( $cid ) as $uid ) { if ( $uid !== $me ) $assignees[] = $uid; }
+		foreach ( sp_msg_participant_ids( $cid ) as $uid ) { if ( $uid !== $me && $uid > 0 ) $assignees[] = $uid; } // not people on another site
 	}
 	$assignees = array_values( array_unique( $assignees ) );
 	if ( ! $assignees ) wp_send_json_error( [ 'message' => 'No one to assign this to.' ] );

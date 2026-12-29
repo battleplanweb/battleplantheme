@@ -251,6 +251,7 @@ function sp_store_line_items( array $lines ): array {
 		}
 
 		$product_data = [ 'name' => mb_substr( $name, 0, 250 ) ];
+		if ( ( $line['note'] ?? '' ) !== '' ) $product_data['description'] = mb_substr( $line['note'], 0, 250 );
 		if ( $line['image'] !== '' ) $product_data['images'] = [ $line['image'] ];
 
 		$item = [
@@ -650,6 +651,9 @@ function sp_store_create_pending_order( array $cart, array $lines, array $quote 
 			'weight_grams'      => $variant ? (int) $variant['weight_grams'] * (int) $line['qty'] : 0,
 			'kind'              => $is_booking ? 'booking' : 'product',
 			'session_id'        => $is_booking ? (int) $line['session_id'] : 0,
+			'option_key'        => $is_booking ? (string) ( $line['option_key'] ?? '' ) : '',
+			'option_label'      => $is_booking ? mb_substr( (string) ( $line['option_label'] ?? '' ), 0, 190 ) : '',
+			'meta'              => ( $line['note'] ?? '' ) !== '' ? wp_json_encode( [ 'note' => (string) $line['note'] ] ) : null,
 			'created_at'        => $now,
 		] );
 	}
@@ -678,6 +682,12 @@ function sp_store_cancel_pending_order( int $order_id, string $reason = '' ): vo
 
 	/** A pending order that will never be paid: anything else it was holding (booking seats) lets go. */
 	do_action( 'sp_store_order_cancelled', $order_id, $reason );
+}
+
+/** The note under an order line, as it read when it was bought. '' for most lines. */
+function sp_store_item_note( array $item ): string {
+	$meta = json_decode( (string) ( $item['meta'] ?? '' ), true );
+	return is_array( $meta ) ? trim( (string) ( $meta['note'] ?? '' ) ) : '';
 }
 
 function sp_store_order_items( int $order_id ): array {

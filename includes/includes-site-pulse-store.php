@@ -59,7 +59,7 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 // The store owns its own schema version, separate from SITE_PULSE_DB_VERSION, so a
 // store schema change doesn't re-run dbDelta across all ~40 core Site Pulse tables
 // on every install in the fleet (and vice versa). Same idiom as Booking and Fleet.
-define( 'SITE_PULSE_STORE_DB_VERSION', '1.12' );
+define( 'SITE_PULSE_STORE_DB_VERSION', '1.13' );
 
 /** The post type that holds product CONTENT. Commerce lives in the tables below. */
 define( 'SITE_PULSE_STORE_CPT', 'bp_product' );
@@ -528,11 +528,12 @@ function sp_store_install_db(): void {
 		committed int(11) NOT NULL DEFAULT 0,
 		kind varchar(20) NOT NULL DEFAULT 'product',
 		session_id int(11) NOT NULL DEFAULT 0,
+		option_key varchar(40) NOT NULL DEFAULT '',
 		meta longtext DEFAULT NULL,
 		created_at datetime NOT NULL,
 		updated_at datetime NOT NULL,
 		PRIMARY KEY  (id),
-		UNIQUE KEY cart_line (cart_id, variant_id, session_id),
+		UNIQUE KEY cart_line_option (cart_id, variant_id, session_id, option_key),
 		KEY variant_id (variant_id)
 	) $charset;";
 
@@ -656,6 +657,8 @@ function sp_store_install_db(): void {
 		kind varchar(20) NOT NULL DEFAULT 'product',
 		session_id int(11) NOT NULL DEFAULT 0,
 		booking_id int(11) NOT NULL DEFAULT 0,
+		option_key varchar(40) NOT NULL DEFAULT '',
+		option_label varchar(190) NOT NULL DEFAULT '',
 		meta longtext DEFAULT NULL,
 		created_at datetime NOT NULL,
 		PRIMARY KEY  (id),
@@ -867,22 +870,20 @@ function sp_store_install_db(): void {
 		$wpdb->query( "ALTER TABLE $orders ADD UNIQUE KEY provider_checkout (provider, provider_checkout)" );
 	}
 
-	// 1.7: a cart line is a product variant OR a booking (kind = 'booking', variant_id 0, one line per
-	// session). The line key widened from (cart_id, variant_id) to (cart_id, variant_id, session_id) —
-	// every product line has session_id 0, so it still means one line per variant. dbDelta adds the new
-	// key but never drops the old one, which would allow only ONE booking line per cart; drop it here.
+	// A cart line is a product variant OR a booking (kind = 'booking', variant_id 0, one line per session
+	// and price option). The line key has widened twice: cart_variant (cart_id, variant_id), then 1.7
+	// cart_line (+ session_id), then 1.13 cart_line_option (+ option_key). Every product line has
+	// session_id 0 and no option, so it still means one line per variant. dbDelta adds the new key but
+	// never drops the old ones, which would allow only ONE option of a date per cart; drop them here.
 	$cart_items = sp_store_table( 'cart_items' );
-	$has_line   = (int) $wpdb->get_var( $wpdb->prepare(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = 'cart_line'", $cart_items
+	$has_index  = static fn( string $index ): bool => (bool) $wpdb->get_var( $wpdb->prepare(
+		"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = %s", $cart_items, $index
 	) );
-	if ( ! $has_line ) $wpdb->query( "ALTER TABLE $cart_items ADD UNIQUE KEY cart_line (cart_id, variant_id, session_id)" );
-	$has_old = (int) $wpdb->get_var( $wpdb->prepare(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = 'cart_variant'", $cart_items
-	) );
-	if ( $has_old && ( $has_line || (int) $wpdb->get_var( $wpdb->prepare(
-		"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s AND INDEX_NAME = 'cart_line'", $cart_items
-	) ) ) ) {
-		$wpdb->query( "ALTER TABLE $cart_items DROP INDEX cart_variant" );
+	if ( ! $has_index( 'cart_line_option' ) ) $wpdb->query( "ALTER TABLE $cart_items ADD UNIQUE KEY cart_line_option (cart_id, variant_id, session_id, option_key)" );
+	if ( $has_index( 'cart_line_option' ) ) {
+		foreach ( [ 'cart_variant', 'cart_line' ] as $old ) {
+			if ( $has_index( $old ) ) $wpdb->query( "ALTER TABLE $cart_items DROP INDEX $old" );
+		}
 	}
 
 	// Products created before the sort keys existed have none, and a product with no

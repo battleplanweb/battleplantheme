@@ -29,6 +29,8 @@ table growing without limit.
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
+if(is_file(__DIR__.'/includes-bp2-seo-actions.php'))require_once __DIR__.'/includes-bp2-seo-actions.php';
+
 const BP_FLEET_DB_VERSION  = '1.0';
 const BP_FLEET_KEEP_DAYS   = 120;   // snapshot retention
 const BP_FLEET_MAX_SKEW    = 900;   // 15 min, matches the GBP hub's clock-skew allowance
@@ -42,6 +44,17 @@ const BP_FLEET_DROP_PCT    = 30;    // 30-day sessions down this much vs prior 3
 # Gate + schema
 --------------------------------------------------------------*/
 
+if (defined('BP2_PROPOSALS') && BP2_PROPOSALS===true && sp_fleet_is_hub()
+    && is_file(__DIR__.'/includes-bp2-proposal.php')) require_once __DIR__.'/includes-bp2-proposal.php';
+
+// Process dashboard forms after Site Pulse has applied its authentication and cache guards.
+if (defined('BP2_WORK') && BP2_WORK===true) {
+	add_action('template_redirect',static function(){
+		if (($_SERVER['REQUEST_METHOD']??'')!=='POST' || !isset($_POST['bp2_case']) || !is_file(__DIR__.'/includes-bp2-marketing.php')) return;
+		require_once __DIR__.'/includes-bp2-marketing.php';
+		if (method_exists('BP2_Marketing','work_submit')) BP2_Marketing::work_submit();
+	},50);
+}
 /** This install is the hub: it holds the GBP token and the client registry lives here. */
 function sp_fleet_is_hub(): bool {
 	return defined( 'BPGBP_REFRESH_TOKEN' ) && (bool) BPGBP_REFRESH_TOKEN;
@@ -167,6 +180,20 @@ function sp_fleet_handle_report( WP_REST_Request $request ) {
 		return new WP_Error( 'bp_fleet_bad_payload', 'Malformed snapshot.', [ 'status' => 400 ] );
 	}
 
+	$reply = [ 'ok' => true, 'site_key' => $site_key ];
+	$headers = [];
+	if ( isset( $payload['bp2_nonce'] ) && defined( 'BP2_MARKETING' ) && BP2_MARKETING === true
+		&& is_file( __DIR__ . '/includes-bp2-marketing.php' ) ) {
+		require_once __DIR__ . '/includes-bp2-marketing.php';
+		$headers['Cache-Control'] = 'private, no-store';
+		$reply['bp2'] = BP2_Marketing::reply( $request, $site_key, $payload );
+	}
+	if(isset($payload['research_control']) && class_exists('BP2_Fleet_Research',false)){
+        $headers['Cache-Control']='private, no-store';
+        try{$reply['research']=BP2_Fleet_Research::reply($request,$site_key,$payload);}
+        catch(Throwable $e){error_log('Fleet research sync failed');}
+    }
+    unset( $payload['research_control'], $payload['bp2_dfs'], $payload['bp2_pages'], $payload['bp2_search'], $payload['bp2_work'], $payload['bp2_nonce'], $payload['bp2_months'], $payload['bp2_recent'] );
 	sp_fleet_store( $site_key, $payload );
 	sp_fleet_prune();
 
@@ -174,7 +201,7 @@ function sp_fleet_handle_report( WP_REST_Request $request ) {
 	// rebranded or migrated client doesn't sit in the list under its old name forever.
 	sp_fleet_refresh_registry_meta( $site_key, $payload );
 
-	return new WP_REST_Response( [ 'ok' => true, 'site_key' => $site_key ], 200 );
+	return new WP_REST_Response( $reply, 200, $headers );
 }
 
 /** Upsert one site's snapshot for its capture date. */

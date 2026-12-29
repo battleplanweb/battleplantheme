@@ -727,7 +727,8 @@ function sp_book_slots_for_date( int $service_id, string $date, int $resource_id
  *   starts_at    UTC 'Y-m-d H:i:s' — required for appointment/stay
  *   session_id   required for session mode
  *   resource_id  0 = pick the first resource that is actually free
- *   party_size   seats (session mode) — default 1
+ *   party_size   seats (session mode) — default 1, or the people its option_key covers
+ *   option_key   the price option booked (session mode; includes-site-pulse-booking-options.php)
  *   units        nights (stay mode) — default the service's min_units
  *   status       'pending' (a hold, the default) or 'confirmed'
  *   hold_minutes how long a pending hold survives — default 10
@@ -762,6 +763,20 @@ function sp_book_claim( array $args ) {
 		return sp_book_claim_series( $service, $args );
 	}
 
+	// A price option sets the seats it takes and the price, unless the caller did. One that has since been
+	// removed still books when the money is already in (ignore_policy): its key says how many it covers.
+	$option_key = $mode === 'session' ? (string) ( $args['option_key'] ?? '' ) : '';
+	$option     = null;
+	if ( $option_key !== '' ) {
+		$option = sp_book_option( $service, $option_key );
+		if ( ! $option && empty( $args['ignore_policy'] ) ) return new WP_Error( 'invalid_option', 'That option is no longer available. Please choose another.' );
+		$args['party_size'] = (int) ( $args['party_size'] ?? sp_book_option_people( $option_key ) );
+		if ( $option && ! array_key_exists( 'price_cents', $args ) ) {
+			$args['price_cents'] = $option['full_cents'] * max( 1, intdiv( $args['party_size'], $option['people'] ) );
+		}
+	}
+	$args['_option'] = $option;
+
 	$base = [
 		'service_id'     => $service_id,
 		'status'         => in_array( (string) ( $args['status'] ?? 'pending' ), [ 'pending', 'confirmed' ], true ) ? (string) ( $args['status'] ?? 'pending' ) : 'pending',
@@ -778,6 +793,8 @@ function sp_book_claim( array $args ) {
 		'intake'         => isset( $args['intake'] ) ? wp_json_encode( $args['intake'] ) : null,
 		'pass_id'        => (int) ( $args['pass_id'] ?? 0 ),
 		'party_size'     => max( 1, (int) ( $args['party_size'] ?? 1 ) ),
+		'option_key'     => mb_substr( $option_key, 0, 40 ),
+		'option_label'   => mb_substr( $option ? $option['label'] : sanitize_text_field( (string) ( $args['option_label'] ?? '' ) ), 0, 190 ),
 		'price_cents'    => (int) ( $args['price_cents'] ?? ( function_exists( 'sp_book_service_price_cents' ) ? sp_book_service_price_cents( $service ) : $service['price_cents'] ) ),
 		'deposit_cents'  => (int) ( $args['deposit_cents'] ?? $service['deposit_cents'] ),
 		'currency'       => (string) $service['currency'],
@@ -859,17 +876,24 @@ function sp_book_claim_session( array $service, array $base, array $args ) {
 	$session_id = (int) ( $args['session_id'] ?? 0 );
 	$session    = sp_book_get_session( $session_id );
 	if ( ! $session || $session['status'] !== 'scheduled' ) {
-		return new WP_Error( 'invalid_slot', 'That class is no longer on the schedule.' );
+		return new WP_Error( 'invalid_slot', 'That date is no longer on the schedule.' );
 	}
 
 	[ $earliest, $latest ] = sp_book_policy_bounds( $service, ! empty( $args['ignore_policy'] ) );
 	$start_ts = sp_book_utc_ts( (string) $session['starts_at'] );
 	if ( $start_ts < $earliest || $start_ts > $latest ) {
-		return new WP_Error( 'outside_policy', 'That class is outside the window when it can be booked.' );
+		return new WP_Error( 'outside_policy', 'That date is outside the window when it can be booked.' );
 	}
 
 	$seats = $base['party_size'];
 	$table = sp_book_table( 'sessions' );
+
+	// An option with its own limit (one king bed) is counted and booked under a lock.
+	$lock = '';
+	if ( ! empty( $args['_option']['limit'] ) ) {
+		$lock = sp_book_option_lock( $args['_option'], $session_id, $seats );
+		if ( is_wp_error( $lock ) ) return $lock;
+	}
 
 	$claimed = $wpdb->query( $wpdb->prepare(
 		"UPDATE $table SET seats_taken = seats_taken + %d, updated_at = %s
@@ -878,7 +902,8 @@ function sp_book_claim_session( array $service, array $base, array $args ) {
 	) );
 
 	if ( ! $claimed ) {
-		return new WP_Error( 'session_full', 'That class is full.' );
+		sp_book_option_unlock( $lock );
+		return new WP_Error( 'session_full', 'That date is full.' );
 	}
 
 	$base['session_id']  = $session_id;
@@ -888,6 +913,7 @@ function sp_book_claim_session( array $service, array $base, array $args ) {
 	$base['slot_guard']  = null;   // seat-limited, not slot-limited
 
 	$booking_id = sp_book_insert_booking( $base );
+	sp_book_option_unlock( $lock );
 	if ( ! $booking_id ) {
 		// Hand the seats back — the reservation must not outlive the failed insert.
 		$wpdb->query( $wpdb->prepare(
@@ -939,13 +965,20 @@ function sp_book_series_state( array $service ): array {
 	];
 }
 
+/** Why a series that has begun can't be booked. */
+function sp_book_series_started_text( array $service ): string {
+	return sp_book_service_opts( $service )['event']
+		? 'This event has already started, so booking is closed.'
+		: 'This class has already started, so enrollment is closed.';
+}
+
 /** Claim a seat in every upcoming date of a series. Returns the lead booking or a WP_Error. */
 function sp_book_claim_series( array $service, array $args ) {
 	global $wpdb;
 	$st = sp_book_series_state( $service );
-	if ( ! $st['sessions'] ) return new WP_Error( 'invalid_slot', 'This class is no longer on the schedule.' );
+	if ( ! $st['sessions'] ) return new WP_Error( 'invalid_slot', 'This is no longer on the schedule.' );
 	// A paid order whose hold lapsed is re-claimed with ignore_policy — the money is in, so let it through.
-	if ( $st['started'] && empty( $args['ignore_policy'] ) ) return new WP_Error( 'series_started', 'This class has already started, so enrollment is closed.' );
+	if ( $st['started'] && empty( $args['ignore_policy'] ) ) return new WP_Error( 'series_started', sp_book_series_started_text( $service ) );
 
 	$made = [];
 	foreach ( $st['sessions'] as $i => $s ) {
@@ -958,7 +991,7 @@ function sp_book_claim_series( array $service, array $args ) {
 				sp_book_release( (int) $m['id'], 'expired', 0, 'Series enrollment undone' );
 				$wpdb->delete( sp_book_table( 'bookings' ), [ 'id' => (int) $m['id'] ] );
 			}
-			if ( $b->get_error_code() === 'session_full' ) return new WP_Error( 'session_full', 'This class is full.' );
+			if ( $b->get_error_code() === 'session_full' ) return new WP_Error( 'session_full', 'This is full.' );
 			return $b;
 		}
 		$made[] = $b;

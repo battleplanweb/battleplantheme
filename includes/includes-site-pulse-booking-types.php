@@ -608,21 +608,6 @@ function sp_book_offering_publish_page( $service_id ): void {
 	wp_update_post( [ 'ID' => $eid, 'post_status' => 'publish' ] );
 }
 
-/** Duplicate an offering — and its website page, when it has one (the page's copy links the copied booking). */
-function sp_book_offering_duplicate( int $service_id ): int {
-	$svc = sp_book_get_service( $service_id );
-	if ( ! $svc ) return 0;
-	$eid = function_exists( 'sp_book_service_event' ) ? sp_book_service_event( $svc ) : 0;
-	if ( $eid && function_exists( 'sp_events_duplicate' ) ) {
-		$new_event = sp_events_duplicate( $eid );
-		if ( ! is_wp_error( $new_event ) ) {
-			$copy = sp_book_event_service( (int) $new_event );
-			if ( $copy ) return (int) $copy['id'];
-		}
-	}
-	return sp_book_duplicate_service( $service_id );
-}
-
 
 /*--------------------------------------------------------------
 # AJAX: customers (everyone who has booked)
@@ -729,7 +714,7 @@ function sp_book_ajax_customer_get(): void {
 		'bookings' => array_map( static fn( $b ) => [
 			'id'      => (int) $b['id'],
 			'code'    => (string) $b['code'],
-			'service' => (string) ( $b['service_name'] ?? '' ),
+			'service' => (string) ( $b['service_name'] ?? '' ) . ( (string) $b['option_label'] !== '' ? ' · ' . sp_book_option_qty_label( $b ) : '' ),
 			'when'    => sp_book_to_local( (string) $b['starts_at'], 'D, M j, Y · g:ia' ),
 			'future'  => (string) $b['starts_at'] > sp_book_now(),
 			'dates'   => (int) $b['group_size'],
@@ -796,7 +781,7 @@ function sp_book_store_customer_detail( array $c, string $email ): array {
 	$statuses = sp_book_statuses();
 	$c['bookings'] = array_map( static fn( $b ) => [
 		'id'           => (int) $b['id'],
-		'service'      => (string) ( $b['service_name'] ?? '' ),
+		'service'      => (string) ( $b['service_name'] ?? '' ) . ( (string) $b['option_label'] !== '' ? ' · ' . sp_book_option_qty_label( $b ) : '' ),
 		'when'         => sp_book_to_local( (string) $b['starts_at'], 'D, M j, Y · g:ia' ),
 		'dates'        => (int) $b['group_size'],
 		'status'       => (string) $b['status'],

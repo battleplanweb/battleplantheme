@@ -1,4 +1,5 @@
 <?php defined( 'ABSPATH' ) || exit;
+if (defined('BP2_DFS') && BP2_DFS===true) require_once __DIR__.'/includes/includes-bp2-dfs.php';
 /* Battle Plan Web Design: Keyword Rankings — DataForSEO Labs */
 
 /*--------------------------------------------------------------
@@ -823,6 +824,14 @@ function bp_kw_discovery_enabled(): bool {
 --------------------------------------------------------------*/
 
 function bp_kw_dfs_request(string $endpoint, array $payload, int $timeout = 25): ?array {
+    if (class_exists('BP2_DFS',false) && BP2_DFS::enabled()) {
+        $creds=bp_kw_api_creds();
+        if (!$creds['login'] || !$creds['password']) return null;
+        return BP2_DFS::request($endpoint,$payload,static fn()=>bp_kw_dfs_send($endpoint,$payload,$timeout));
+    }
+    return bp_kw_dfs_send($endpoint,$payload,$timeout);
+}
+function bp_kw_dfs_send(string $endpoint,array $payload,int $timeout): ?array {
 	$creds = bp_kw_api_creds();
 	if (!$creds['login'] || !$creds['password']) return null;
 
@@ -850,6 +859,11 @@ function bp_kw_dfs_request(string $endpoint, array $payload, int $timeout = 25):
 // request, not the sum. Critical when DataForSEO is taking 10-15s per Live Regular call —
 // sequential would blow past PHP timeout. Returns map of same keys => decoded JSON (or null).
 function bp_kw_dfs_request_parallel(string $endpoint, array $payloads): array {
+    if (class_exists('BP2_DFS',false) && BP2_DFS::enabled()) {
+        $out=[];
+        foreach($payloads as $k=>$p) $out[$k]=bp_kw_dfs_request($endpoint,$p,55);
+        return $out;
+    }
 	$creds = bp_kw_api_creds();
 	if (!$creds['login'] || !$creds['password'] || !$payloads) return [];
 
@@ -1118,6 +1132,14 @@ function bp_kw_apply_task(?array $task, array $meta, array &$tracked, array &$hi
 
 	if (!isset($tracked[$kw_key])) return;
 	$result = array_merge($parsed, ['keyword' => $meta['kw'], 'device' => $meta['device']]);
+	if ($mode === 'primary' && defined('BP2_INTENT') && BP2_INTENT===true && defined('BP2_SEARCH') && BP2_SEARCH===true
+		&& defined('BP2_MARKETING') && BP2_MARKETING===true && defined('BP2_ROLLING') && BP2_ROLLING===true
+		&& is_file(__DIR__.'/includes/includes-bp2-intent.php')) {
+		try {
+			require_once __DIR__.'/includes/includes-bp2-intent.php';
+			BP2_Intent::rivals($meta['kw'],$task['result'][0]??[]);
+		} catch (Throwable $e) { error_log('BP2 organic result comparison skipped'); }
+	}
 	if ($mode === 'primary') bp_kw_apply_serp_primary($tracked[$kw_key], $history, $kw_key, $result, $today);
 	else                     bp_kw_apply_serp_secondary($tracked[$kw_key], $result, $today);
 }
@@ -1146,12 +1168,14 @@ function bp_kw_log_counts(array $c, string $what, float $elapsed): void {
 function bp_kw_post_serp_tasks(array $jobs, array &$tracked, string $today): array {
 	$pending = (array) get_option('bp_kw_pending', []);
 	$posted  = ['primary' => 0, 'secondary' => 0, 'failed' => 0, 'lines' => []];
-	foreach (array_chunk($jobs, 100) as $chunk) {
+	$batches=class_exists('BP2_DFS',false)?BP2_DFS::chunks($jobs):array_chunk($jobs,100);
+    foreach ($batches as $chunk) {
 		$payload = []; $metas = [];
 		foreach ($chunk as $i => $j) {
 			$tag        = substr(md5($j['k'] . $j['mode'] . $j['device'] . $today . $i), 0, 16);
 			$payload[]  = bp_kw_serp_payload($j['kw'], $j['device'], (int) $j['depth'], $tag);
-			$metas[$tag] = $j;
+			if (($j['source']??'')==='bp2_local') $payload[count($payload)-1]['location_code']=$j['geo'];
+            $metas[$tag] = $j;
 		}
 		$res = bp_kw_dfs_request('/v3/serp/google/organic/task_post', $payload, 30);
 		foreach ((array) ($res['tasks'] ?? []) as $t) {
@@ -1205,7 +1229,13 @@ function bp_kw_collect_pending(float $budget_seconds = 40): array {
 				if (time() - (int) $meta['at'] < 2 * DAY_IN_SECONDS) { $waiting++; continue; }
 				$task = ['status_code' => $status ?: 0, 'status_message' => 'still queued after 2 days — gave up'];
 			}
-			bp_kw_apply_task($task, $meta, $tracked, $history, $today, $counts);
+			if (($meta['source']??'')==='bp2_local') {
+                if (class_exists('BP2_DFS',false) && BP2_DFS::enabled()) BP2_DFS::receive($task,$meta);
+                unset($pending[$id]);
+                $counts['processed']++;
+                continue;
+            }
+            bp_kw_apply_task($task, $meta, $tracked, $history, $today, $counts);
 			$clear($meta);
 			unset($pending[$id]);
 			$counts['processed']++;
@@ -1538,7 +1568,12 @@ function bp_kw_run_serp_chron(bool $force = false, ?callable $selector = null): 
 		if ($primary_due)   { $jobs[] = $base + ['mode' => 'primary',   'device' => $primary];   $total_due++; }
 		if ($secondary_due) { $jobs[] = $base + ['mode' => 'secondary', 'device' => $secondary, '_sort' => $last_secondary]; $total_due++; }
 	}
-	// Most overdue first; primary before secondary. Capped per run so one site can't post thousands.
+	if (!$selector && !$force && class_exists('BP2_DFS',false)) {
+        $local=BP2_DFS::jobs($primary);
+        $total_due+=count($local);
+        $jobs=array_merge($jobs,$local);
+    }
+    // Most overdue first; primary before secondary. Capped per run so one site can't post thousands.
 	usort($jobs, fn($a, $b) => [$a['mode'] !== 'primary', $a['_sort']] <=> [$b['mode'] !== 'primary', $b['_sort']]);
 	$cap  = (int) apply_filters('bp_kw_max_tasks_per_run', 500);
 	$jobs = array_slice($jobs, 0, $cap);
@@ -1642,7 +1677,7 @@ function bp_kw_run_labs_chron(bool $force = false): void {
 // so bootstrap can catch up across consecutive nights instead of waiting a full week.
 function bp_kw_run_chron(bool $force = false): array {
 	$out = bp_kw_run_serp_chron($force);
-	if (bp_kw_discovery_enabled()) bp_kw_run_labs_chron($force);
+	if (bp_kw_discovery_enabled() && ($force || !class_exists('BP2_DFS',false) || !BP2_DFS::replaceLabs())) bp_kw_run_labs_chron($force);
 
 	if (($out['remaining'] ?? 0) > 0 && function_exists('bp_next_nightly_window')) {
 		update_option('bp_chron_d_next', bp_next_nightly_window());
@@ -2189,11 +2224,12 @@ function bp_kw_render_admin_page(): void {
 		<input type="hidden" name="bp_kw_action" value="clear_all">
 		<input type="submit" class="button button-link-delete" value="&#10005; Clear All">
 	</form>
-<p class="description" style="margin-top:8px;">
-		Last run: <strong><?php echo esc_html($last_label); ?></strong> &nbsp;·&nbsp;
+<?php if (class_exists('BP2_DFS',false)) echo BP2_DFS::localPanel(); ?>
+    <p class="description" style="margin-top:8px;">
+        Last run: <strong><?php echo esc_html($last_label); ?></strong> &nbsp;·&nbsp;
 		Snapshot: <strong><?php echo esc_html($snapshot_date ?: 'None'); ?></strong> &nbsp;·&nbsp;
 		Tracked: <strong><?php echo count($tracked); ?></strong> · Targeted: <strong><?php echo (int) $kw_count; ?></strong>
-		<?php if ($kw_count) : ?>
+		<?php if ($kw_count && !class_exists('BP2_DFS',false)) : ?>
 		&nbsp;·&nbsp; Est. cost: <strong>$<?php echo number_format($cost_monthly, 2); ?>/mo</strong> &nbsp;·&nbsp; <strong>$<?php echo number_format($cost_annual, 2); ?>/yr</strong>
 			<span style="color:#888;">(live SERP checks only; excludes Labs discovery)</span>
 		<?php endif; ?>

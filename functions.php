@@ -1761,6 +1761,13 @@ require_once get_template_directory().'/includes/includes-fb-hub.php';
 require_once get_template_directory().'/functions-grid.php';
 require_once get_template_directory().'/functions-public.php';
 
+if (is_file(__DIR__.'/includes/includes-bp2-fleet-research.php')) require_once __DIR__.'/includes/includes-bp2-fleet-research.php';
+if (defined('BP2_RESEARCH') && BP2_RESEARCH === true && is_file(get_template_directory().'/includes/includes-bp2-research.php')) {
+    require_once get_template_directory().'/includes/includes-bp2-research.php';
+}
+// Must be attached BEFORE the chrons: Chron B re-saves customer_info while functions-chron.php loads, and
+// without this every nightly run wiped the Google hours until the next GBP merge or Clear Cache.
+add_filter('pre_update_option_customer_info', 'bp_ci_keep_gbp_fields', 10, 1);
 require_once get_template_directory() . '/functions-chron.php';
 require_once get_template_directory() . '/functions-followups.php';
 
@@ -1802,6 +1809,9 @@ add_filter('final_output', function($content) {
 	}
 	return $content;
 });
+
+// Chat widgets (Podium etc.) load on first interaction or 4s after page load, not during it.
+if ( file_exists( get_template_directory().'/functions-delay-scripts.php' ) ) require_once get_template_directory().'/functions-delay-scripts.php';
 
 // Set up Main Menu
 class Aria_Walker_Nav_Menu extends Walker_Nav_Menu {
@@ -2603,7 +2613,7 @@ function update_customer_info(array $customer_info_new): bool {
 // ([get-hours] went blank), lat/long, phone-format, schema — until the next Chron A. Chron B runs
 // it nightly and the admin Clear Cache button runs it on demand. Re-merge the STORED GBP data
 // (bp_gbp_update — no API call) on any save that arrives without it.
-add_filter('pre_update_option_customer_info', 'bp_ci_keep_gbp_fields', 10, 1);
+// The add_filter() is up beside the functions-chron.php require: the chrons run there, before this line.
 function bp_ci_keep_gbp_fields($new) {
 	if ( ! is_array($new) || ! empty($new['current-hours']) ) return $new;   // Chron A's own save is already merged
 
@@ -3830,6 +3840,7 @@ add_filter('bp_footer_city_state_zip', function($out, $google_info) {
 add_filter('bp_footer_phone', function($out, $google_info) {
 	$area  = esc_html($google_info['area'] ?? '');
 	$phone = esc_html($google_info['phone'] ?? '');
+	if ( trim($phone) === '' ) return '';   // no phone set: no bullet, no empty "()" link
 	$label = !empty($google_info['phone-format']) ? esc_html($google_info['phone-format']) : '('.$area.') '.$phone;
 	return " • <a href = 'tel:".$area."-".$phone."'>".$label."</a>";
 }, 10, 2);

@@ -682,7 +682,8 @@ endpoint, so the cart layer can subscribe without this file changing.
 			if ( item.variant && item.variant !== 'Default' ) {
 				html += '<span class="store-line-variant">' + esc( item.variant ) + '</span>';
 			}
-			html += '<span class="store-line-unit">' + item.unit + ( isBooking ? ' per person' : ' each' ) + '</span>';
+			html += '<span class="store-line-unit">' + item.unit + ( isBooking ? ' ' + esc( item.unit_label || 'per person' ) : ' each' ) + '</span>';
+			if ( item.note ) html += '<span class="store-line-note">' + esc( item.note ) + '</span>';
 			html += '<div class="store-line-controls">';
 			html += '<button type="button" class="unique store-qty-btn" data-store-dec aria-label="Reduce quantity">&minus;</button>';
 			html += '<input class="store-line-qty" type="number" min="0" step="1" value="' + item.qty + '"'
@@ -694,7 +695,7 @@ endpoint, so the cart layer can subscribe without this file changing.
 			// Say why + is disabled, rather than leaving a dead button. Not when the product hides its
 			// stock (Show Stock off): saying "that is all we have" would give the count away.
 			if ( item.max !== null && item.qty >= item.max && ( isBooking || item.show_stock !== 0 ) ) {
-				html += '<span class="store-line-limit">' + ( isBooking ? 'That is all the spots left for this date.' : 'That is all we have in stock.' ) + '</span>';
+				html += '<span class="store-line-limit">' + ( isBooking ? ( item.option_key ? 'That is all that\'s left of this option.' : 'That is all the spots left for this date.' ) : 'That is all we have in stock.' ) + '</span>';
 			}
 			html += '</div>';
 			html += '<span class="store-line-total">' + item.line + '</span>';
@@ -786,7 +787,8 @@ endpoint, so the cart layer can subscribe without this file changing.
 		document.addEventListener( 'store:add-booking', function ( e ) {
 			cartCall( 'sp_store_cart_add_booking', {
 				session_id: e.detail.sessionId,
-				qty: e.detail.qty
+				qty: e.detail.qty,
+				option: e.detail.option || ''
 			}, true );
 		} );
 

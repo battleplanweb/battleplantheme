@@ -10,6 +10,7 @@ require_once get_template_directory() . '/includes/includes-site-pulse-surveys.p
 require_once get_template_directory() . '/includes/includes-site-pulse-import.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-card-import.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-messages.php';
+require_once get_template_directory() . '/includes/includes-site-pulse-messages-hub.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-notes.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-sms-nudge.php';
 require_once get_template_directory() . '/includes/includes-site-pulse-push.php';
@@ -54,7 +55,7 @@ require_once get_template_directory() . '/includes/includes-site-pulse-schedules
 # Constants & Setup
 --------------------------------------------------------------*/
 
-define( 'SITE_PULSE_DB_VERSION', '1.65' );
+define( 'SITE_PULSE_DB_VERSION', '1.67' );
 
 function site_pulse_table( string $name ): string {
 	return $GLOBALS['wpdb']->prefix . 'site_pulse_' . $name;
@@ -570,10 +571,12 @@ function site_pulse_install_db(): void {
 		action_created tinyint(1) NOT NULL DEFAULT 0,
 		reply_to_id int(11) NOT NULL DEFAULT 0,
 		created_at datetime NOT NULL,
+		remote_id int(11) DEFAULT NULL,
 		PRIMARY KEY  (id),
 		KEY conversation (sender_id, recipient_id),
 		KEY conv (conversation_id),
-		KEY inbox (recipient_id, is_read)
+		KEY inbox (recipient_id, is_read),
+		UNIQUE KEY conv_remote (conversation_id,remote_id)
 	) $charset;";
 
 	$sql .= "CREATE TABLE " . site_pulse_table('conversations') . " (
@@ -583,7 +586,24 @@ function site_pulse_install_db(): void {
 		created_by int(11) NOT NULL DEFAULT 0,
 		created_at datetime NOT NULL,
 		updated_at datetime NOT NULL,
-		PRIMARY KEY  (id)
+		remote_site varchar(100) DEFAULT NULL,
+		remote_id int(11) NOT NULL DEFAULT 0,
+		hub_synced_id int(11) NOT NULL DEFAULT 0,
+		PRIMARY KEY  (id),
+		KEY remote (remote_site,remote_id)
+	) $charset;";
+
+	// Hub only (bp-webdev.com): people on client sites who appear in its mirrored conversations. They are
+	// not users here; messages refer to them by the NEGATIVE of this id (includes-site-pulse-messages-hub.php).
+	$sql .= "CREATE TABLE " . site_pulse_table('msg_remote_people') . " (
+		id int(11) NOT NULL AUTO_INCREMENT,
+		site_key varchar(100) NOT NULL,
+		remote_user_id int(11) NOT NULL,
+		name varchar(190) NOT NULL DEFAULT '',
+		photo varchar(255) NOT NULL DEFAULT '',
+		updated_at datetime NOT NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY site_user (site_key,remote_user_id)
 	) $charset;";
 
 	$sql .= "CREATE TABLE " . site_pulse_table('conversation_participants') . " (
@@ -670,6 +690,7 @@ function site_pulse_install_db(): void {
 		created_by int(11) NOT NULL DEFAULT 0,
 		location_id int(11) NOT NULL DEFAULT 0,
 		category varchar(100) DEFAULT NULL,
+		project varchar(100) NOT NULL DEFAULT '',
 		description text NOT NULL,
 		priority varchar(20) NOT NULL DEFAULT 'medium',
 		status varchar(20) NOT NULL DEFAULT 'open',
@@ -1705,7 +1726,7 @@ function site_pulse_seed_roles(): void {
 		[
 			'slug'            => 'owner',
 			'label'           => 'Owner',
-			'capabilities'    => wp_json_encode( [ 'view_gm_reports', 'view_supervisor_reports', 'manage_locations', 'manage_users', 'manage_templates', 'manage_roles', 'manage_settings', 'manage_notifications', 'manage_api_keys', 'manage_mileage', 'submit_mileage', 'view_reviews', 'manage_reviews', 'view_surveys', 'manage_surveys' ] ),
+			'capabilities'    => wp_json_encode( [ 'view_marketing', 'view_gm_reports', 'view_supervisor_reports', 'manage_locations', 'manage_users', 'manage_templates', 'manage_roles', 'manage_settings', 'manage_notifications', 'manage_api_keys', 'manage_mileage', 'submit_mileage', 'view_reviews', 'manage_reviews', 'view_surveys', 'manage_surveys' ] ),
 			'hierarchy_level' => 100,
 		],
 		[
@@ -2184,6 +2205,9 @@ function site_pulse_enqueue_assets(): void {
 		'appInstalled'       => (bool) get_user_meta( $eff_user_id, '_sp_app_installed', true ),
 		// Per-user chart style for the distribution graphs (bar | pie). Effective user.
 		'chartStyle'         => get_user_meta( $eff_user_id, '_sp_chart_style', true ) === 'pie' ? 'pie' : 'bar',
+		// Per-user button counts for the adaptive bottom bar: [ screen => [ key => [ n, label, icon, sel ] ] ].
+		// Effective user, so "view as" shows that person's own bar.
+		'barUsage'           => (object) site_pulse_bar_usage_get( $eff_user_id ),
 		'storeSquareOk'      => (bool) get_user_meta( $eff_user_id, '_sp_store_square_ok', true ),
 		// Whether a Claude API key is saved. Without one the bar's Ask button is shown disabled: its screen
 		// finder and Ask AI both need Claude.
@@ -2365,6 +2389,7 @@ function site_pulse_capability_catalog_all(): array {
 		'view_reviews'      => 'View reviews',
 		'view_surveys'      => 'View comment cards',
 		'view_directory'    => 'View company directory',
+		'view_marketing'    => 'View this site’s marketing reports',
 		'view_fleet'        => 'View the site fleet',
 		'view_emails'       => 'View customer emails',
 		'view_routed_emails' => 'View routed emails addressed to me',
@@ -3350,6 +3375,62 @@ function site_pulse_ajax_set_chart_style(): void {
 	$style = ( ( $_POST['style'] ?? '' ) === 'pie' ) ? 'pie' : 'bar';
 	if ( ! site_pulse_is_impersonating() ) update_user_meta( $uid, '_sp_chart_style', $style );
 	wp_send_json_success( [ 'style' => $style ] );
+}
+
+/* ---- Adaptive bottom bar: which buttons each person presses on each screen ----
+   The bar puts a person's most-pressed buttons for a screen in its slots, left-most first (JS spRenderBar).
+   Stored per user in one meta row, _sp_bar_usage: [ screen => [ key => [ 'n' => count, 'label', 'icon',
+   'sel' => the CSS selector that finds the button again ] ] ]. Counts decay: when a screen's total passes
+   SITE_PULSE_BAR_DECAY_AT, every count on it is halved and the ones under 1 drop, so a habit that changed
+   last month gives way to this month's. At most 24 buttons a screen are remembered (the least pressed go).
+   Like the chart style, a god viewing-as someone saves nothing. */
+const SITE_PULSE_BAR_DECAY_AT = 200;
+
+function site_pulse_bar_usage_get( int $user_id ): array {
+	$u = get_user_meta( $user_id, '_sp_bar_usage', true );
+	return is_array( $u ) ? $u : [];
+}
+
+add_action( 'wp_ajax_site_pulse_bar_usage', 'site_pulse_ajax_bar_usage' );
+function site_pulse_ajax_bar_usage(): void {
+	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
+	$uid = get_current_user_id();
+	if ( ! $uid ) wp_send_json_error();
+	if ( site_pulse_is_impersonating() ) wp_send_json_success();   // viewing-as: on-screen only
+
+	$hits = json_decode( wp_unslash( (string) ( $_POST['hits'] ?? '' ) ), true );
+	if ( ! is_array( $hits ) ) wp_send_json_error();
+
+	$usage = site_pulse_bar_usage_get( $uid );
+	foreach ( array_slice( $hits, 0, 40, true ) as $screen => $buttons ) {
+		$screen = sanitize_key( (string) $screen );
+		if ( $screen === '' || ! is_array( $buttons ) ) continue;
+		$row = $usage[ $screen ] ?? [];
+		foreach ( array_slice( $buttons, 0, 40, true ) as $key => $b ) {
+			$key = substr( sanitize_text_field( (string) $key ), 0, 160 );
+			if ( $key === '' || ! is_array( $b ) ) continue;
+			$add = max( 0, min( 50, (int) ( $b['n'] ?? 0 ) ) );
+			if ( ! $add ) continue;
+			$was = $row[ $key ] ?? [];   // a field the update leaves out keeps its saved value
+			$row[ $key ] = [
+				'n'     => (float) ( $was['n'] ?? 0 ) + $add,
+				'label' => substr( sanitize_text_field( (string) ( $b['label'] ?? '' ) ), 0, 40 ) ?: ( $was['label'] ?? '' ),
+				'icon'  => sanitize_key( (string) ( $b['icon'] ?? '' ) ) ?: ( $was['icon'] ?? '' ),
+				'sel'   => substr( wp_strip_all_tags( (string) ( $b['sel'] ?? '' ) ), 0, 200 ) ?: ( $was['sel'] ?? '' ),
+			];
+		}
+		// Decay, then keep the 24 most pressed.
+		if ( array_sum( array_column( $row, 'n' ) ) > SITE_PULSE_BAR_DECAY_AT ) {
+			foreach ( $row as $k => $b ) {
+				$row[ $k ]['n'] = round( $b['n'] / 2, 2 );
+				if ( $row[ $k ]['n'] < 1 ) unset( $row[ $k ] );
+			}
+		}
+		uasort( $row, fn( $a, $b ) => $b['n'] <=> $a['n'] );
+		$usage[ $screen ] = array_slice( $row, 0, 24, true );
+	}
+	update_user_meta( $uid, '_sp_bar_usage', $usage );
+	wp_send_json_success();
 }
 
 add_action( 'wp_ajax_site_pulse_store_square_ok', 'site_pulse_ajax_store_square_ok' );
@@ -5852,15 +5933,18 @@ add_action( 'wp_ajax_site_pulse_create_action_item', 'site_pulse_ajax_create_act
 function site_pulse_ajax_create_action_item(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	$me   = site_pulse_effective_user_id();
-	$desc = sanitize_text_field( wp_unslash( $_POST['description'] ?? '' ) );
+	$desc = sanitize_textarea_field( wp_unslash( $_POST['description'] ?? '' ) );
 	$prio = in_array( $_POST['priority'] ?? '', [ 'high', 'medium', 'low' ], true ) ? $_POST['priority'] : 'medium';
 	$due  = trim( (string) ( $_POST['due_date'] ?? '' ) );
 	$cat  = sanitize_text_field( wp_unslash( $_POST['category'] ?? '' ) );
 	if ( '' === $cat ) $cat = 'To-Do'; // blank → keep the default label
 	$cat  = mb_substr( $cat, 0, 50 );  // labels stay short
+	$project = site_pulse_action_project_name( $_POST['project'] ?? '' );
 	if ( ! $me )         wp_send_json_error( [ 'message' => 'Not signed in.' ] );
 	if ( $desc === '' )  wp_send_json_error( [ 'message' => 'Please enter the to-do.' ] );
 	if ( $due === '' || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $due ) ) $due = site_pulse_action_due_for_priority( $prio );
+
+	site_pulse_action_project_add( $me, $project ); // a brand-new one joins my drop-down
 
 	// Optional additional assignees (besides me) — each gets their OWN copy. Validate against the same
 	// contact set the New Message picker uses, so you can only assign to people you may interact with.
@@ -5892,6 +5976,7 @@ function site_pulse_ajax_create_action_item(): void {
 			'created_by'  => $me,
 			'location_id' => $loc,
 			'category'    => $cat,
+			'project'     => $project,
 			'description' => $desc,
 			'priority'    => $prio,
 			'status'      => 'open',
@@ -6081,6 +6166,47 @@ function site_pulse_action_labels( $cat ): array {
 	return array_values( array_filter( array_map( 'trim', explode( ',', (string) $cat ) ), 'strlen' ) );
 }
 
+// Projects: each item has at most one (its `project` column). The drop-down's choices are the user's own
+// list in user meta, so deleting one never touches the items that already carry it.
+function site_pulse_action_project_name( $raw ): string {
+	return trim( mb_substr( sanitize_text_field( wp_unslash( (string) $raw ) ), 0, 60 ) );
+}
+function site_pulse_action_projects( int $user_id ): array {
+	$list = get_user_meta( $user_id, '_sp_action_projects', true );
+	return is_array( $list ) ? array_values( $list ) : [];
+}
+function site_pulse_action_project_add( int $user_id, string $name ): void {
+	if ( ! $user_id || '' === $name ) return;
+	$list = site_pulse_action_projects( $user_id );
+	if ( in_array( mb_strtolower( $name ), array_map( 'mb_strtolower', $list ), true ) ) return;
+	$list[] = $name;
+	natcasesort( $list );
+	update_user_meta( $user_id, '_sp_action_projects', wp_slash( array_values( $list ) ) );
+}
+// The Project filter, shared by the list and both summary endpoints ('' = every project).
+function site_pulse_action_project_match( $row ): bool {
+	$want = site_pulse_action_project_name( $_POST['project'] ?? '' );
+	return '' === $want || mb_strtolower( (string) ( $row['project'] ?? '' ) ) === mb_strtolower( $want );
+}
+
+// Add a project to, or delete one from, the user's own drop-down.
+add_action( 'wp_ajax_site_pulse_save_action_project', 'site_pulse_ajax_save_action_project' );
+function site_pulse_ajax_save_action_project(): void {
+	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
+	$me = site_pulse_effective_user_id();
+	if ( ! $me || ! site_pulse_user_can( $me, 'view_action_items' ) ) wp_send_json_error( [ 'message' => 'Not allowed.' ] );
+	$name = site_pulse_action_project_name( $_POST['name'] ?? '' );
+	if ( '' === $name ) wp_send_json_error( [ 'message' => 'Please enter a project name.' ] );
+
+	if ( 'delete' === ( $_POST['op'] ?? '' ) ) {
+		$keep = array_filter( site_pulse_action_projects( $me ), fn( $p ) => mb_strtolower( $p ) !== mb_strtolower( $name ) );
+		update_user_meta( $me, '_sp_action_projects', wp_slash( array_values( $keep ) ) );
+	} else {
+		site_pulse_action_project_add( $me, $name );
+	}
+	wp_send_json_success( [ 'projects' => site_pulse_action_projects( $me ) ] );
+}
+
 // Due-date filter for the Action Items panel. 'due' = dated today or later, 'overdue' = the date has
 // already passed. An item with NO due date belongs to neither bucket — it only shows under "Any due date".
 function site_pulse_action_due_match( $due, string $mode ): bool {
@@ -6110,6 +6236,11 @@ function site_pulse_ajax_get_action_items(): void {
 	natcasesort( $categories );
 	$categories = array_values( $categories );
 
+	// Distinct projects in use, for the Project filter.
+	$projects_used = array_values( array_unique( array_filter( array_map( fn( $r ) => (string) ( $r['project'] ?? '' ), $all ), 'strlen' ) ) );
+	natcasesort( $projects_used );
+	$projects_used = array_values( $projects_used );
+
 	// Apply the status + label filters in PHP against that one fetch. The label filter matches if the item
 	// CARRIES that label (case-insensitive) among its comma-separated labels.
 	$status = ! empty( $_POST['status'] ) ? sanitize_text_field( $_POST['status'] ) : '';
@@ -6119,6 +6250,7 @@ function site_pulse_ajax_get_action_items(): void {
 	$items = array_values( array_filter( $all, function ( $r ) use ( $status, $cat_l, $due_f ) {
 		if ( '' !== $status && (string) $r['status'] !== $status ) return false;
 		if ( ! site_pulse_action_due_match( $r['due_date'] ?? '', $due_f ) ) return false;
+		if ( ! site_pulse_action_project_match( $r ) ) return false;
 		if ( '' !== $cat_l && ! in_array( $cat_l, array_map( 'strtolower', site_pulse_action_labels( $r['category'] ) ), true ) ) return false;
 		return true;
 	} ) );
@@ -6135,6 +6267,8 @@ function site_pulse_ajax_get_action_items(): void {
 		'items'      => $flag_mine( $items ),
 		'pending'    => $flag_mine( $pending ),
 		'categories' => $categories,
+		'projects'      => site_pulse_action_projects( $user_id ),
+		'projects_used' => $projects_used,
 	] );
 }
 
@@ -6168,6 +6302,7 @@ function site_pulse_ajax_summarize_action_items(): void {
 		$cat_l = strtolower( $category );
 		$items = array_values( array_filter( $items, fn( $r ) => in_array( $cat_l, array_map( 'strtolower', site_pulse_action_labels( $r['category'] ) ), true ) ) );
 	}
+	$items = array_values( array_filter( $items, 'site_pulse_action_project_match' ) );
 	// …and the due-date filter, for the same reason.
 	$due_f = isset( $_POST['due'] ) ? sanitize_text_field( wp_unslash( $_POST['due'] ) ) : '';
 	if ( in_array( $due_f, [ 'due', 'overdue' ], true ) ) {
@@ -6200,6 +6335,7 @@ function site_pulse_ajax_summarize_action_items(): void {
 		$line  = "[#{$id}] " . trim( (string) $it['description'] );
 		$line .= "\n  priority: " . ( $it['priority'] ?: 'medium' ) . " · " . $when;
 		if ( ! empty( $it['category'] ) )      $line .= " · label: " . $it['category'];
+		if ( ! empty( $it['project'] ) )       $line .= " · project: " . $it['project'];
 		if ( ! empty( $it['location_name'] ) ) $line .= " · " . $it['location_name'];
 		// Whose item it is only matters when the scope covers more than the viewer.
 		if ( ! $mine && (int) $it['user_id'] !== $user_id && ! empty( $it['user_name'] ) ) {
@@ -6328,6 +6464,7 @@ function site_pulse_ajax_get_action_summary(): void {
 		$cat_l = strtolower( $category );
 		$items = array_values( array_filter( $items, fn( $r ) => in_array( $cat_l, array_map( 'strtolower', site_pulse_action_labels( $r['category'] ) ), true ) ) );
 	}
+	$items = array_values( array_filter( $items, 'site_pulse_action_project_match' ) );
 	// …and the due-date filter, for the same reason.
 	$due_f = isset( $_POST['due'] ) ? sanitize_text_field( wp_unslash( $_POST['due'] ) ) : '';
 	if ( in_array( $due_f, [ 'due', 'overdue' ], true ) ) {
@@ -6400,7 +6537,9 @@ function site_pulse_ajax_resolve_action_item(): void {
 			'user_id'       => (int) $item['user_id'],
 			'location_id'   => (int) $item['location_id'],
 			'category'      => $item['category'],
+			'project'       => (string) ( $item['project'] ?? '' ),
 			'description'   => $follow_up,
+            'group_id'      => preg_match('/^seo[a-f0-9]{21}[0-9]{8}$/D',(string)($item['group_id']??''))?$item['group_id']:null,
 			'priority'      => $item['priority'],
 			'status'        => 'open',
 			'due_date'      => site_pulse_action_due_for_priority( (string) $item['priority'] ),
@@ -6836,12 +6975,13 @@ function site_pulse_ajax_update_action_item(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	$me      = site_pulse_effective_user_id();
 	$item_id = (int) ( $_POST['item_id'] ?? 0 );
-	$desc    = sanitize_text_field( wp_unslash( $_POST['description'] ?? '' ) );
+	$desc    = sanitize_textarea_field( wp_unslash( $_POST['description'] ?? '' ) );
 	$cat     = sanitize_text_field( wp_unslash( $_POST['category'] ?? '' ) );
 	$prio    = in_array( $_POST['priority'] ?? '', [ 'high', 'medium', 'low' ], true ) ? $_POST['priority'] : 'medium';
 	$due     = trim( (string) ( $_POST['due_date'] ?? '' ) );
 	if ( '' === $cat ) $cat = 'To-Do';
 	$cat = mb_substr( $cat, 0, 50 );
+	$project = site_pulse_action_project_name( $_POST['project'] ?? '' );
 	if ( ! $item_id )      wp_send_json_error( [ 'message' => 'Invalid item.' ] );
 	if ( '' === $desc )    wp_send_json_error( [ 'message' => 'Please enter the to-do.' ] );
 	if ( $due === '' || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $due ) ) $due = site_pulse_action_due_for_priority( $prio );
@@ -6851,10 +6991,15 @@ function site_pulse_ajax_update_action_item(): void {
 	if ( ! $item ) wp_send_json_error( [ 'message' => 'Item not found.' ] );
 	if ( (int) $item['user_id'] !== $me ) wp_send_json_error( [ 'message' => 'Only the owner can edit this item.' ] );
 
+	// A brand-new project joins my drop-down. One the item already had doesn't: I may have deleted it from
+	// my list, or it may have come with a shared item.
+	if ( strcasecmp( $project, (string) ( $item['project'] ?? '' ) ) !== 0 ) site_pulse_action_project_add( $me, $project );
+
 	$now    = current_time( 'mysql' );
 	$fields = [
 		'description' => $desc,
 		'category'    => $cat,
+		'project'     => $project,
 		'priority'    => $prio,
 		'due_date'    => $due,
 		'updated_at'  => $now,
@@ -6900,6 +7045,7 @@ function site_pulse_ajax_update_action_item(): void {
 				'created_by'  => $me,
 				'location_id' => $loc,
 				'category'    => $cat,
+				'project'     => $project,
 				'description' => $desc,
 				'priority'    => $prio,
 				'status'      => 'open',
@@ -6942,7 +7088,7 @@ function site_pulse_ajax_delete_action_item(): void {
 		$remaining = (array) $wpdb->get_col( $wpdb->prepare(
 			"SELECT id FROM " . site_pulse_table( 'action_items' ) . " WHERE group_id = %s", $group
 		) );
-		if ( count( $remaining ) === 1 ) {
+		if ( count( $remaining ) === 1 && !preg_match('/^seo[a-f0-9]{21}[0-9]{8}$/D',$group) ) {
 			$wpdb->update( site_pulse_table( 'action_items' ), [ 'group_id' => null ], [ 'group_id' => $group ] );
 		}
 	} elseif ( '' !== $group ) {
@@ -7586,8 +7732,10 @@ function site_pulse_oklch_fit_hex( array $c ): string {
  * Match company colors to the closest preset and tune it toward them (see the section note above).
  * One color takes the brand role and the preset keeps its accent; with two or three, every pairing is
  * tried and the closest wins. Returns the anchors plus the chosen preset's slug and name, or [] if none.
+ * $ordered = the colors arrived as [brand, accent, page tint] (the logo reader picked the roles from
+ * the logo itself), so only that pairing is tried; the preset search and contrast tuning still run.
  */
-function site_pulse_preset_match( array $colors ): array {
+function site_pulse_preset_match( array $colors, bool $ordered = false ): array {
 	$neutral = 0.02;    // OKLCH chroma below this is a true black/gray/white: hue is noise. (Was 0.045, which
 	                    // called a muted olive or slate "gray" and handed it the Charcoal preset's blue.)
 	$cols = [];
@@ -7610,9 +7758,17 @@ function site_pulse_preset_match( array $colors ): array {
 		return ! ( $o['L'] >= 0.90 && $o['C'] < 0.05 );
 	} ) ) ?: $cols;
 	$pairs = [];
-	foreach ( $roleCols as $i => $b ) {
-		if ( count( $roleCols ) === 1 ) $pairs[] = [ $b, null ];
-		foreach ( $roleCols as $j => $a ) if ( $i !== $j ) $pairs[] = [ $b, $a ];
+	if ( $ordered ) {
+		[ $b, $a ] = [ $roleCols[0], $roleCols[1] ?? null ];
+		// Safety net: a brand white text can't read on, beside an accent it CAN, means the roles came
+		// back reversed (yellow handed the sidebar, black the accent). Swap rather than lose the dark one.
+		if ( $a && site_pulse_contrast_ratio( $b, '#ffffff' ) < 4.5 && site_pulse_contrast_ratio( $a, '#ffffff' ) >= 4.5 ) [ $b, $a ] = [ $a, $b ];
+		$pairs[] = [ $b, $a ];
+	} else {
+		foreach ( $roleCols as $i => $b ) {
+			if ( count( $roleCols ) === 1 ) $pairs[] = [ $b, null ];
+			foreach ( $roleCols as $j => $a ) if ( $i !== $j ) $pairs[] = [ $b, $a ];
+		}
 	}
 	$best = null;
 	foreach ( site_pulse_color_presets() as $slug => $p ) {
@@ -7727,14 +7883,15 @@ function site_pulse_saved_brand_colors(): array {
 }
 
 /** Anchors from a posted or saved choice: a preset picked by hand wins, else the company colors matched. */
-function site_pulse_color_anchors_for( string $slug, array $brand ): array {
+function site_pulse_color_anchors_for( string $slug, array $brand, bool $ordered = false ): array {
 	if ( isset( site_pulse_color_presets()[ $slug ] ) ) return site_pulse_preset_anchors( $slug );
-	return site_pulse_preset_match( $brand );
+	return site_pulse_preset_match( $brand, $ordered );
 }
 
 /** The saved scheme's anchors, or [] when nothing is set (the stylesheet :root defaults stand). */
 function site_pulse_color_anchors(): array {
-	return site_pulse_color_anchors_for( (string) site_pulse_get_setting( 'color_preset', '' ), site_pulse_saved_brand_colors() );
+	return site_pulse_color_anchors_for( (string) site_pulse_get_setting( 'color_preset', '' ), site_pulse_saved_brand_colors(),
+		site_pulse_get_setting( 'color_brand_ordered', '' ) === '1' );
 }
 
 /** The active CSS-variable map. */
@@ -7776,6 +7933,210 @@ function site_pulse_posted_brand_colors(): array {
 	return array_slice( $out, 0, 3 );
 }
 
+/*--------------------------------------------------------------
+# Read colors from the logo (AI)
+#
+# Settings → Color Scheme fills the company-color slots from the logo when
+# nothing is saved yet, and again whenever "Match my company colors" is clicked.
+# The server measures the logo's real pixel colors (so the hex codes are exact,
+# not a model's guess) and Claude looks at the logo with that list beside it and
+# decides which color is the brand (dark sidebar, white text on it), which is the
+# accent, and whether a pale one should tint the page. Those go to the matcher
+# above IN THAT ORDER, which still runs every contrast check and tunes anything
+# that fails. One AI call per logo: the answer is cached against the logo's bytes.
+--------------------------------------------------------------*/
+
+/** Where a logo might live, best first: the Site Pulse sidebar logo, the login logo, the site's own. */
+function site_pulse_logo_source_candidates(): array {
+	$urls = [
+		(string) site_pulse_get_setting( 'header_logo_url', '' ),
+		(string) site_pulse_get_setting( 'login_logo_url', '' ),
+		site_pulse_default_logo(),
+	];
+	foreach ( [ 'logo.png', 'logo.webp', 'logo.jpg' ] as $f ) {
+		if ( is_file( WP_CONTENT_DIR . '/uploads/' . $f ) ) $urls[] = content_url( '/uploads/' . $f );
+	}
+	return array_values( array_unique( array_filter( $urls ) ) );
+}
+
+/** The first candidate logo we can actually read as a raster image: [ 'bytes' => …, 'url' => … ] or []. */
+function site_pulse_logo_bytes(): array {
+	$up = wp_upload_dir();
+	$maps = [
+		[ (string) ( $up['baseurl'] ?? '' ), (string) ( $up['basedir'] ?? '' ) ],
+		[ content_url(), WP_CONTENT_DIR ],
+		[ home_url(), untrailingslashit( ABSPATH ) ],
+	];
+	foreach ( site_pulse_logo_source_candidates() as $url ) {
+		if ( preg_match( '/\.svgz?(\?|$)/i', $url ) ) continue;   // vision can't read SVG; try the next one
+		$bytes = '';
+		$bare  = preg_replace( '#^https?:#i', '', $url );
+		foreach ( $maps as [ $base, $dir ] ) {
+			$b = preg_replace( '#^https?:#i', '', $base );
+			if ( $b === '' || $dir === '' || stripos( $bare, $b ) !== 0 ) continue;
+			$path = $dir . '/' . ltrim( strtok( substr( $bare, strlen( $b ) ), '?' ), '/' );
+			if ( is_file( $path ) && filesize( $path ) < 8 * MB_IN_BYTES ) { $bytes = (string) file_get_contents( $path ); break; }
+		}
+		if ( $bytes === '' ) {
+			$r = wp_remote_get( $url, [ 'timeout' => 10 ] );
+			if ( ! is_wp_error( $r ) && 200 === (int) wp_remote_retrieve_response_code( $r ) ) $bytes = (string) wp_remote_retrieve_body( $r );
+		}
+		if ( $bytes !== '' && site_pulse_image_mime( $bytes ) !== '' ) return [ 'bytes' => $bytes, 'url' => $url ];
+	}
+	return [];
+}
+
+/** png / jpeg / gif / webp from the file's magic bytes ('' for anything else). */
+function site_pulse_image_mime( string $bytes ): string {
+	if ( strncmp( $bytes, "\x89PNG", 4 ) === 0 ) return 'image/png';
+	if ( strncmp( $bytes, "\xFF\xD8\xFF", 3 ) === 0 ) return 'image/jpeg';
+	if ( strncmp( $bytes, 'GIF8', 4 ) === 0 ) return 'image/gif';
+	if ( strncmp( $bytes, 'RIFF', 4 ) === 0 && substr( $bytes, 8, 4 ) === 'WEBP' ) return 'image/webp';
+	return '';
+}
+
+/**
+ * The logo ready for the model, plus its measured palette.
+ * Returns [ 'b64', 'type', 'palette' => [ [ 'hex', 'pct' ], … ] ]. With GD: scaled to 800px, transparent
+ * areas filled with flat mid-gray (#808080, which the prompt names as not-a-logo-color) so white
+ * lettering on a transparent PNG stays visible, and the opaque pixels bucketed into a palette with
+ * near-identical shades merged. Without GD (or a format GD can't open) the file goes as-is, no palette.
+ */
+function site_pulse_logo_prepare( string $bytes ): array {
+	$raw = [ 'b64' => base64_encode( $bytes ), 'type' => site_pulse_image_mime( $bytes ), 'palette' => [] ];
+	if ( ! function_exists( 'imagecreatefromstring' ) ) return $raw;
+	$src = @imagecreatefromstring( $bytes );
+	if ( ! $src ) return $raw;
+	$w = imagesx( $src ); $h = imagesy( $src );
+	if ( $w < 1 || $h < 1 ) return $raw;
+
+	// Palette: sample a ≤160px copy, skip mostly-transparent pixels, bucket at 16 levels a channel.
+	$k  = min( 1, 160 / max( $w, $h ) );
+	$sw = max( 1, (int) round( $w * $k ) ); $sh = max( 1, (int) round( $h * $k ) );
+	$sm = imagecreatetruecolor( $sw, $sh );
+	imagealphablending( $sm, false ); imagesavealpha( $sm, true );
+	imagefill( $sm, 0, 0, imagecolorallocatealpha( $sm, 0, 0, 0, 127 ) );
+	imagecopyresampled( $sm, $src, 0, 0, 0, 0, $sw, $sh, $w, $h );
+	$buckets = []; $total = 0;
+	for ( $y = 0; $y < $sh; $y++ ) for ( $x = 0; $x < $sw; $x++ ) {
+		$c = imagecolorat( $sm, $x, $y );
+		if ( ( ( $c >> 24 ) & 0x7F ) > 64 ) continue;
+		$r = ( $c >> 16 ) & 0xFF; $g = ( $c >> 8 ) & 0xFF; $b = $c & 0xFF;
+		$key = ( $r >> 4 ) << 8 | ( $g >> 4 ) << 4 | ( $b >> 4 );
+		if ( ! isset( $buckets[ $key ] ) ) $buckets[ $key ] = [ 0, 0, 0, 0 ];
+		$buckets[ $key ][0] += $r; $buckets[ $key ][1] += $g; $buckets[ $key ][2] += $b; $buckets[ $key ][3]++;
+		$total++;
+	}
+	imagedestroy( $sm );
+	usort( $buckets, static fn( $a, $b ) => $b[3] <=> $a[3] );
+	$lab = static function ( string $hex ): array { [ $L, $C, $H ] = site_pulse_hex_to_oklch( $hex ); return [ $L, $C * cos( $H ), $C * sin( $H ) ]; };
+	$merged = [];
+	foreach ( $buckets as $bk ) {
+		$hex = site_pulse_rgb_to_hex( (int) round( $bk[0] / $bk[3] ), (int) round( $bk[1] / $bk[3] ), (int) round( $bk[2] / $bk[3] ) );
+		$o   = $lab( $hex );
+		foreach ( $merged as $i => $m ) {
+			if ( sqrt( ( $m['lab'][0] - $o[0] ) ** 2 + ( $m['lab'][1] - $o[1] ) ** 2 + ( $m['lab'][2] - $o[2] ) ** 2 ) < 0.04 ) { $merged[ $i ]['n'] += $bk[3]; continue 2; }
+		}
+		if ( count( $merged ) < 40 ) $merged[] = [ 'hex' => $hex, 'lab' => $o, 'n' => $bk[3] ];
+	}
+	usort( $merged, static fn( $a, $b ) => $b['n'] <=> $a['n'] );
+	foreach ( $merged as $m ) {
+		$pct = $total ? round( $m['n'] * 100 / $total, 1 ) : 0;
+		if ( $pct < 0.5 || count( $raw['palette'] ) >= 12 ) break;
+		$raw['palette'][] = [ 'hex' => $m['hex'], 'pct' => $pct ];
+	}
+
+	// The image itself: ≤800px, flattened onto mid-gray, as PNG.
+	$k  = min( 1, 800 / max( $w, $h ) );
+	$ow = max( 1, (int) round( $w * $k ) ); $oh = max( 1, (int) round( $h * $k ) );
+	$out = imagecreatetruecolor( $ow, $oh );
+	imagefill( $out, 0, 0, imagecolorallocate( $out, 128, 128, 128 ) );
+	imagealphablending( $out, true );
+	imagecopyresampled( $out, $src, 0, 0, 0, 0, $ow, $oh, $w, $h );
+	imagedestroy( $src );
+	ob_start(); imagepng( $out ); $png = (string) ob_get_clean();
+	imagedestroy( $out );
+	if ( $png !== '' ) { $raw['b64'] = base64_encode( $png ); $raw['type'] = 'image/png'; }
+	return $raw;
+}
+
+/**
+ * Ask Claude for the logo's scheme colors. Returns [ 'colors' => [brand, accent?, canvas?], 'note' ]
+ * or [ 'error' => … ]. Cached against the logo bytes unless $force.
+ */
+function site_pulse_logo_colors( bool $force = false ): array {
+	$logo = site_pulse_logo_bytes();
+	if ( ! $logo ) return [ 'error' => 'We couldn’t find a logo to read (a PNG, JPG or WEBP). Enter your colors below instead.' ];
+	$hash  = md5( 'v2|' . $logo['bytes'] );
+	$cache = json_decode( (string) site_pulse_get_setting( 'color_logo_ai', '' ), true );
+	if ( ! $force && is_array( $cache ) && ( $cache['hash'] ?? '' ) === $hash && ! empty( $cache['colors'] ) ) {
+		return [ 'colors' => $cache['colors'], 'note' => (string) ( $cache['note'] ?? '' ), 'cached' => true ];
+	}
+
+	$img  = site_pulse_logo_prepare( $logo['bytes'] );
+	$list = '';
+	foreach ( $img['palette'] as $p ) $list .= "\n{$p['hex']}  ({$p['pct']}% of the logo)";
+
+	$system = 'You are a brand designer choosing a business web app\'s color scheme from the company logo. Reply with JSON only.';
+	$prompt = "This is the logo for " . ( function_exists( 'bp_business_name' ) ? bp_business_name() : get_bloginfo( 'name' ) ) . ".\n"
+		. "Any transparent background has been filled with flat mid-gray #808080: that gray is NOT a logo color.\n"
+		. ( $list !== '' ? "\nThese are the logo's exact measured colors, most-used first:{$list}\n\nPick from this list (copy the hex exactly). Ignore the background, blended edge pixels between two colors, shadows and gradient highlights.\n" : "\nRead the colors carefully; ignore the background, blended edges, shadows and gradient highlights.\n" )
+		. "\nChoose the app's three colors:\n"
+		. "- brand: the sidebar and main buttons, with WHITE text on it, so it must be dark enough for white text to read (WCAG 4.5:1). Use the color that most says \"this company\" and can carry white text. If the signature color is bright (yellow, orange, lime, light blue), it belongs in accent, and the logo's dark color (black, navy, charcoal, dark green…) takes brand.\n"
+		. "- accent: the highlighted menu item on that sidebar and secondary buttons. A real color (red, gold, orange, green, light blue…), clearly different from the brand. Gray, silver, black and white are NEVER the accent when the logo has any other real color. null only if the logo truly has one real color.\n"
+		. "- canvas: the logo color the page background should be a very pale tint of. Usually the logo's gray, silver, cream or tan; otherwise its softest remaining color. Give that color as it appears in the logo, even if it's a mid or dark gray: the app lightens it into a pale page tint itself. null only if the logo has no third color worth echoing (plain white doesn't count).\n"
+		. "Don't lighten or darken any color: the app fine-tunes contrast itself. Pick the truest logo colors.\n\n"
+		. 'Reply exactly: {"brand":"#rrggbb","accent":"#rrggbb" or null,"canvas":"#rrggbb" or null,"note":"one short, plain sentence for the business owner naming the logo colors you used and why"}';
+
+	$reply = site_pulse_call_claude_vision( $img['b64'], $img['type'], $prompt, $system, [ 'max_tokens' => 300, 'timeout' => 40 ], $debug );
+	if ( $reply === null ) return [ 'error' => 'The logo reader is unavailable right now (' . ( $debug ?: 'no reply' ) . '). Enter your colors below instead.' ];
+	$data = preg_match( '/\{.*\}/s', $reply, $m ) ? json_decode( $m[0], true ) : null;
+	$brand = is_array( $data ) ? site_pulse_sanitize_hex( (string) ( $data['brand'] ?? '' ) ) : '';
+	if ( $brand === '' ) return [ 'error' => 'Couldn’t read colors from your logo. Enter them below instead.' ];
+
+	// Snap a near-miss onto the measured color it meant (a model rounding a hex), never a distant one.
+	$snap = static function ( string $hex ) use ( $img ): string {
+		if ( $hex === '' || ! $img['palette'] ) return $hex;
+		[ $L, $C, $H ] = site_pulse_hex_to_oklch( $hex );
+		$best = $hex; $bd = 0.06;
+		foreach ( $img['palette'] as $p ) {
+			[ $l, $c, $h ] = site_pulse_hex_to_oklch( $p['hex'] );
+			$d = sqrt( ( $L - $l ) ** 2 + ( $C * cos( $H ) - $c * cos( $h ) ) ** 2 + ( $C * sin( $H ) - $c * sin( $h ) ) ** 2 );
+			if ( $d < $bd ) { $bd = $d; $best = $p['hex']; }
+		}
+		return $best;
+	};
+	$brand  = $snap( $brand );
+	$accent = $snap( site_pulse_sanitize_hex( (string) ( $data['accent'] ?? '' ) ) );
+	if ( $accent === $brand ) $accent = '';
+	$canvas = site_pulse_sanitize_hex( (string) ( $data['canvas'] ?? '' ) );
+	if ( $canvas !== '' ) {
+		// The page tint is the chosen logo color (often a mid gray) LIFTED to a pale tint: its hue, a
+		// whisper of its saturation. That lands inside the matcher's page-tint window (L .92–.985,
+		// C ≤ .06) and outside its accent role (L ≥ .90, C < .05), so it's kept as the tint, as-is.
+		$o      = site_pulse_oklch_deg( $snap( $canvas ) );
+		$canvas = site_pulse_oklch_fit_hex( [ 'L' => max( $o['L'], 0.965 ), 'C' => min( $o['C'], 0.025 ), 'H' => $o['H'] ] );
+		$c2     = site_pulse_oklch_deg( $canvas );
+		if ( $c2['L'] > 0.985 ) $canvas = site_pulse_oklch_fit_hex( [ 'L' => 0.965 ] + $c2 );   // near-white → a real tint
+	}
+	// Slot order is the role order: [brand, accent, tint]. With no accent the tint sits in slot 2,
+	// which the matcher still reads as a tint (it's pale and nearly gray, so never an accent).
+	$colors = array_values( array_filter( [ $brand, $accent, $canvas ] ) );
+
+	$note = sanitize_text_field( (string) ( $data['note'] ?? '' ) );
+	site_pulse_set_setting( 'color_logo_ai', wp_json_encode( [ 'hash' => $hash, 'colors' => $colors, 'note' => $note ] ) );
+	return [ 'colors' => $colors, 'note' => $note, 'cached' => false ];
+}
+
+add_action( 'wp_ajax_site_pulse_admin_logo_colors', 'site_pulse_ajax_admin_logo_colors' );
+function site_pulse_ajax_admin_logo_colors(): void {
+	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
+	if ( ! site_pulse_admin_check( 'manage_settings' ) ) return;
+	$r = site_pulse_logo_colors( ( $_POST['force'] ?? '' ) === '1' );
+	if ( isset( $r['error'] ) ) wp_send_json_error( [ 'message' => $r['error'] ] );
+	wp_send_json_success( $r );
+}
+
 add_action( 'wp_ajax_site_pulse_admin_get_color_scheme', 'site_pulse_ajax_admin_get_color_scheme' );
 function site_pulse_ajax_admin_get_color_scheme(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
@@ -7790,6 +8151,8 @@ function site_pulse_ajax_admin_get_color_scheme(): void {
 		'preset'         => (string) site_pulse_get_setting( 'color_preset', '' ),
 		'presets'        => $presets,
 		'anchors'        => (object) site_pulse_color_anchors(),
+		'ordered'        => site_pulse_get_setting( 'color_brand_ordered', '' ) === '1',
+		'has_logo'       => site_pulse_logo_source_candidates() !== [],
 		'alert_keywords' => (string) site_pulse_get_setting( 'dashboard_alert_keywords', '' ),
 		'news_enabled'   => (string) site_pulse_get_setting( 'dashboard_news_enabled', '1' ),
 		'app_icon'       => site_pulse_pwa_icon_setting_url(),
@@ -7803,7 +8166,7 @@ function site_pulse_ajax_admin_preview_color_scheme(): void {
 	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
 	if ( ! site_pulse_admin_check( 'manage_settings' ) ) return;
 
-	$anchors = site_pulse_color_anchors_for( sanitize_key( $_POST['preset'] ?? '' ), site_pulse_posted_brand_colors() );
+	$anchors = site_pulse_color_anchors_for( sanitize_key( $_POST['preset'] ?? '' ), site_pulse_posted_brand_colors(), ( $_POST['ordered'] ?? '' ) === '1' );
 	if ( ! $anchors ) wp_send_json_error( [ 'message' => 'Pick a preset or enter at least one company color.' ] );
 	wp_send_json_success( [ 'anchors' => $anchors, 'vars' => site_pulse_build_color_scheme( $anchors ) ] );
 }
@@ -7820,6 +8183,7 @@ function site_pulse_ajax_admin_save_color_scheme(): void {
 
 	site_pulse_set_setting( 'color_preset', $slug );
 	site_pulse_set_setting( 'color_brand', wp_json_encode( $brand ) );
+	site_pulse_set_setting( 'color_brand_ordered', ( $_POST['ordered'] ?? '' ) === '1' ? '1' : '0' );
 	global $wpdb;   // retired: the AI-generated map and the per-element overrides
 	foreach ( [ 'color_vars', 'color_overrides', 'color_mood' ] as $k ) $wpdb->delete( site_pulse_table( 'config' ), [ 'config_key' => $k ] );
 
@@ -7833,7 +8197,7 @@ function site_pulse_ajax_admin_reset_color_scheme(): void {
 
 	global $wpdb;
 	$t = site_pulse_table( 'config' );
-	$keys = [ 'color_preset', 'color_brand', 'color_vars', 'color_overrides', 'color_mood',
+	$keys = [ 'color_preset', 'color_brand', 'color_brand_ordered', 'color_vars', 'color_overrides', 'color_mood',
 		'color_primary', 'color_sidebar', 'color_bg', 'color_text', 'color_success', 'color_warning', 'color_danger' ];   // last row: pre-engine per-role keys
 	foreach ( $keys as $k ) $wpdb->delete( $t, [ 'config_key' => $k ] );
 	wp_send_json_success( [ 'message' => 'Colors reset to defaults.' ] );

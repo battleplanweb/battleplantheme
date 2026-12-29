@@ -1,6 +1,8 @@
 <?php
 require_once get_template_directory() . '/prompts/prompts-jobsite-geo.php';
 
+if ( is_file( __DIR__ . '/includes-geo-review.php' ) ) require_once __DIR__ . '/includes-geo-review.php';
+
 /* Battle Plan Web Design Jobsite GEO */
 
 /*--------------------------------------------------------------
@@ -1382,6 +1384,7 @@ function battleplan_handle_jobsite_geo_image_upload($file) {
 add_action('save_post_jobsite_geo', 'bp_cleanup_empty_service_tags');
 add_action('deleted_post', 'bp_cleanup_empty_service_tags');
 function bp_cleanup_empty_service_tags() {
+    $protected = class_exists('BP_Geo_Review',false) ? BP_Geo_Review::protectedTerms() : [];
 	foreach (['jobsite_geo-services', 'jobsite_geo-service-types'] as $taxonomy) {
 		$terms = get_terms(['taxonomy' => $taxonomy, 'hide_empty' => false]);
 		if (is_wp_error($terms) || empty($terms)) continue;
@@ -1393,7 +1396,7 @@ function bp_cleanup_empty_service_tags() {
 				'fields'         => 'ids',
 				'posts_per_page' => 1,
 			]);
-			if (empty($count)) wp_delete_term($term->term_id, $taxonomy);
+			if (empty($count) && empty($protected[$taxonomy][$term->term_id])) wp_delete_term($term->term_id, $taxonomy);
 		}
 	}
 }
@@ -1408,6 +1411,11 @@ function bp_geo_sync_services_from_types( $post_id ) {
 
 	if ( is_wp_error($type_slugs) || is_wp_error($area_slugs) || empty($type_slugs) || empty($area_slugs) ) return;
 
+    if (class_exists('BP_Geo_Review',false)) {
+        foreach ($type_slugs as $type) foreach ($area_slugs as $area) {
+            if (!BP_Geo_Review::guard($post_id,$type,$area)) return false;
+        }
+    }
 	$service_slugs = [];
 	foreach ( $type_slugs as $type ) {
 		foreach ( $area_slugs as $area ) {
@@ -1419,7 +1427,8 @@ function bp_geo_sync_services_from_types( $post_id ) {
 		}
 	}
 
-	wp_set_post_terms( $post_id, $service_slugs, 'jobsite_geo-services', false );
+	$assigned = wp_set_post_terms( $post_id, $service_slugs, 'jobsite_geo-services', false );
+    if (!is_wp_error($assigned) && class_exists('BP_Geo_Review',false)) BP_Geo_Review::clearHold($post_id,$service_slugs);
 }
 
 // Rebuild services when service-types or service-areas are changed on a manual save
@@ -3007,7 +3016,13 @@ add_action('wp_ajax_bp_geo_update_service_type', function() {
 	$type_slug = sanitize_title($_POST['term_slug'] ?? '');
 	if (!$post_id || !$type_slug) wp_send_json_error('Invalid data.');
 
-	if (!term_exists($type_slug, 'jobsite_geo-service-types')) wp_insert_term($type_slug, 'jobsite_geo-service-types');
+	if (get_post_type($post_id)!=='jobsite_geo'||!current_user_can('edit_post',$post_id)) wp_send_json_error('Access denied.');
+    if(class_exists('BP_Geo_Review',false)){
+        $peers=wp_get_post_terms($post_id,'jobsite_geo-service-areas',['fields'=>'slugs']);
+        if(is_wp_error($peers))wp_send_json_error('Unable to check service terms.');
+        foreach($peers as $peer)if(!BP_Geo_Review::guard($post_id,$type_slug,$peer))wp_send_json_error('Possible location error. Ask the administrator to review Tools > Jobsite GEO review.');
+    }
+    if (!term_exists($type_slug, 'jobsite_geo-service-types')) wp_insert_term($type_slug, 'jobsite_geo-service-types');
 	wp_set_post_terms($post_id, [$type_slug], 'jobsite_geo-service-types', false);
 	bp_geo_sync_services_from_types($post_id);
 
@@ -3023,7 +3038,13 @@ add_action('wp_ajax_bp_geo_update_service_area', function() {
 	$area_slug = sanitize_title($_POST['term_slug'] ?? '');
 	if (!$post_id || !$area_slug) wp_send_json_error('Invalid data.');
 
-	if (!term_exists($area_slug, 'jobsite_geo-service-areas')) wp_insert_term($area_slug, 'jobsite_geo-service-areas');
+	if (get_post_type($post_id)!=='jobsite_geo'||!current_user_can('edit_post',$post_id)) wp_send_json_error('Access denied.');
+    if(class_exists('BP_Geo_Review',false)){
+        $peers=wp_get_post_terms($post_id,'jobsite_geo-service-types',['fields'=>'slugs']);
+        if(is_wp_error($peers))wp_send_json_error('Unable to check service terms.');
+        foreach($peers as $peer)if(!BP_Geo_Review::guard($post_id,$peer,$area_slug))wp_send_json_error('Possible location error. Ask the administrator to review Tools > Jobsite GEO review.');
+    }
+    if (!term_exists($area_slug, 'jobsite_geo-service-areas')) wp_insert_term($area_slug, 'jobsite_geo-service-areas');
 	wp_set_post_terms($post_id, [$area_slug], 'jobsite_geo-service-areas', false);
 	bp_geo_sync_services_from_types($post_id);
 
@@ -3896,7 +3917,9 @@ function bp_geo_assign_taxonomy_term( $post_id, $base_service, $city, $state, $e
 	// back out (used by keyword rankings); archive pages read the terms directly.
 	$target_slug = "{$base_service}--{$city_slug}-{$state_abbr}";
 
-	// Assign service-type term (service only, no location)
+	if (class_exists('BP_Geo_Review',false) && !BP_Geo_Review::guard($post_id,$base_service,$city_slug.'-'.$state_abbr)) return '';
+
+    // Assign service-type term (service only, no location)
 	if ( ! term_exists( $base_service, 'jobsite_geo-service-types' ) ) {
 		wp_insert_term( $base_service, 'jobsite_geo-service-types' );
 	}
@@ -3906,7 +3929,8 @@ function bp_geo_assign_taxonomy_term( $post_id, $base_service, $city, $state, $e
 	if ( ! term_exists( $target_slug, BP_GEO_TAXONOMY ) ) {
 		wp_insert_term( $target_slug, BP_GEO_TAXONOMY );
 	}
-	wp_set_post_terms( $post_id, [ $target_slug ], BP_GEO_TAXONOMY, false );
+	$assigned = wp_set_post_terms( $post_id, [ $target_slug ], BP_GEO_TAXONOMY, false );
+    if (!is_wp_error($assigned) && class_exists('BP_Geo_Review',false)) BP_Geo_Review::clearHold($post_id,[$target_slug]);
 
 	error_log( "bp_geo_assign_taxonomy_term: post={$post_id} slug={$target_slug}" );
 

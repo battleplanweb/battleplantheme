@@ -38,6 +38,18 @@ function battleplan_clear_wpe_cache_ajax() {
 	if ( ! current_user_can( 'manage_options' ) ) wp_die( 'Unauthorized', 403 );
 	check_ajax_referer( 'bp_clear_wpe_cache' );
 
+	$out     = bp_clear_site_cache();
+	$payload = array( 'message' => implode( ' · ', $out['results'] ) );
+	if ( $out['failed'] ) wp_send_json_error( $payload );
+	wp_send_json_success( $payload );
+}
+
+/**
+ * The whole cache clear: OPcache, site-options sync, WP Engine, Cloudflare, compiled CSS.
+ * Shared by the admin footer's Clear Cache button and Site Pulse → Site Defaults →
+ * Clear Website Cache. Returns [ 'results' => string[], 'failed' => bool ].
+ */
+function bp_clear_site_cache(): array {
 	$results = array();
 	$failed  = false;
 
@@ -153,9 +165,7 @@ function battleplan_clear_wpe_cache_ajax() {
 
 	// Report honestly. This used to always return success, so a silently skipped Cloudflare purge
 	// looked identical to a clean run and the button stayed green for months while doing half a job.
-	$payload = array( 'message' => implode( ' · ', $results ) );
-	if ( $failed ) wp_send_json_error( $payload );
-	wp_send_json_success( $payload );
+	return array( 'results' => $results, 'failed' => $failed );
 }
 
 // Every .php file under a theme, skipping vendor/ and node_modules/ — the OPcache invalidation

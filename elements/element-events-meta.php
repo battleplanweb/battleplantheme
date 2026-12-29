@@ -9,26 +9,22 @@
 	$blocks = function_exists('bp_event_date_blocks') ? bp_event_date_blocks(get_the_ID()) : array();
 	$currentYear = date('Y');
 
-	// Format one date range, abbreviating within the current year (e.g. "June 10th - 12th"
-	// when same month, "June 10th" when single-day, "June 10th, 2027" when a future year).
+	// Format one date or range. The year shows once, and only when it isn't this year:
+	// "June 10th", "June 10th, 2027", "June 10-12", "May 13-16, 2027", "April 29 - May 2, 2027".
 	$fmtRange = function( $sRaw, $eRaw ) use ( $currentYear ) {
 		$sT = strtotime( (string) $sRaw );
 		if ( ! $sT ) return '';
-		$startMonth = date('F', $sT);
 		$startYear  = date('Y', $sT);
 		$start = ( $startYear == $currentYear ) ? date('F jS', $sT) : date('F jS, Y', $sT);
 
 		$eT = $eRaw ? strtotime( (string) $eRaw ) : false;
 		if ( ! $eT || date('Y-m-d', $eT) === date('Y-m-d', $sT) ) return $start;
 
-		$endMonth = date('F', $eT);
-		$endYear  = date('Y', $eT);
-		if ( $endYear == $currentYear ) {
-			$end = ( $endMonth == $startMonth && $endYear == $startYear ) ? date('jS', $eT) : date('F jS', $eT);
-		} else {
-			$end = date('F jS, Y', $eT);
-		}
-		return $start . ' - ' . $end;
+		$endYear = date('Y', $eT);
+		$year    = $endYear == $currentYear && $startYear == $endYear ? '' : ', ' . $endYear;
+		if ( $startYear != $endYear ) return date('F j, Y', $sT) . ' - ' . date('F j', $eT) . $year;
+		if ( date('F', $sT) === date('F', $eT) ) return date('F j', $sT) . '-' . date('j', $eT) . $year;
+		return date('F j', $sT) . ' - ' . date('F j', $eT) . $year;
 	};
 
 	$fmtTime = function( $t ) {
@@ -94,7 +90,7 @@
 		elseif ( $blocks ) :
 			// Format each block's date range + (current events only) its time string.
 			$rows = array();
-			foreach ( $blocks as $b ) :
+			foreach ( function_exists('bp_event_merge_days') ? bp_event_merge_days( $blocks ) : $blocks as $b ) :
 				$range = $fmtRange( $b['s_date'] ?? '', $b['e_date'] ?? '' );
 				if ( ! $range ) continue;
 				$st = $currentEvent ? $fmtTime( $b['s_time'] ?? '' ) : '';

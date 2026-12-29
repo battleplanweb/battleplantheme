@@ -22,9 +22,10 @@ calendar, the archive, the event page and the auto-expire all keep reading
 the event's own date fields exactly as before. Unlinked events keep their
 own dates.
 
-Duplicate (next run of a class): sp_events_duplicate() copies the event AND
-its booking (sp_book_duplicate_service — settings only, no dates) and links
-the two, so each run has its own sign-ups.
+Duplicate copies ONE thing, and only in the editor: it opens a new, unsaved form
+filled in from the original, and nothing exists until Save. A booking's copy has
+no event, an event's copy has no booking. (It used to save a linked pair per
+click, which filled clients' lists with "(copy)" items they never asked for.)
 
 (Before 2026-11-20 an event owned a HIDDEN service whose sessions were made
 from the event's dates. Those services are now ordinary visible bookings,
@@ -36,7 +37,6 @@ from events that had booking switched off.)
 ----------------------------------------------------------------
 # Readiness & the link
 # Dates: booking → event
-# Duplicating a booking
 # Hooks
 # wp-admin field
 # Read helpers (editor + calendar)
@@ -73,6 +73,14 @@ function sp_book_service_event( array $service ): int {
 }
 
 /**
+ * Can another event take this event's booking? Yes while it's an unpublished draft: an unfinished or
+ * leftover copy must never lock a booking away. No once it's live, or finished (drafted by its expiry).
+ */
+function sp_book_event_gives_way( int $event_id ): bool {
+	return get_post_status( $event_id ) === 'draft' && ! has_term( 'expired', 'event-tags', $event_id );
+}
+
+/**
  * Bookings an event can link to: every session-type booking, each saying which event (if any) it's
  * already linked to. Only session bookings have dates to put on a calendar.
  */
@@ -88,26 +96,27 @@ function sp_book_linkable_services(): array {
 	}
 	return array_map( static function ( $s ) use ( $upcoming ) {
 		$eid   = sp_book_service_event( $s );
-		$price = sp_book_service_price_cents( $s );
+		$price = sp_book_price_from( $s );
 		return [
 			'id'          => (int) $s['id'],
 			'name'        => (string) $s['name'],
 			'status'      => (string) $s['status'],
 			'upcoming'    => $upcoming[ (int) $s['id'] ] ?? 0,
-			'price'       => $price && $s['requires_payment'] !== 'none' ? '$' . number_format( $price / 100, 2 ) : 'Free',
+			'price'       => $price && $s['requires_payment'] !== 'none' ? ( sp_book_options( $s ) ? 'From ' : '' ) . '$' . number_format( $price / 100, 2 ) : 'Free',
 			'series'      => sp_book_service_opts( $s )['series'],
 			// What the event editor fills in when it's linked (the description stays editable there).
 			'description' => (string) $s['description'],
 			'capacity'    => (int) $s['capacity'],
 			'event_id'    => $eid,
 			'event_title' => $eid ? html_entity_decode( get_the_title( $eid ), ENT_QUOTES ) : '',
+			'event_draft' => $eid && sp_book_event_gives_way( $eid ),   // picking it moves it off that draft
 		];
 	}, $rows );
 }
 
 /**
  * Link an event to a booking (0 = unlink). One booking per event, one event per booking — a booking
- * already linked to ANOTHER live event is refused. Returns true or a WP_Error.
+ * already linked to ANOTHER event is refused, unless that one is only a draft: then the booking moves. Returns true or a WP_Error.
  */
 function sp_book_event_link( int $event_id, int $service_id ) {
 	if ( ! sp_book_events_ready() || get_post_type( $event_id ) !== 'events' ) return true;
@@ -117,7 +126,10 @@ function sp_book_event_link( int $event_id, int $service_id ) {
 		$svc = sp_book_get_service( $service_id );
 		if ( ! $svc || $svc['mode'] !== 'session' ) return new WP_Error( 'sp_book_link', 'That booking no longer exists, or it isn\'t a class / session booking.' );
 		$other = sp_book_service_event( $svc );
-		if ( $other && $other !== $event_id ) {
+		if ( $other && $other !== $event_id && sp_book_event_gives_way( $other ) ) {
+			delete_post_meta( $other, '_bp_book_service_id' );
+			delete_post_meta( $other, 'book_service' );
+		} elseif ( $other && $other !== $event_id ) {
 			return new WP_Error( 'sp_book_link', sprintf( '"%s" is already linked to the event "%s". A booking can be linked to one event.', $svc['name'], html_entity_decode( get_the_title( $other ), ENT_QUOTES ) ) );
 		}
 	}
@@ -208,44 +220,6 @@ function sp_book_events_roll(): void {
 		'meta_query' => [ [ 'key' => '_bp_book_service_id', 'compare' => 'EXISTS' ] ],
 	] );
 	foreach ( $ids as $id ) sp_book_event_pull_dates( (int) $id );
-}
-
-
-/*--------------------------------------------------------------
-# Duplicating a booking
---------------------------------------------------------------*/
-
-/**
- * Copy a booking's SETTINGS (price, seats, wording, series, who delivers it) into a new booking —
- * no dates and no sign-ups, and not linked to any event. Returns the new id or 0.
- */
-function sp_book_duplicate_service( int $service_id, string $name = '' ): int {
-	global $wpdb;
-	$svc = sp_book_get_service( $service_id );
-	if ( ! $svc ) return 0;
-	$row = $svc;
-	unset( $row['id'] );
-	$now  = sp_book_now();
-	$name = $name !== '' ? $name : $svc['name'] . ' (copy)';
-	$row['name']       = mb_substr( $name, 0, 150 );
-	$row['slug']       = sp_book_unique_slug( $row['name'], 0 );
-	$row['created_at'] = $now;
-	$row['updated_at'] = $now;
-	$meta = json_decode( (string) ( $svc['meta'] ?? '' ), true );
-	$meta = is_array( $meta ) ? $meta : [];
-	unset( $meta['event_id'] );
-	$row['meta'] = wp_json_encode( $meta );
-	// Only real columns — sp_book_get_service() may add computed keys.
-	$cols = $wpdb->get_col( "SHOW COLUMNS FROM " . sp_book_table( 'services' ) );
-	$row  = array_intersect_key( $row, array_flip( $cols ) );
-	if ( ! $wpdb->insert( sp_book_table( 'services' ), $row ) ) return 0;
-	$new = (int) $wpdb->insert_id;
-
-	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT resource_id, display_order FROM " . sp_book_table( 'service_resources' ) . " WHERE service_id = %d", $service_id ), ARRAY_A ) ?: [] as $l ) {
-		$wpdb->insert( sp_book_table( 'service_resources' ), [ 'service_id' => $new, 'resource_id' => (int) $l['resource_id'], 'display_order' => (int) $l['display_order'] ] );
-	}
-	sp_book_cache_bust();
-	return $new;
 }
 
 
@@ -349,9 +323,10 @@ function sp_book_event_acf_fields(): void {
 add_filter( 'acf/load_field/key=field_bp_book_service', 'sp_book_event_acf_choices' );
 function sp_book_event_acf_choices( $field ) {
 	$choices = [ '' => '— None —' ];
+	$here    = (int) ( $_GET['post'] ?? $_POST['post_ID'] ?? get_the_ID() );
 	foreach ( sp_book_linkable_services() as $s ) {
-		$choices[ $s['id'] ] = $s['name'] . ' (' . $s['price'] . ( $s['status'] !== 'active' ? ', inactive' : '' ) . ')'
-			. ( $s['event_title'] !== '' ? ' — linked to "' . $s['event_title'] . '"' : '' );
+		if ( $s['event_id'] && $s['event_id'] !== $here && ! $s['event_draft'] ) continue;   // on another event: can't be picked, so not listed
+		$choices[ $s['id'] ] = $s['name'] . ' (' . $s['price'] . ( $s['status'] !== 'active' ? ', inactive' : '' ) . ')';
 	}
 	$field['choices'] = $choices;
 	return $field;

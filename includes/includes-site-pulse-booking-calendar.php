@@ -113,6 +113,7 @@ function sp_book_shape( array $row, array $resources, array $services ): array {
 			trim( (string) $row['state'] . ' ' . (string) $row['zip'] ),
 		] ) ) ),
 		'party_size'  => (int) $row['party_size'],
+		'option'      => (string) ( $row['option_label'] ?? '' ) !== '' ? sp_book_option_qty_label( $row ) : '',
 		'price_cents' => (int) $row['price_cents'],
 		'notes'       => (string) $row['notes'],
 		'staff_notes' => (string) $row['staff_notes'],
@@ -379,6 +380,18 @@ function sp_book_ajax_slots(): void {
 	$slots       = sp_book_slots_for_date( $service_id, $date, $resource_id, true, $dest );
 	$resources   = sp_book_resource_names();
 
+	// A class or event with price options: what can be booked on each date (a series: across all of them).
+	$opt_choices = static function ( int $session_id, int $left ) use ( $service ): array {
+		if ( ! $session_id || ! sp_book_options( $service ) ) return [];
+		$sessions = [ [ 'id' => $session_id ] ];
+		if ( sp_book_service_opts( $service )['series'] ) {
+			$st       = sp_book_series_state( $service );
+			$sessions = $st['sessions'];
+			$left     = $st['left'];
+		}
+		return sp_book_option_public( sp_book_option_choices( $service, $sessions, $left ) );
+	};
+
 	$out = [];
 	foreach ( $slots as $slot ) {
 		// A window is sold as a RANGE with the client's own label; an exact service is sold as a
@@ -399,6 +412,7 @@ function sp_book_ajax_slots(): void {
 			'resource'    => $resources[ (int) $slot['resource_id'] ]['name'] ?? '',
 			'seats_left'  => (int) ( $slot['seats_left'] ?? 1 ),
 			'session_id'  => (int) ( $slot['session_id'] ?? 0 ),
+			'options'     => $opt_choices( (int) ( $slot['session_id'] ?? 0 ), (int) ( $slot['seats_left'] ?? 1 ) ),
 			// Set only when the service dispatches by proximity: how far out of the way this
 			// job is for whoever would take it, and what the client's policy does about it.
 			'out_of_area' => (int) ( $slot['out_of_area'] ?? 0 ),
@@ -437,6 +451,11 @@ function sp_book_ajax_create(): void {
 	// geocode again and the row is stored with its coordinates.
 	$dest_pt = sp_book_dest_from_request();
 
+	// A class or event with price options: staff pick one too, which sets its seats and price.
+	$svc        = sp_book_get_service( (int) ( $_POST['service_id'] ?? 0 ) );
+	$option_key = $svc && sp_book_options( $svc ) ? sp_book_post( 'option' ) : '';
+	if ( $svc && sp_book_options( $svc ) && $option_key === '' ) wp_send_json_error( [ 'message' => 'Choose a price option.' ] );
+
 	$result = sp_book_claim( [
 		'service_id'     => (int) ( $_POST['service_id'] ?? 0 ),
 		'resource_id'    => (int) ( $_POST['resource_id'] ?? 0 ),
@@ -447,7 +466,8 @@ function sp_book_ajax_create(): void {
 		'source'         => 'staff',
 		'ignore_policy'  => true,   // see sp_book_policy_bounds(): notice/advance are customer rules
 		'created_by'     => site_pulse_effective_user_id(),
-		'party_size'     => (int) ( $_POST['party_size'] ?? 1 ),
+		'party_size'     => $option_key !== '' ? sp_book_option_people( $option_key ) : (int) ( $_POST['party_size'] ?? 1 ),
+		'option_key'     => $option_key,
 		'customer_name'  => $name,
 		'customer_email' => sp_book_post( 'customer_email' ),
 		'customer_phone' => sp_book_post( 'customer_phone' ),

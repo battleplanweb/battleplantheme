@@ -280,7 +280,9 @@ function bp_seo_is_noindex(): bool {
 	// indexed (/blog/). noindex,follow so crawlers still reach the posts. Sitemap drops post_tag too.
 	if ( is_tag() )                              $noindex = true;
 
-	if ( is_post_type_archive( ['testimonials', 'products', 'galleries', 'optimized'] ) ) $noindex = true;
+	// /testimonials/ stays indexed: unique per site (real customer words) and ranks for "[brand] reviews".
+	// Single testimonials stay noindexed above (and 301 to /testimonials/ — functions.php).
+	if ( is_post_type_archive( ['products', 'galleries', 'optimized'] ) ) $noindex = true;
 
 	if ( is_tax( ['gallery-type', 'gallery-tags', 'image-categories', 'image-tags',
 	              'jobsite_geo-service-types', 'jobsite_geo-service-areas', 'jobsite_geo-techs',
@@ -380,6 +382,25 @@ add_filter( 'pre_get_document_title', function ( $title ) {
 	$map  = bp_seo_universal_meta();
 	$slug = get_post_field( 'post_name', $id );
 	return isset( $map[ $slug ]['title'] ) ? bp_seo_render_value( $map[ $slug ]['title'] ) : $title;
+}, 25 );
+
+/**
+ * /testimonials/ archive — indexed (§3), so give it a real title + description aimed at
+ * "[brand] reviews" searches. Filter bp_seo_testimonials_meta to change per site.
+ */
+function bp_seo_testimonials_meta(): array {
+	return apply_filters( 'bp_seo_testimonials_meta', array(
+		'title' => 'Customer Reviews & Testimonials %%sep%% [get-biz info="name"] in [get-biz info="city"], [get-biz info="state-abbr"]',
+		'desc'  => 'Read what [get-biz info="city"], [get-biz info="state-abbr"] customers say about [get-biz info="name"]. Real reviews from real customers. Call [get-biz info="area-phone"].',
+	) );
+}
+add_filter( 'bp_seo_pre_description', function ( $pre ) {
+	if ( $pre !== '' || bp_seo_defer() || ! is_post_type_archive( 'testimonials' ) ) return $pre;
+	return bp_seo_render_value( bp_seo_testimonials_meta()['desc'] );
+} );
+add_filter( 'pre_get_document_title', function ( $title ) {
+	if ( bp_seo_defer() || ! is_post_type_archive( 'testimonials' ) || get_query_var( 'paged' ) > 1 ) return $title;
+	return bp_seo_render_value( bp_seo_testimonials_meta()['title'] );
 }, 25 );
 
 /** Form thank-you / utility slugs — noindexed below and dropped from the sitemap (§10). */
@@ -874,9 +895,9 @@ add_action('template_redirect', function() {
 // Excluded = internal / aggregator / redirected types ONLY. Everything else stays in: pages, blog
 // posts, products, galleries, landing, /service/ (jobsite_geo-services), and any custom CPT a site
 // registers. Both lists are per-site filterable.
-add_filter('wp_sitemaps_post_types', function($post_types) {
-	if ( bp_seo_defer() ) return $post_types;
-	$drop = apply_filters('bp_sitemap_exclude_post_types', [
+// Also used by /llms.txt + the .md copies (includes-seo-llms.php), so both stay in step.
+function bp_sitemap_excluded_post_types(): array {
+	return (array) apply_filters('bp_sitemap_exclude_post_types', [
 		'elements',      // reusable page sections (header/widgets), never standalone
 		'universal',     // universal templates, embedded via shortcode
 		'jobsite_geo',   // raw job records (/jobsites/…) — 301'd to their /service/ page
@@ -884,7 +905,10 @@ add_filter('wp_sitemaps_post_types', function($post_types) {
 		'products',      // shared HVAC brand partials → identical across the dealer fleet (duplicate content)
 		'attachment',    // media attachment pages
 	]);
-	foreach ( (array) $drop as $pt ) unset( $post_types[$pt] );
+}
+add_filter('wp_sitemaps_post_types', function($post_types) {
+	if ( bp_seo_defer() ) return $post_types;
+	foreach ( bp_sitemap_excluded_post_types() as $pt ) unset( $post_types[$pt] );
 	return $post_types;
 });
 add_filter('wp_sitemaps_taxonomies', function($taxonomies) {
@@ -1588,6 +1612,8 @@ add_action('init', function() {
 // Redirects engine + admin (loaded everywhere — the template_redirect engine
 // must run on the front end; the admin UI self-gates with is_admin()).
 require_once get_template_directory() . '/includes/includes-seo-redirects.php';
+// /llms.txt + a Markdown copy of every public page (/about.md), all generated live.
+require_once get_template_directory() . '/includes/includes-seo-llms.php';
 // The Yoast → _bp_seo_* importer (includes-seo-import.php, Tools → Import Yoast SEO)
 // was removed once the fleet had migrated. Yoast REDIRECT import is a separate thing
 // and still lives in includes-seo-redirects.php as bp_seo_import_yoast_redirects().

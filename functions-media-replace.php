@@ -307,16 +307,43 @@ function bp_mr_process($attach_id) {
 	$new_name    = sanitize_file_name($orig_name);
 	$target_path = $dir . $new_name;
 	$same_name   = ($target_path === $source_path);
+	// "Same name" ignores the -vN suffix: photo.webp (or photo-v2.webp) uploaded over photo-v3.webp is
+	// still the same picture, so it continues the count from the CURRENT file (→ photo-v4.webp) instead
+	// of falling back to the bare original name.
+	$src_base = basename($source_path);
+	if (!$same_name) {
+		$strip_v = static fn($s) => strtolower(preg_replace('/-v\d+$/', '', $s));
+		if (strtolower(pathinfo($new_name, PATHINFO_EXTENSION)) === strtolower(pathinfo($src_base, PATHINFO_EXTENSION))
+			&& $strip_v(pathinfo($new_name, PATHINFO_FILENAME)) === $strip_v(pathinfo($src_base, PATHINFO_FILENAME))) {
+			$same_name   = true;
+			$new_name    = $src_base;     // count from the current file's version
+			$plain       = preg_replace('/-v\d+$/', '', pathinfo($src_base, PATHINFO_FILENAME));
+			if (bp_mr_reserved_name($plain)) $new_name = $plain . '.' . pathinfo($src_base, PATHINFO_EXTENSION);   // site-icon-v2 goes back to site-icon
+			$target_path = $dir . $new_name;
+		}
+	}
 	// Same name: still give it a new one (photo.webp → photo-v2.webp → photo-v3.webp). Images go out
 	// cached for a year, so a new picture on the old address stays the old picture in every visitor's
 	// browser, and no purge reaches those. The link rewrite below points the site at the new address;
 	// the old files are deleted as always. The title stays as it was.
 	// Except when a child-theme file names it (a style-site.css background, functions-site.php): files
 	// aren't rewritten, so a new name would break that reference.
-	$in_theme = false;
-	if ($same_name && function_exists('bp_mc_theme_files')) {
-		$stem_re = '/' . preg_quote(pathinfo($new_name, PATHINFO_FILENAME), '/') . '(?=\.|-\d+x\d+(?!\d)|-scaled)/';
-		foreach (bp_mc_theme_files() as $text) { if (preg_match($stem_re, $text)) { $in_theme = true; break; } }
+	// Only LIVE references count. Skipped: whole-line // comments (commented-out code kept for later), and the
+	// "lcp" / "m-lcp" customer_info entries, which the framework no longer reads (hero preload is automatic)
+	// but ~90 sites still carry. They named every home hero, so heroes were never renamed and phones kept
+	// showing the cached old picture.
+	// The match must be a whole image FILENAME. The compiled CSS in dist/ is scanned too, and a bare stem
+	// matched its selectors (".position-header.on-screen" read as header.webp), so those were never renamed.
+	// The framework's own /wp-content/themes/ images (common/logos/facebook.webp) aren't uploads either.
+	// Names the framework looks up by exact filename (bp_mr_reserved_name) are kept as well.
+	$in_theme = bp_mr_reserved_name(pathinfo($new_name, PATHINFO_FILENAME));
+	if ($same_name && !$in_theme && function_exists('bp_mc_theme_files')) {
+		$stem_re = '/(?<![\w-])' . preg_quote(pathinfo($new_name, PATHINFO_FILENAME), '/') . '(?:-scaled|-\d+x\d+)?\.(?:webp|jpe?g|png|gif|svg|avif)\b/i';
+		foreach (bp_mc_theme_files() as $text) {
+			$text = preg_replace('/^[ \t]*(?:\/\/.*|["\']m?-?lcp["\']\s*=>.*)$/m', '', $text);
+			$text = preg_replace('~/wp-content/themes/[^\s"\'()]+~', '', $text);
+			if (preg_match($stem_re, $text)) { $in_theme = true; break; }
+		}
 	}
 	if ($same_name && !$in_theme) {
 		$ext  = pathinfo($new_name, PATHINFO_EXTENSION);
@@ -721,6 +748,16 @@ function bp_mr_fmt_size($bytes) {
 	return number_format($bytes / 1048576, 1) . ' MB';
 }
 
+// Does the framework look this upload up by exact filename? Renaming it would lose the logo in the schema,
+// login screen and Site Pulse, the site icon, the site background, the jobsite map pin, or an HVAC product picture.
+function bp_mr_reserved_name($stem) {
+	if (preg_match('/^(?:logo|site-icon|favicon|site-background|jobsite_geo-pin)$/i', $stem)) return true;
+	foreach ((array) glob(get_template_directory() . '/elements/element-product-overview-*.php') as $file) {
+		if (preg_match('/["\']' . preg_quote($stem, '/') . '(?:-\d+x\d+)?["\']/i', (string) file_get_contents($file))) return true;
+	}
+	return false;
+}
+
 // Build the public URL for a file path inside the uploads dir.
 function bp_mr_url_for_path($path) {
 	$uploads = wp_get_upload_dir();
@@ -790,9 +827,12 @@ function bp_mr_dimensions_changed($source_meta, $target_meta) {
  of the new file's sizes. Only touches attributes that already exist (the framework
  always emits width + height + style="aspect-ratio:W/H"); srcset/sizes are left alone
  because WordPress recomputes those live from the attachment metadata at render time.
+ Shortcodes that carry their own image size ([parallax], [get-image]) are corrected the same way.
 */
 function bp_mr_fix_img_dimensions($html, $dim_map) {
-	if (empty($dim_map) || stripos($html, '<img') === false) return $html;
+	if (empty($dim_map)) return $html;
+	$html = bp_mr_fix_shortcode_dimensions($html, $dim_map);
+	if (stripos($html, '<img') === false) return $html;
 
 	return preg_replace_callback('/<img\b[^>]*>/i', function ($m) use ($dim_map) {
 		$tag = $m[0];
@@ -808,6 +848,27 @@ function bp_mr_fix_img_dimensions($html, $dim_map) {
 		$tag = preg_replace('/\bheight\s*=\s*("|\')\d+\1/i', 'height="' . $h . '"', $tag);
 		$tag = preg_replace('/aspect-ratio\s*:\s*\d+\s*\/\s*\d+/i', 'aspect-ratio:' . $w . '/' . $h, $tag);
 
+		return $tag;
+	}, $html);
+}
+
+// [parallax image="…" img-w="" img-h=""] and [get-image desktop="…" desktop_width="" … mobile="…" mobile_width="" …].
+// Like the <img> pass, only attributes already there are changed.
+function bp_mr_fix_shortcode_dimensions($html, $dim_map) {
+	$attrs = [
+		'parallax'  => [['image', 'img-w', 'img-h']],
+		'get-image' => [['desktop', 'desktop_width', 'desktop_height'], ['mobile', 'mobile_width', 'mobile_height']],
+	];
+	return preg_replace_callback('/\[(parallax|get-image)\s[^\]]*\]/', function ($m) use ($attrs, $dim_map) {
+		$tag = $m[0];
+		foreach ($attrs[$m[1]] as list($src, $w, $h)) {
+			if (!preg_match('/\s' . $src . '\s*=\s*("|\')(.*?)\1/', $tag, $s)) continue;
+			$path = parse_url(html_entity_decode($s[2], ENT_QUOTES), PHP_URL_PATH);
+			if (!$path || empty($dim_map[$path][0]) || empty($dim_map[$path][1])) continue;
+			foreach ([$w => $dim_map[$path][0], $h => $dim_map[$path][1]] as $attr => $value) {
+				$tag = preg_replace('/(\s' . $attr . '\s*=\s*)("|\')\d*\2/', '${1}${2}' . (int) $value . '${2}', $tag);
+			}
+		}
 		return $tag;
 	}, $html);
 }

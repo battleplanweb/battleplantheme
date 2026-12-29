@@ -306,12 +306,43 @@ $nav[] = [
 	}, array_keys( sp_schedules_nav_views() ), sp_schedules_nav_views() ) : [],
 ];
 
+$bp2_panel = $bp2_brief = '';
+if ( defined( 'BP2_MARKETING' ) && BP2_MARKETING === true && is_file( get_template_directory() . '/includes/includes-bp2-marketing.php' ) ) {
+	require_once get_template_directory() . '/includes/includes-bp2-marketing.php';
+	$bp2_panel = BP2_Marketing::client($bp2_brief);
+}
+if ( $bp2_panel !== '' ) $nav[] = [ 'slug'=>'marketing', 'label'=>'Marketing', 'icon'=>'chart', 'show'=>true ];
+
 // Site Fleet — every Battle Plan site's nightly snapshot on one screen. Hub-only (this install
 // receives the fleet's pushes) and agency-only, exactly like Client Reviews above: a client install
 // with the module switched on still sees nothing, because it isn't the hub.
 $cap_fleet = function_exists( 'sp_fleet_is_hub' ) && sp_fleet_is_hub()
 	&& ( $eff_is_god || in_array( 'view_fleet', $caps, true ) || in_array( 'manage_fleet', $caps, true ) );
-$nav[] = [ 'slug' => 'fleet', 'label' => 'Site Fleet', 'icon' => 'chart', 'show' => $cap_fleet, 'modules' => [ 'fleet' ] ];
+$fleet_seo = $fleet_gbp = $fleet_export = '';
+if ( $cap_fleet ) {
+	// Keep the BP2 viewer, feature flags and data checks in the original renderer.
+	if ( defined('BP2_MARKETING') && BP2_MARKETING === true && class_exists('BP2_Marketing', false) ) {
+		$fleet_seo = BP2_Marketing::fleet();
+	}
+	if ( class_exists('SP_GBP_Export') ) $fleet_export = SP_GBP_Export::panel();
+	if ( is_callable(['BPGBP_Hub','fleet_access']) && BPGBP_Hub::fleet_access() ) {
+		$script = '/js/site-pulse-fleet-review.js';
+		if ( is_file(get_template_directory().$script) ) {
+			$fleet_gbp = '<div class="sp-stack"><div class="sp-section__head"><div data-gbp-switcher></div>'
+				.'<button type="button" class="unique sp-btn" data-review-refresh>Refresh review</button></div>'
+				.'<div role="status" class="sp-meta" data-review-status></div>'
+				.'<div class="sp-stack" data-fleet-review data-url="'.esc_url(admin_url('admin-ajax.php')).'" data-nonce="'.esc_attr(wp_create_nonce('bp2_fleet_review')).'"></div></div>'
+				.'<script defer src="'.esc_url(get_template_directory_uri().$script.'?v='.filemtime(get_template_directory().$script)).'"></script>';
+		}
+	}
+}
+$nav[] = [ 'slug'=>'fleet', 'label'=>'Site Fleet', 'icon'=>'chart', 'show'=>$cap_fleet, 'modules'=>['fleet'],
+	'children'=>[
+		['slug'=>'fleet','label'=>'Fleet Overview','show'=>$cap_fleet],
+		['slug'=>'fleet-gbp','label'=>'GBP Optimization','show'=>$fleet_gbp!=='' || $fleet_export!==''],
+		['slug'=>'fleet-seo','label'=>'SEO Optimization','show'=>$fleet_seo!==''],
+	],
+];
 
 // Home Base — the customer-app module's staff side: the customer roster, the push composer, and
 // the scheduling-request inbox. Gated by the Home Base module caps (god always sees). The customer
@@ -458,6 +489,7 @@ $nav[] = [
 		[ 'slug' => 'profile',         'label' => 'Profile',          'icon' => 'user',    'show' => true ],
 		// Everyone sets how THEY are notified; the app-wide switches inside are god / System Admin only.
 		[ 'slug' => 'admin-notifications', 'label' => 'Notifications', 'icon' => 'bell',   'show' => true ],
+		[ 'slug' => 'admin-gbp', 'label' => 'GBP Optimization', 'icon' => 'settings', 'show' => $fleet_gbp!=='' ],
 		[ 'slug' => 'admin-users',     'label' => 'Users',            'icon' => 'users',   'show' => in_array( 'manage_users', $caps ) ],
 		[ 'slug' => 'admin-tiers',     'label' => 'Roles',            'icon' => 'layers',  'show' => in_array( 'manage_roles', $caps ) ],
 		[ 'slug' => 'admin-locations', 'label' => 'Home Bases',       'icon' => 'mappin',  'show' => in_array( 'manage_locations', $caps ) ],
@@ -920,6 +952,7 @@ foreach ( $sp_widgets as $id => $w ) {
 foreach ( $sp_l_order as $id ) if ( isset( $sp_widgets[ $id ] ) && ! in_array( $id, $sp_order, true ) ) $sp_order[] = $id;
 foreach ( array_keys( $sp_widgets ) as $id ) if ( ! in_array( $id, $sp_order, true ) ) $sp_order[] = $id;
 
+$printPage .= $bp2_brief;
 $printPage .= '<div class="sp-stack sp-stack--lg sp-cols" id="sp-dashboard-widgets">';
 $printPage .=   '<div class="sp-stack">' . $sp_dash_lead . '</div>';
 foreach ( $sp_order as $id ) {
@@ -1062,6 +1095,7 @@ if ( in_array( 'view_action_items', $caps, true ) ) {
 	}
 	$printPage .=     '<select id="sp-action-filter-status" class="sp-select"><option value="open">Open</option><option value="">All</option><option value="resolved">Completed</option></select>';
 	$printPage .=     '<label class="sp-field" data-sp-filter-field><span class="sp-field__label">Label</span><select id="sp-action-filter-category" class="sp-select"><option value="">All labels</option></select></label>';
+	$printPage .=     '<label class="sp-field" data-sp-filter-field hidden><span class="sp-field__label">Project</span><select id="sp-action-filter-project" class="sp-select"><option value="">All projects</option></select></label>';
 	// "Due" is anything still dated ahead, "Past due" anything already overdue.
 	$printPage .=     '<label class="sp-field" data-sp-filter-field><span class="sp-field__label">Due date</span><select id="sp-action-filter-due" class="sp-select"><option value="">Any due date</option><option value="due">Due</option><option value="overdue">Past due</option></select></label>';
 	$printPage .=   '</div>';
@@ -1418,14 +1452,17 @@ if ( ( defined( 'BPGBP_REFRESH_TOKEN' ) && BPGBP_REFRESH_TOKEN ) && ( $eff_is_go
 	$printPage .= '</div></section>';
 }
 
+if ( $bp2_panel !== '' ) {
+	$printPage .= '<section class="sp-panel" id="sp-panel-marketing"><div class="sp-page"><div class="sp-page-head" data-sp-title="Marketing"><h1 class="sp-page-head__title">Marketing</h1></div><div class="sp-stack">' . $bp2_panel . '</div></div></section>';
+}
+
 // Site Fleet Panel (agency / hub only). Every Battle Plan site's nightly snapshot in one sortable
 // list, problem sites first. Same double gate as the nav item: hub install + agency capability.
 if ( function_exists( 'sp_fleet_is_hub' ) && sp_fleet_is_hub()
 	&& ( $eff_is_god || in_array( 'view_fleet', $caps, true ) || in_array( 'manage_fleet', $caps, true ) ) ) {
 	$printPage .= '<section class="sp-panel" id="sp-panel-fleet"><div class="sp-page">';
-	$printPage .=   '<div class="sp-page-head" data-sp-title="Site fleet"><div class="sp-page-head__eyebrow">Agency</div><h1 class="sp-page-head__title">Site fleet</h1></div>';
+	$printPage .=   '<div class="sp-page-head" data-sp-title="Fleet Overview"><div class="sp-page-head__eyebrow">Site Fleet</div><h1 class="sp-page-head__title">Fleet Overview</h1></div>';
 	$printPage .=   '<button type="button" class="unique" id="sp-fleet-refresh-btn" hidden data-sp-more-action data-sp-icon="bolt" data-sp-sub="Reload every site\'s latest snapshot">Refresh fleet</button>';
-	if ( class_exists( 'SP_GBP_Export' ) ) $printPage .= SP_GBP_Export::panel();
 	$printPage .=   '<div class="sp-stack" id="sp-fleet-stats"></div>';
 	$printPage .=   '<div class="sp-stack">';
 	$printPage .=     '<div class="sp-control sp-control--lead"><span class="sp-control__icon">' . $svg( $icons['search'] ) . '</span><input type="search" id="sp-fleet-search" class="sp-input" placeholder="Search sites" autocomplete="off"></div>';
@@ -1442,6 +1479,13 @@ if ( function_exists( 'sp_fleet_is_hub' ) && sp_fleet_is_hub()
 	$printPage .=   '</div>';
 	$printPage .=   '<div class="sp-stack" id="sp-fleet-list"></div>';
 	$printPage .= '</div></section>';
+	if ($fleet_gbp!=='') $printPage .= '<section class="sp-panel" id="sp-panel-admin-gbp"><div class="sp-page"><div class="sp-page-head" data-sp-title="GBP Optimization"><div class="sp-page-head__eyebrow">Settings</div><h1 class="sp-page-head__title">GBP Optimization</h1></div><div class="sp-stack" data-gbp-settings-host></div></div></section>';
+	foreach ( ['fleet-gbp'=>['GBP Optimization',$fleet_gbp.$fleet_export],'fleet-seo'=>['SEO Optimization',$fleet_seo]] as $fleet_slug=>$fleet_view ) {
+		if ($fleet_view[1]==='') continue;
+		$printPage .= '<section class="sp-panel" id="sp-panel-'.$fleet_slug.'"><div class="sp-page">'
+			.'<div class="sp-page-head" data-sp-title="'.$fleet_view[0].'"><div class="sp-page-head__eyebrow">Site Fleet</div>'
+			.'<h1 class="sp-page-head__title">'.$fleet_view[0].'</h1></div><div class="sp-stack">'.$fleet_view[1].'</div></div></section>';
+	}
 }
 
 // Customer Surveys Panel — submissions forwarded in from the public restaurant sites.
@@ -1610,10 +1654,10 @@ if ( $cap_events ) {
 	$printPage .=   '<div class="sp-stack">';
 	$printPage .=     '<div class="sp-control sp-control--lead"><span class="sp-control__icon">' . $svg( $icons['search'] ) . '</span><input type="search" id="sp-evt-search" class="sp-input" placeholder="Search events" autocomplete="off"></div>';
 	$printPage .=     '<div class="sp-tabs" role="tablist">'
-		.               '<button type="button" class="unique sp-tab is-active" role="tab" data-sp-evt-view="upcoming">Upcoming</button>'
+		.               '<button type="button" class="unique sp-tab is-active" role="tab" data-sp-evt-view="all">All</button>'
+		.               '<button type="button" class="unique sp-tab" role="tab" data-sp-evt-view="upcoming">Upcoming</button>'
 		.               '<button type="button" class="unique sp-tab" role="tab" data-sp-evt-view="past">Past</button>'
 		.               '<button type="button" class="unique sp-tab" role="tab" data-sp-evt-view="draft">Drafts</button>'
-		.               '<button type="button" class="unique sp-tab" role="tab" data-sp-evt-view="all">All</button>'
 		.             '</div>';
 	$printPage .=     '<div class="sp-toolbar">'
 		.               $sp_sort( 'sp-evt-sort', [ 'soon' => 'Soonest first', 'late' => 'Latest first', 'az' => 'A–Z', 'za' => 'Z–A' ], 'soon' )
@@ -2080,7 +2124,7 @@ if ( $cap_book_services || in_array( 'manage_booking_settings', $caps ) ) {
 	$printPage .=       '<div class="sp-toolbar">';
 	$printPage .=         '<button type="button" class="unique sp-btn sp-btn--primary" id="sp-book-preview-run">Preview</button></div>';
 	$printPage .=     '</div>';
-	$printPage .=     '<div id="sp-book-preview-out"></div>';
+	$printPage .=     '<div class="sp-stack" id="sp-book-preview-out"></div>';
 	$printPage .=   '</div>';
 
 	$printPage .= '</div></section>';
@@ -2202,7 +2246,7 @@ if ( $cap_forms_area ) {
 		$printPage .=     '<button type="button" class="unique sp-btn sp-forms-download-selected" disabled>Download selected</button>';
 		if ( $cap_upload_forms ) {
 			$printPage .= '<button type="button" class="unique sp-btn sp-forms-move-selected" disabled>Move selected</button>';
-			$printPage .= '<button type="button" class="unique sp-btn sp-forms-delete-selected" disabled>Delete selected</button>';
+			$printPage .= '<button type="button" class="unique sp-btn sp-btn--danger sp-btn--icon sp-icon-delete sp-forms-delete-selected" aria-label="Delete selected" title="Delete selected" disabled>' . $svg( $icons['trash'] ) . '</button>';
 		}
 		$printPage .=   '</div>';
 		if ( $cap_upload_forms ) {
@@ -2239,7 +2283,7 @@ if ( $cap_forms_area ) {
 	$printPage .=     '<button type="button" class="unique sp-btn sp-forms-download-selected" disabled>Download selected</button>';
 	if ( $cap_upload_forms ) {
 		$printPage .= '<button type="button" class="unique sp-btn sp-forms-move-selected" disabled>Move selected</button>';
-		$printPage .= '<button type="button" class="unique sp-btn sp-forms-delete-selected" disabled>Delete selected</button>';
+		$printPage .= '<button type="button" class="unique sp-btn sp-btn--danger sp-btn--icon sp-icon-delete sp-forms-delete-selected" aria-label="Delete selected" title="Delete selected" disabled>' . $svg( $icons['trash'] ) . '</button>';
 	}
 	$printPage .=   '</div>';
 	if ( $cap_upload_forms ) {

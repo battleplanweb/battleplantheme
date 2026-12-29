@@ -253,6 +253,15 @@ Why this shape, not a single `<a class="service-link" style="background-image:ur
 
 **`schema="true"` (default) emits an `ItemList` of `VideoObject`s using the real YouTube titles, descriptions, upload dates and durations.** This is the part no feed plugin does: they render client-side, so Google sees an empty div where the channel should be.
 
+### [lock] — Popup (top, bottom, modal or header)
+```
+[lock name="summer-special" position="bottom" screen_lock="false" delay="3000" show="session"][layout]…[/layout][/lock]
+```
+- `position`: `bottom` (default) | `top` | `modal` (= `center`) | `header` (in the page flow, above the site header).
+- `screen_lock`: `true` (default) freezes the page (no scrolling, no clicks) and dims it until the popup is closed. `false` leaves the page fully usable with no dimming. Use `false` for nearly every `header` popup and most `top` / `bottom` ones.
+- A locking `header` popup scrolls the visitor to the top when it opens, so the message is never out of sight on a frozen page.
+- `show`: `session` (default) | `always` | `never` (never again once closed) | a number of days.
+
 ### [expire] — Date-gated content
 ```
 [expire start="2025-01-01" end="2025-12-31"]content[/expire]

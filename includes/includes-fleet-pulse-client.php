@@ -337,7 +337,29 @@ function bp_fleet_collect_snapshot(): array {
 function bp_fleet_client_push(): bool {
 	if ( ! bp_fleet_client_can_push() ) return false;
 
-	$body = wp_json_encode( bp_fleet_collect_snapshot() );
+	$snapshot = bp_fleet_collect_snapshot();
+	if ( defined( 'BP2_MARKETING' ) && BP2_MARKETING === true && is_file( __DIR__ . '/includes-bp2-marketing.php' ) ) {
+		require_once __DIR__ . '/includes-bp2-marketing.php';
+		if ( BP2_Marketing::secure_pair() ) {
+			$snapshot['bp2_nonce'] = str_replace( '-', '', wp_generate_uuid4() );
+			$snapshot['bp2_months'] = 1;
+            if (class_exists('BP2_DFS',false) && BP2_DFS::enabled() && ($meter=BP2_DFS::packet())!==null) $snapshot['bp2_dfs']=$meter;
+			if (method_exists('BP2_Marketing','search_enabled') && BP2_Marketing::search_enabled()) {
+				$search = BP2_Search::packet();
+                if (class_exists('BP2_Pages',false) && ($pages=BP2_Pages::packet())!==null) $snapshot['bp2_pages']=$pages;
+				if ($search !== null) $snapshot['bp2_search']=$search;
+			}
+			if (method_exists('BP2_Marketing','work_ready') && BP2_Marketing::work_ready()) $snapshot['bp2_work']=BP2_Marketing::receipts();
+			if (defined('BP2_ROLLING') && BP2_ROLLING === true && method_exists('BP2_Marketing','rolling')) {
+				$snapshot['bp2_recent'] = BP2_Marketing::rolling();
+			}
+		}
+	}
+	if(class_exists('BP2_Fleet_Research',false)&&BP2_Fleet_Research::$local){
+        try{$snapshot['research_control']=BP2_Fleet_Research::packet();}
+        catch(Throwable $e){error_log('Research status unavailable');}
+    }
+    $body = wp_json_encode( $snapshot );
 	if ( false === $body ) {
 		error_log( 'bp_fleet: could not encode snapshot for ' . home_url() );
 		return false;
@@ -346,7 +368,7 @@ function bp_fleet_client_push(): bool {
 	$ts  = (string) time();
 	$sig = hash_hmac( 'sha256', $ts . '.' . $body, bpgbp_cfg( 'SITE_SECRET' ) );
 
-	$res = wp_remote_post( bp_fleet_hub_url() . BP_FLEET_ROUTE, [
+	$args = [
 		'timeout' => BP_FLEET_TIMEOUT,
 		'headers' => [
 			'Content-Type'       => 'application/json',
@@ -355,7 +377,10 @@ function bp_fleet_client_push(): bool {
 			'X-BPGBP-Signature'  => $sig,
 		],
 		'body'    => $body,
-	] );
+	];
+	// Never forward an opted-in signed report to a redirect destination.
+	if ( isset( $snapshot['bp2_nonce'] ) || isset($snapshot['research_control']) ) $args['redirection'] = 0;
+	$res = wp_remote_post( bp_fleet_hub_url() . BP_FLEET_ROUTE, $args );
 
 	if ( is_wp_error( $res ) ) {
 		error_log( 'bp_fleet: push failed — ' . $res->get_error_message() );
@@ -364,8 +389,15 @@ function bp_fleet_client_push(): bool {
 	}
 
 	$code = (int) wp_remote_retrieve_response_code( $res );
+    if($code===200 && isset($snapshot['research_control']))
+        BP2_Fleet_Research::receive(json_decode(wp_remote_retrieve_body($res),true),$sig);
+	if ( isset( $snapshot['bp2_nonce'] ) ) {
+		$answer = 200 === $code ? json_decode( wp_remote_retrieve_body( $res ), true ) : null;
+		BP2_Marketing::accept( $answer, $sig );
+	}
 	if ( 200 !== $code ) {
-		$msg = 'HTTP ' . $code . ' — ' . mb_substr( (string) wp_remote_retrieve_body( $res ), 0, 300 );
+		$msg = 'HTTP ' . $code;
+		if ( ! isset( $snapshot['bp2_nonce'] ) ) $msg .= ' — ' . mb_substr( (string) wp_remote_retrieve_body( $res ), 0, 300 );
 		error_log( 'bp_fleet: hub rejected push — ' . $msg );
 		update_option( 'bp_fleet_last_error', $msg, false );
 		return false;

@@ -37,6 +37,8 @@ The detailed reference lives in `docs/` beside this file (from a client folder: 
 | HVAC replacement price estimator `[hvac-estimator]` (per-site prices in the `hvac_estimator` option) | `docs/hvac-estimator.md` |
 | Editing a LIVE site's page content, Page Top/Bottom, SEO title/description or image alt text (`wp bp` over SSH) | `docs/cli.md` |
 
+**Auditing, refactoring or standardizing code: load the `code-audit` skill first.** Copy files before editing; git is not the undo button while there is uncommitted work.
+
 When a framework function is removed or renamed, grep every client `script-site.js` / `functions-site.php` for callers before shipping.
 
 ### Hard rules that live in those docs (summary — the doc has the why)
@@ -105,6 +107,7 @@ battleplantheme/
 ├── functions-grid.php             # Layout/grid shortcodes
 ├── functions-media-replace.php    # Media replace (absorbed Enable Media Replace plugin; admin-only)
 ├── functions-media-cleanup.php    # Clean Up Library (unused-image scan → quarantine → purge) + bp_media_in_use()
+├── functions-delay-scripts.php    # Chat widgets (Podium etc.) disarmed in final HTML, loaded on first interaction / 4s after load
 ├── functions-icons.php            # Icon system
 ├── functions-ai-alt.php           # AI alt-text generation (Claude vision) + alt→content sync
 ├── functions-style-sheets.php     # CSS enqueueing logic
@@ -140,6 +143,8 @@ battleplantheme-site/
 ```
 
 ### Starting a New Site
+**Building or redesigning a site: load the `website-build` skill first.** It says which design skills to load at each stage. This file, `docs/` and the approved mockup outrank every outside design skill.
+
 1. Copy `D:/00 - Battle Plan Assets/theme/battleplantheme-site/` to the client folder
 2. Edit `functions-site.php` — fill in `battleplan_updateSiteOptions()` with client data
 3. Edit `style.css` — update theme name if needed
@@ -329,6 +334,30 @@ unaffected either way.
 ## Pre-built `elements/` Partials
 HVAC product overview and "why choose" sections for all major brands:
 American Standard, Amana, Bryant, Carrier, Comfortmaker, Goodman, Heil, Honeywell, Lennox, LG, Mitsubishi, Rheem, Ruud, Samsung, Tempstar, Trane, York
+
+---
+
+## /llms.txt + Markdown page copies (`includes/includes-seo-llms.php`, 2026-12-24)
+Automatic on every site with the SEO module; nothing is stored or set up per site. `/llms.txt` = business name, home meta description, phone/address/hours/service area from `customer_info()`, then every public page and post linking to its `.md` copy (12h transient, cleared on any post save or customer_info change). `/about.md` (or `/about/index.html.md`, `/index.md` for home) = that page's Page Top + body + Page Bottom rendered live and converted to Markdown, sent with `X-Robots-Tag: noindex` and a canonical `Link` header back to the real page. Eligibility is the sitemap's: `bp_sitemap_excluded_post_types()` (shared with §10), the per-page noindex box, the thank-you slugs, and `bp_seo_is_noindex()`; anything else gets a plain 404. Each eligible page's `<head>` gets `<link rel="alternate" type="text/markdown">`. Routing strips `.md` in `do_parse_request` so WP resolves the page normally (so `_PAGE_SLUG` reads `about.md` during that request). Filters: `bp_llms_enabled`, `bp_llms_post_types`, `bp_llms_business_facts`, `bp_llms_txt`, `bp_llms_page_md`. Value: low (Google ignores llms.txt); it exists because it's free once automated.
+
+## Third-party chat widgets load late (`functions-delay-scripts.php`)
+Two lists, both applied in `final_output`. `bp_delay_script_hosts()` covers `<script src>` tags matched by host, or by host + path prefix (chat widgets, Klaviyo, Mailchimp `mc-validate.js`). `bp_delay_inline_markers()` covers inline loaders matched by text in the code (the Facebook pixel snippet, RealWork Labs). A matching tag is rewritten to `type="bp/delay"`. An inline loader re-arms the tags in page order, in place, on the first scroll/tap/mouse move/key or 4s after `load`. Site tags in `functions-site.php` stay exactly as pasted. Never add analytics, GTM or call tracking (CallRail, ServiceTitan DNI): early bounces go uncounted and wrong numbers show. Never add booking buttons, payments, maps, captcha, or anything that IS page content (Momence schedule): it would be blank, or an early click would do nothing.
+
+**On Site Pulse pages these widgets are removed, not delayed** (`bp_site_pulse_strip_widgets()`, `final_output` priority 19, 2026-12-24). It strips everything on both delay lists, plus `bp_site_pulse_blocked_hosts()` / `bp_site_pulse_blocked_markers()` (a site's own GTM container, ServiceTitan DNI/scheduler, Housecall Pro/Jobber/Workiz/Momence widgets, ClickCease, WebTraxs, Thomasnet, site seals): `<script>`, `<noscript>`, `<link>` and `<iframe>` tags. The framework's own GA4/Clarity bootstrap is left alone. When a site pastes a new third-party widget, add its host there. The holiday lights are off on Site Pulse too: `bp_holiday_lights_on()` returns false there, and `style-holiday.css` loads as its own per-page stylesheet (`battleplan-holiday`), never in the shared core-deferred bundle.
+
+## Site Pulse spacing: one rule for every screen (Glendon, 2026-12-24)
+- **The container owns the space; the blocks inside never bring margins.** `.sp-panel` is itself the screen's gap container (24px), so a screen needs no `.sp-page` wrapper to be spaced. Pages are 24, stacks 16, cards / sections / grids 12, sheets 16. One rule in style-site-pulse.css (`body.has-site-pulse :is(containers) > :is(blocks) { margin-block: 0 }`) wipes any top/bottom margin a block brings (framework `p`, `.sp-form-group`, module nudges). Rows of controls (`.sp-toolbar`, `.sp-actions`) do the same for their children. Never add a `margin-top` / `margin-bottom` to space a block; use the right container.
+- Empty placeholder `div`s directly in a panel or page (lists the JS fills later) are hidden until filled, so they never add a gap. Maps, charts, canvases and loaders keep their box.
+- `--sp-space-1..8` are fixed whole pixels on a 4px base (4 8 12 16 20 24 32 48), never fluid.
+- A native file picker's "Choose File" is drawn as the standard outlined `.sp-btn`.
+
+## Site Pulse bottom bar learns each person's habits (2026-12-24)
+Per user, per screen, the app counts the buttons they press: page buttons that do one fixed thing (not a row's Edit, a form's Save, a tab or a delete), plus bar and More items. Buttons pressed 3 or more times (`SP_BAR_MIN`) take the slots, most-pressed in the left-most slot. The screen's own `data-sp-bar` buttons fill what's left, then the standard ones, which are also ranked by use. The ranking is read once when a screen opens, so the bar never reshuffles mid-task. Counts are stored in user meta `_sp_bar_usage` via `site_pulse_bar_usage`: they decay when a screen passes 200, at most 24 buttons a screen are kept, and nothing is saved while impersonating. They are localized as `sitePulseData.barUsage` for the effective user. A button is found again by `spBarSel()` (id, then a data hook, then its classes, and only if that matches exactly one element on the screen), so **give new screen buttons an id or a data hook**. Opt a button out with `data-sp-no-bar`.
+
+## Site Pulse buttons (Glendon, 2026-12-24)
+- **Buttons are the width of their words.** Every row of buttons (`.sp-actions`, `.sp-modal__actions`, `.sp-sheet__foot`, the choice dialog) is one compact line; nothing grows to fill. A button placed straight in a card, stack or sheet doesn't stretch either. Only `.sp-btn--block` fills a line (the login forms). Never add `flex: 1` or `width: 100%` to a button.
+- **There is always space around buttons**: sheet bodies and cards space their children with a gap.
+- **Every remover is the round red trash button**: never a "Delete"/"Remove" word button, a ×, or an X icon. `spTidyRemoveButtons()` and `spTidyActionRows()` convert whatever a screen writes, keeping the words as the tooltip and label. Photo and chip removers (`.sp-thumb-x`, `.sp-store-chip-x`) keep their corner spot with the trash glyph. Exceptions that keep their words: `spConfirm` answers, the `spChoiceDialog` choices, a Delete + Cancel confirm row, and anything inside `[data-sp-keep-words]`. Don't swap a remover's `textContent` later; update its `title`/`aria-label` instead.
 
 ---
 

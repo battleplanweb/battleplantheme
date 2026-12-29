@@ -241,6 +241,10 @@ function sp_book_ajax_save_service(): void {
 	$dates = $mode === 'session' ? sp_book_dates_plan_from_post() : null;
 	if ( is_wp_error( $dates ) ) wp_send_json_error( [ 'message' => $dates->get_error_message() ] );
 
+	// Price options: checked before anything is written. Absent = the form didn't show them.
+	$options = isset( $_POST['options'] ) && $mode === 'session' ? sp_book_options_from_json( wp_unslash( (string) $_POST['options'] ) ) : null;
+	if ( is_wp_error( $options ) ) wp_send_json_error( [ 'message' => $options->get_error_message() ] );
+
 	$posted   = sp_book_rules_from_post();
 	$existing = $svc ? sp_book_service_rules( $svc ) : sp_book_rules_normalize( [] );
 	$old_over = $svc && (int) $svc['type_id'] === $type_id ? sp_book_service_overrides( $svc ) : [];
@@ -276,6 +280,7 @@ function sp_book_ajax_save_service(): void {
 	}
 	sp_book_write_rules( $id, $rules, $mode, $series, $kind );
 	sp_book_service_set_opts( $id, [ 'overrides' => $over ] );
+	if ( $options !== null ) sp_book_service_set_opts( $id, [ 'options' => $options ] );
 	// Agreements a customer accepts to book. The marker says the boxes were on screen, so "none
 	// ticked" is told apart from "not sent" (an empty array doesn't post).
 	if ( isset( $_POST['agreements_sent'] ) ) {
@@ -306,17 +311,6 @@ function sp_book_ajax_save_service(): void {
 	elseif ( $dates ) $msg = $added ? sprintf( 'Saved, with %d date%s on the calendar.', $added, $added === 1 ? '' : 's' ) : 'Saved. No dates were added: the ones entered have already passed.';
 	if ( is_wp_error( $res ) ) $msg = 'Saved, but the website page wasn’t linked: ' . $res->get_error_message();
 	wp_send_json_success( [ 'message' => $msg, 'id' => $id ] );
-}
-
-/** Duplicate a booking's settings (no dates, no sign-ups) — the next run of a class. */
-add_action( 'wp_ajax_site_pulse_booking_duplicate_service', 'sp_book_ajax_duplicate_service' );
-function sp_book_ajax_duplicate_service(): void {
-	check_ajax_referer( 'site_pulse_nonce', 'nonce' );
-	if ( ! sp_book_admin_gate() ) return;
-	$new = function_exists( 'sp_book_offering_duplicate' ) ? sp_book_offering_duplicate( (int) ( $_POST['id'] ?? 0 ) ) : 0;
-	if ( ! $new ) wp_send_json_error( [ 'message' => 'Could not copy that booking.' ] );
-	site_pulse_log( 'booking_service_saved', sprintf( 'Duplicated booking service #%d', (int) $_POST['id'] ) );
-	wp_send_json_success( [ 'id' => $new, 'message' => 'Copied (no dates or sign-ups). Give the copy its dates with Dates.' ] );
 }
 
 /**

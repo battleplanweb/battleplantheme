@@ -849,7 +849,7 @@ Breakpoints follow the framework standard: 1280 / 1024 / 860 / 576.
 
 .store-line-detail  { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .store-line-title   { font-weight: bold; text-decoration: none; color: inherit; }
-.store-line-variant, .store-line-unit, .store-summary-variant, .store-summary-note    { font-size: 13px; color: var(--store-muted); }
+.store-line-variant, .store-line-note, .store-line-unit, .store-summary-variant, .store-summary-note    { font-size: 13px; color: var(--store-muted); }
 .store-line-limit   { font-size: 12px; color: var(--warning); }
 .store-line-total   { font-weight: bold; white-space: nowrap; }
 

@@ -297,6 +297,8 @@ function sp_sms_nudge_sweep(): void {
 	foreach ( $rows as $r ) {
 		if ( $sent >= 50 ) break;                            // safety cap per sweep (keeps cron snappy)
 		$uid = (int) $r['user_id'];
+		if ( $uid <= 0 ) continue; // someone on another site, mirrored into the hub's inbox
+		if ( function_exists( 'sp_msghub_skip_local_notify' ) && sp_msghub_skip_local_notify( $uid ) ) continue; // the hub alerts battleplanweb
 
 		if ( ! sp_sms_user_opted_in( $uid ) ) continue;
 		if ( function_exists( 'site_pulse_user_wants' ) && ! site_pulse_user_wants( $uid, 'message', 'sms' ) ) continue; // turned Text off for Chat messages

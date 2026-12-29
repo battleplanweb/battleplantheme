@@ -62,14 +62,30 @@ function sp_store_bookings_ready(): bool {
 # Cart lines
 --------------------------------------------------------------*/
 
-/** Add seats in a session to the current cart (or raise the seats on its existing line). */
-function sp_store_cart_add_booking( int $session_id, int $seats = 1 ) {
+/**
+ * The price option a cart line asks for, from sp_book_public_session()'s list. Null when the service has
+ * one price; a WP_Error when the option asked for isn't one it sells.
+ */
+function sp_store_booking_option( array $info, string $key ) {
+	if ( ! $info['options'] ) return $key === '' ? null : new WP_Error( 'sp_store_book', 'That option is no longer available.' );
+	foreach ( $info['options'] as $c ) if ( $c['key'] === $key ) return $c;
+	return new WP_Error( 'sp_store_book', $key === '' ? 'Please choose an option.' : 'That option is no longer available.' );
+}
+
+/**
+ * Add seats in a session to the current cart (or raise the quantity on its existing line). With price
+ * options, $seats is how many of the option, and each option is a line of its own.
+ */
+function sp_store_cart_add_booking( int $session_id, int $seats = 1, string $option_key = '' ) {
 	if ( ! sp_store_bookings_ready() ) return new WP_Error( 'sp_store_book', 'Online booking checkout isn\'t available right now.' );
 	$info = sp_book_public_session( $session_id );
 	if ( is_wp_error( $info ) ) return $info;
 	if ( ! $info['open'] )     return new WP_Error( 'sp_store_book', 'That date can\'t be booked online any more.' );
-	if ( ! $info['checkout'] ) return new WP_Error( 'sp_store_book', 'That one doesn\'t need checkout — book it from the calendar.' );
 	if ( $info['left'] <= 0 )  return new WP_Error( 'sp_store_book', 'Sorry — that date is full.' );
+	$option = sp_store_booking_option( $info, $option_key );
+	if ( is_wp_error( $option ) ) return $option;
+	if ( ! ( $option ? $option['checkout'] : $info['checkout'] ) ) return new WP_Error( 'sp_store_book', 'That one doesn\'t need checkout — book it from the calendar.' );
+	if ( $option && $option['max'] <= 0 ) return new WP_Error( 'sp_store_book', 'Sorry, that option is sold out.' );
 	// A series is always carted on its lead session, whichever date was clicked — one line per class.
 	$session_id = (int) $info['id'];
 
@@ -79,12 +95,12 @@ function sp_store_cart_add_booking( int $session_id, int $seats = 1 ) {
 	global $wpdb;
 	$table = sp_store_table( 'cart_items' );
 	$now   = current_time( 'mysql', true );
-	$max   = min( 10, (int) $info['left'] );
+	$max   = $option ? (int) $option['max'] : min( 10, (int) $info['left'] );
 	$wpdb->query( $wpdb->prepare(
-		"INSERT INTO $table (cart_id, variant_id, product_id, qty, unit_price_cents, kind, session_id, created_at, updated_at)
-		 VALUES (%d, 0, 0, %d, %d, 'booking', %d, %s, %s)
+		"INSERT INTO $table (cart_id, variant_id, product_id, qty, unit_price_cents, kind, session_id, option_key, created_at, updated_at)
+		 VALUES (%d, 0, 0, %d, %d, 'booking', %d, %s, %s, %s)
 		 ON DUPLICATE KEY UPDATE qty = LEAST(qty + VALUES(qty), %d), unit_price_cents = VALUES(unit_price_cents), updated_at = VALUES(updated_at)",
-		(int) $cart['id'], min( max( 1, $seats ), $max ), (int) $info['price_cents'], $session_id, $now, $now, $max
+		(int) $cart['id'], min( max( 1, $seats ), $max ), (int) ( $option ? $option['cents'] : $info['price_cents'] ), $session_id, $option_key, $now, $now, $max
 	) );
 
 	sp_store_cart_touch( (int) $cart['id'] );
@@ -105,8 +121,10 @@ function sp_store_cart_booking_qty( int $line_id, int $qty ) {
 		$line = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table WHERE id = %d AND cart_id = %d AND kind = 'booking'", $line_id, (int) $cart['id'] ), ARRAY_A );
 		if ( $line ) {
 			$info = sp_book_public_session( (int) $line['session_id'] );
-			$max  = is_wp_error( $info ) ? 0 : min( 10, (int) $info['left'] );
-			if ( $max <= 0 ) return new WP_Error( 'sp_store_book', 'Sorry — that date is full now.' );
+			$opt  = is_wp_error( $info ) ? null : sp_store_booking_option( $info, (string) $line['option_key'] );
+			if ( is_wp_error( $opt ) ) return $opt;
+			$max  = is_wp_error( $info ) ? 0 : ( $opt ? (int) $opt['max'] : min( 10, (int) $info['left'] ) );
+			if ( $max <= 0 ) return new WP_Error( 'sp_store_book', $opt ? 'Sorry, that option is sold out now.' : 'Sorry — that date is full now.' );
 			$wpdb->update( $table, [ 'qty' => min( $qty, $max ), 'updated_at' => current_time( 'mysql', true ) ], $where );
 		}
 	}
@@ -130,11 +148,15 @@ function sp_store_booking_cart_lines( int $cart_id ): array {
 	$stale = [];
 	foreach ( $rows as $row ) {
 		$info = sp_book_public_session( (int) $row['session_id'] );
-		if ( is_wp_error( $info ) || ! $info['open'] || ! $info['checkout'] ) { $stale[] = (int) $row['id']; continue; }
+		if ( is_wp_error( $info ) || ! $info['open'] ) { $stale[] = (int) $row['id']; continue; }
+		// An option that was removed (or added to a one-price date since) can't be priced: the line goes.
+		$option = sp_store_booking_option( $info, (string) $row['option_key'] );
+		if ( is_wp_error( $option ) || ! ( $option ? $option['checkout'] : $info['checkout'] ) ) { $stale[] = (int) $row['id']; continue; }
 
 		$svc   = sp_book_get_service( (int) sp_book_get_session( (int) $row['session_id'] )['service_id'] );
 		$opts  = sp_book_service_opts( $svc );
-		$unit  = (int) $info['price_cents'];
+		$unit  = (int) ( $option ? $option['cents'] : $info['price_cents'] );
+		$label = $option ? $option['label'] : '';
 		$qty   = max( 1, (int) $row['qty'] );
 		$image = $opts['event_id'] ? (string) ( get_the_post_thumbnail_url( $opts['event_id'], 'thumbnail' ) ?: '' ) : '';
 
@@ -146,12 +168,16 @@ function sp_store_booking_cart_lines( int $cart_id ): array {
 			'variant_id' => 0,
 			'product_id' => 0,
 			'title'      => sp_store_plain_text( $info['title'] ),
-			'variant'    => $info['when'] . ( $info['deposit'] ? ' (deposit)' : '' ),
+			'option_key'   => $option ? $option['key'] : '',
+			'option_label' => $label,
+			'note'         => $option ? sp_store_plain_text( $option['note'] ) : '',   // the price's own note ("Includes $16.29 tax")
+			'unit_label'   => $option ? ( $option['who'] !== '' ? 'for ' . $option['who'] : 'each' ) : 'per person',
+			'variant'    => ( $label !== '' ? sp_store_plain_text( $label ) . ' · ' : '' ) . $info['when'] . ( $info['deposit'] ? ' (deposit)' : '' ),
 			'sku'        => '',
 			'url'        => $info['url'],
 			'image'      => $image,
 			'qty'        => $qty,
-			'max'        => min( 10, (int) $info['left'] ),
+			'max'        => $option ? (int) $option['max'] : min( 10, (int) $info['left'] ),
 			'unit_cents' => $unit,
 			'unit'       => sp_store_money( $unit ),
 			'line_cents' => $unit * $qty,
@@ -197,7 +223,8 @@ function sp_store_bookings_hold( int $order_id, string $email, string $name = ''
 		$booking = sp_book_claim( [
 			'service_id'     => (int) $session['service_id'],
 			'session_id'     => (int) $session['id'],
-			'party_size'     => (int) $item['qty'],
+			'party_size'     => (int) $item['qty'] * sp_book_option_people( (string) $item['option_key'] ),
+			'option_key'     => (string) $item['option_key'],
 			'status'         => 'pending',
 			'hold_minutes'   => SP_STORE_BOOKING_HOLD_MIN,
 			'source'         => 'web',
@@ -210,7 +237,7 @@ function sp_store_bookings_hold( int $order_id, string $email, string $name = ''
 		if ( is_wp_error( $booking ) ) {
 			return new WP_Error( 'sp_store_book', $booking->get_error_code() === 'session_full'
 				? sprintf( 'Sorry — "%s" (%s) doesn\'t have %d spot%s left any more. Please change it in your cart.', $item['name'], $item['variant_title'], (int) $item['qty'], (int) $item['qty'] === 1 ? '' : 's' )
-				: $booking->get_error_message() );
+				: $booking->get_error_message() . ( $booking->get_error_code() === 'option_full' ? ' Please change it in your cart.' : '' ) );
 		}
 		$wpdb->update( sp_store_table( 'order_items' ), [ 'booking_id' => (int) $booking['id'] ], [ 'id' => (int) $item['id'] ] );
 		// A series enrollment returns its lead; the order number goes on every date of it.
@@ -251,7 +278,8 @@ function sp_store_bookings_confirm( int $order_id ): void {
 			$session = sp_book_get_session( (int) $item['session_id'] );
 			$b = $session ? sp_book_claim( [
 				'service_id' => (int) $session['service_id'], 'session_id' => (int) $session['id'],
-				'party_size' => (int) $item['qty'], 'status' => 'confirmed', 'source' => 'web', 'ignore_policy' => true,
+				'party_size' => (int) $item['qty'] * sp_book_option_people( (string) $item['option_key'] ),
+				'option_key' => (string) $item['option_key'], 'option_label' => (string) $item['option_label'], 'status' => 'confirmed', 'source' => 'web', 'ignore_policy' => true,
 				'customer_email' => (string) $order['customer_email'], 'customer_name' => (string) ( $order['customer_name'] ?: $order['customer_email'] ),
 				'price_cents' => (int) $item['total_cents'], 'deposit_cents' => 0, 'notes' => 'Store order ' . $order['number'],
 			] ) : new WP_Error( 'gone', 'The date was removed.' );
@@ -311,5 +339,5 @@ add_action( 'wp_ajax_sp_store_cart_add_booking', 'sp_store_ajax_cart_add_booking
 add_action( 'wp_ajax_nopriv_sp_store_cart_add_booking', 'sp_store_ajax_cart_add_booking' );
 function sp_store_ajax_cart_add_booking(): void {
 	if ( ! sp_store_cart_guard() ) return;
-	sp_store_cart_reply( sp_store_cart_add_booking( (int) ( $_POST['session_id'] ?? 0 ), (int) ( $_POST['qty'] ?? 1 ) ) );
+	sp_store_cart_reply( sp_store_cart_add_booking( (int) ( $_POST['session_id'] ?? 0 ), (int) ( $_POST['qty'] ?? 1 ), sanitize_text_field( wp_unslash( (string) ( $_POST['option'] ?? '' ) ) ) ) );
 }

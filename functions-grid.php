@@ -814,7 +814,7 @@ add_filter( 'wp_get_attachment_image_attributes', function ( $attr ) {
 // Locked Section
 add_shortcode( 'lock', 'battleplan_buildLockedSection' );
 function battleplan_buildLockedSection( $atts, $content = null ) {
-	$a = shortcode_atts( array( 'name'=>'', 'style'=>'lock', 'width'=>'edge', 'position'=>'bottom', 'delay'=>'3000', 'show'=>'session', 'css'=>'', 'background'=>'', 'left'=>'50', 'top'=>'50', 'class'=>'', 'start'=>'', 'end'=>'', 'btn-activated'=>'no', 'track'=>'', 'content'=>'text', 'pages'=>'', 'exclude'=>'', 'exit'=>'no', 'scroll'=>'', 'device'=>'all', 'idle'=>'', 'visitor'=>'all', 'visits'=>'' ), $atts );
+	$a = shortcode_atts( array( 'name'=>'', 'style'=>'lock', 'width'=>'edge', 'position'=>'bottom', 'delay'=>'3000', 'show'=>'session', 'css'=>'', 'background'=>'', 'left'=>'50', 'top'=>'50', 'class'=>'', 'start'=>'', 'end'=>'', 'btn-activated'=>'no', 'track'=>'', 'content'=>'text', 'pages'=>'', 'exclude'=>'', 'exit'=>'no', 'scroll'=>'', 'device'=>'all', 'idle'=>'', 'visitor'=>'all', 'visits'=>'', 'screen_lock'=>'true' ), $atts );
 	if ( ! bp_sc_in_window( $a ) ) return null;
 
 	// Page targeting (server-side): on off-target pages we ship nothing at all.
@@ -846,7 +846,10 @@ function battleplan_buildLockedSection( $atts, $content = null ) {
 	$visitor = in_array(strtolower((string)$a['visitor']), ['new','returning'],    true) ? strtolower((string)$a['visitor']) : 'all';
 	$visits  = preg_replace('/[^0-9]/', '', (string)$a['visits']);  // show only on/after Nth pageview
 
-	$buildSection = '<section'.$name.' class="section section-lock style-lock'.$style.$width.$contentType.$class.'"'.$tracking.' data-pos="'.$pos.'" data-delay="'.esc_attr($a['delay']).'" data-show="'.esc_attr($a['show']).'" data-btn="'.$btnActivated.'" data-exit="'.$exit.'" data-scroll="'.$scroll.'" data-idle="'.$idle.'" data-device="'.$device.'" data-visitor="'.$visitor.'" data-visits="'.$visits.'"';
+	// screen_lock="false" leaves the page usable while the popup is up (no freeze, no dimming).
+	$screenLock = in_array(strtolower(trim((string)$a['screen_lock'])), ['false','no','0'], true) ? 'false' : 'true';
+
+	$buildSection = '<section'.$name.' class="section section-lock style-lock'.$style.$width.$contentType.$class.'"'.$tracking.' data-pos="'.$pos.'" data-delay="'.esc_attr($a['delay']).'" data-show="'.esc_attr($a['show']).'" data-btn="'.$btnActivated.'" data-exit="'.$exit.'" data-scroll="'.$scroll.'" data-idle="'.$idle.'" data-device="'.$device.'" data-visitor="'.$visitor.'" data-visits="'.$visits.'" data-screen-lock="'.$screenLock.'"';
 	$buildSection .= bp_sc_bg_style( esc_attr($a['css']), esc_attr($a['background']), esc_attr($a['left']), esc_attr($a['top']) );
 	$buildSection .= '><button class="closeBtn" aria-label="close">[get-icon type="x-large"]</button>'.$content.'</section>';
 

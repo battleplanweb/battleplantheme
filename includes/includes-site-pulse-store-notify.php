@@ -154,7 +154,8 @@ function sp_store_tokens( array $order, array $payload = [] ): array {
 	foreach ( sp_store_order_items( (int) $order['id'] ) as $it ) {
 		$label = (string) $it['name'];
 		if ( $it['variant_title'] !== '' && $it['variant_title'] !== 'Default' ) $label .= ' (' . $it['variant_title'] . ')';
-		$items[] = (int) $it['qty'] . ' × ' . $label . ': ' . sp_store_money_text( (int) $it['total_cents'], $cur );
+		$note    = sp_store_item_note( $it );
+		$items[] = (int) $it['qty'] . ' × ' . $label . ': ' . sp_store_money_text( (int) $it['total_cents'], $cur ) . ( $note !== '' ? "\n" . $note : '' );
 	}
 
 	$ship = array_values( array_filter( [

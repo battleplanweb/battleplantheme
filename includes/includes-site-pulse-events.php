@@ -101,7 +101,7 @@ function sp_events_blocks( int $id ): array {
 // one, for a past event) plus how many more dates follow it.
 function sp_events_format_row( WP_Post $p ): array {
 	$id     = (int) $p->ID;
-	$blocks = sp_events_blocks( $id );
+	$blocks = bp_event_merge_days( sp_events_blocks( $id ) );   // back-to-back days read as one range
 	$today  = date( 'Y-m-d', current_time( 'timestamp' ) );
 	$next   = null; $after = 0;
 	foreach ( $blocks as $b ) {
@@ -152,7 +152,7 @@ add_action( 'wp_ajax_site_pulse_events_list', 'sp_events_ajax_list' );
 function sp_events_ajax_list(): void {
 	$me     = sp_events_gate( 'sp_events_can_view', 'You do not have access to events.' );
 	$search = sanitize_text_field( wp_unslash( $_POST['search'] ?? '' ) );
-	$view   = sanitize_key( $_POST['view'] ?? 'upcoming' );           // upcoming | past | draft | all
+	$view   = sanitize_key( $_POST['view'] ?? 'all' );   // all | upcoming | past (each with drafts included) | draft (only drafts)
 	$sort   = sanitize_key( $_POST['sort'] ?? 'soon' );
 
 	// Everything in one pass — an install has dozens of events, not thousands — then split by view in
@@ -169,21 +169,25 @@ function sp_events_ajax_list(): void {
 	$counts = [ 'upcoming' => 0, 'past' => 0, 'draft' => 0, 'all' => count( $rows ) ];
 	foreach ( $rows as $r ) {
 		if ( $r['status'] !== 'publish' ) $counts['draft']++;
-		elseif ( $r['past'] ) $counts['past']++;
+		if ( $r['past'] ) $counts['past']++;
 		else $counts['upcoming']++;
 	}
 	$rows = array_values( array_filter( $rows, static function ( $r ) use ( $view ) {
 		if ( $view === 'draft' )    return $r['status'] !== 'publish';
-		if ( $view === 'past' )     return $r['status'] === 'publish' && $r['past'];
-		if ( $view === 'upcoming' ) return $r['status'] === 'publish' && ! $r['past'];
+		if ( $view === 'past' )     return $r['past'];
+		if ( $view === 'upcoming' ) return ! $r['past'];
 		return true;
 	} ) );
 
 	usort( $rows, static function ( $a, $b ) use ( $sort ) {
 		if ( $sort === 'az' ) return strcasecmp( $a['title'], $b['title'] );
 		if ( $sort === 'za' ) return strcasecmp( $b['title'], $a['title'] );
-		// Undated events sink to the bottom either way.
-		$x = $a['next'] ?: '9999'; $y = $b['next'] ?: '9999';
+		// Soonest first: what's still to come, then finished ones, the most recent at the top.
+		if ( $sort !== 'late' && $a['past'] !== $b['past'] ) return $a['past'] ? 1 : -1;
+		if ( $sort !== 'late' && $a['past'] ) return strcmp( $b['next'], $a['next'] );
+		// Undated events sink to the bottom.
+		$none = $sort === 'late' ? '0' : '9999';
+		$x = $a['next'] ?: $none; $y = $b['next'] ?: $none;
 		return $sort === 'late' ? strcmp( $y, $x ) : strcmp( $x, $y );
 	} );
 
@@ -349,6 +353,10 @@ function sp_events_ajax_save(): void {
 		return is_array( $v ) ? $v : [];
 	};
 
+	// A copy (Duplicate) may keep the photos of the event it was started from.
+	$from = $id ? 0 : (int) ( $_POST['copy_from'] ?? 0 );
+	if ( $from && get_post_type( $from ) !== 'events' ) $from = 0;
+
 	// A photo id from the browser counts only if it's already this event's, or an unattached upload
 	// the same person just made — never someone else's media.
 	$photo = (int) ( $_POST['photo_id'] ?? 0 );
@@ -357,7 +365,8 @@ function sp_events_ajax_save(): void {
 		$ok  = $att && $att->post_type === 'attachment' && (
 			( $id && (int) $att->post_parent === $id ) ||
 			( (int) $att->post_parent === 0 && (int) $att->post_author === $me ) ||
-			( $id && (int) get_post_thumbnail_id( $id ) === $photo )
+			( $id && (int) get_post_thumbnail_id( $id ) === $photo ) ||
+			( $from && (int) get_post_thumbnail_id( $from ) === $photo )
 		);
 		if ( ! $ok ) $photo = 0;
 	}
@@ -368,7 +377,8 @@ function sp_events_ajax_save(): void {
 		$ok  = $att && $att->post_type === 'attachment' && (
 			( $id && (int) $att->post_parent === $id ) ||
 			( (int) $att->post_parent === 0 && (int) $att->post_author === $me ) ||
-			( $id && bp_header_image_id( $id ) === $header )
+			( $id && bp_header_image_id( $id ) === $header ) ||
+			( $from && bp_header_image_id( $from ) === $header )
 		);
 		if ( ! $ok ) $header = 0;
 	}
@@ -376,7 +386,7 @@ function sp_events_ajax_save(): void {
 	$data = [
 		'title'      => sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ),
 		// Tidy markup + SEO headings (includes-site-pulse-markup.php); unchanged text is kept as saved.
-		'content'    => sp_markup_clean_for_save( wp_unslash( (string) ( $_POST['content'] ?? '' ) ), $id ? (string) get_post_field( 'post_content', $id ) : '' ),
+		'content'    => sp_markup_clean_for_save( wp_unslash( (string) ( $_POST['content'] ?? '' ) ), $id || $from ? (string) get_post_field( 'post_content', $id ?: $from ) : '' ),
 		'excerpt'    => wp_unslash( (string) ( $_POST['excerpt'] ?? '' ) ),
 		'status'     => sanitize_key( $_POST['status'] ?? 'publish' ),
 		'date_type'  => sanitize_key( $_POST['date_type'] ?? 'specific' ),
@@ -391,10 +401,10 @@ function sp_events_ajax_save(): void {
 		'header_id'  => $header,
 		'book_service' => (int) ( $_POST['book_service'] ?? 0 ),   // the linked booking (includes-site-pulse-booking-events.php)
 	];
-	// A booking already linked to another event is refused BEFORE anything is saved.
+	// A booking already linked to another event is refused BEFORE anything is saved (a draft gives it up).
 	if ( $data['book_service'] && function_exists( 'sp_book_get_service' ) && ( $svc = sp_book_get_service( $data['book_service'] ) ) ) {
 		$other = sp_book_service_event( $svc );
-		if ( $other && $other !== $id ) wp_send_json_error( [ 'message' => sprintf( '"%s" is already linked to the event "%s". A booking can be linked to one event.', $svc['name'], html_entity_decode( get_the_title( $other ), ENT_QUOTES ) ) ] );
+		if ( $other && $other !== $id && ! sp_book_event_gives_way( $other ) ) wp_send_json_error( [ 'message' => sprintf( '"%s" is already linked to the event "%s". A booking can be linked to one event.', $svc['name'], html_entity_decode( get_the_title( $other ), ENT_QUOTES ) ) ] );
 	}
 
 	$res = sp_events_save( $data, $id, $me );
@@ -403,64 +413,8 @@ function sp_events_ajax_save(): void {
 	if ( function_exists( 'site_pulse_log' ) ) site_pulse_log( $id ? 'event_update' : 'event_add', ( $id ? 'Updated' : 'Added' ) . ' event: ' . $data['title'] );
 	wp_send_json_success( [
 		'event'   => sp_events_format_row( get_post( $res ) ),
-		'message' => $id ? 'Event updated.' : ( $data['status'] === 'draft' ? 'Event saved as a draft.' : 'Event added — it\'s on the calendar.' ),
+		'message' => $data['status'] === 'draft' ? 'Saved as a draft. It isn\'t on the website yet.' : ( $id ? 'Event updated.' : 'Event added — it\'s on the calendar.' ),
 	] );
-}
-
-/**
- * Duplicate an event — the next run of a class. The copy is a DRAFT with the same description, photo,
- * venue and categories. A linked event's booking is copied too (settings only: price, seats, wording —
- * no dates, no sign-ups) and linked to the copy, so each run keeps its own sign-ups. An unlinked
- * event's own dates are copied as they are. Returns the new id or a WP_Error.
- */
-function sp_events_duplicate( int $id, int $author = 0 ) {
-	$p = get_post( $id );
-	if ( ! $p || $p->post_type !== 'events' ) return new WP_Error( 'gone', 'That event no longer exists.' );
-	$new = wp_insert_post( wp_slash( [
-		'post_type'    => 'events',
-		'post_status'  => 'draft',
-		'post_title'   => $p->post_title . ' (copy)',
-		'post_content' => $p->post_content,
-		'post_excerpt' => $p->post_excerpt,
-		'post_author'  => $author ?: get_current_user_id(),
-	] ), true );
-	if ( is_wp_error( $new ) ) return $new;
-
-	// Venue fields + (for an event with its own dates) the date fields, with their ACF reference keys so
-	// get_field() reads them. A linked event's dates come from its copied booking instead.
-	$linked = function_exists( 'sp_book_event_service' ) && sp_book_event_service( $id );
-	$keys   = [ 'venue', 'location', 'venue_link' ];
-	if ( ! $linked ) $keys = array_merge( $keys, [ 'date_type', 'event_dates', 'event_recurrence', 'start_date', 'end_date', 'start_time', 'end_time' ] );
-	foreach ( $keys as $k ) {
-		$v = get_post_meta( $id, $k, true );
-		if ( $v !== '' ) update_post_meta( $new, $k, wp_slash( $v ) );
-		$ref = get_post_meta( $id, '_' . $k, true );
-		if ( $ref !== '' ) update_post_meta( $new, '_' . $k, $ref );
-	}
-	$cats = wp_get_post_terms( $id, 'event-cats', [ 'fields' => 'ids' ] );
-	if ( ! is_wp_error( $cats ) && $cats ) wp_set_object_terms( $new, array_map( 'intval', $cats ), 'event-cats', false );
-	$thumb = (int) get_post_thumbnail_id( $id );
-	if ( $thumb ) set_post_thumbnail( $new, $thumb );
-	$header = bp_header_image_id( $id );
-	if ( $header ) update_post_meta( $new, '_bp_header_image', $header );
-
-	if ( function_exists( 'sp_book_event_service' ) && ( $svc = sp_book_event_service( $id ) ) ) {
-		$copy = sp_book_duplicate_service( (int) $svc['id'] );
-		if ( $copy ) {
-			sp_book_event_link( (int) $new, $copy );
-			update_post_meta( $new, 'book_service', $copy );
-		}
-	}
-	return (int) $new;
-}
-
-add_action( 'wp_ajax_site_pulse_events_duplicate', 'sp_events_ajax_duplicate' );
-function sp_events_ajax_duplicate(): void {
-	$me  = sp_events_gate( 'sp_events_can_manage', 'You do not have permission to change events.' );
-	$res = sp_events_duplicate( (int) ( $_POST['id'] ?? 0 ), $me );
-	if ( is_wp_error( $res ) ) wp_send_json_error( [ 'message' => $res->get_error_message() ] );
-	if ( function_exists( 'site_pulse_log' ) ) site_pulse_log( 'event_add', 'Duplicated event: ' . get_the_title( $res ) );
-	wp_send_json_success( [ 'id' => $res ] );
 }
 
 // Delete = the WordPress trash (recoverable there).

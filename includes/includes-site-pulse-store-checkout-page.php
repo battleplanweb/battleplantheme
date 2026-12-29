@@ -333,6 +333,7 @@ function sp_store_summary_html( array $lines, array $quote ): string {
 		if ( $line['variant'] !== '' && $line['variant'] !== 'Default' ) {
 			$out .= '<div class="store-summary-variant">' . esc_html( sp_store_plain_text( (string) $line['variant'] ) ) . '</div>';
 		}
+		if ( ( $line['note'] ?? '' ) !== '' ) $out .= '<div class="store-summary-note">' . esc_html( $line['note'] ) . '</div>';
 		$out .= '</div>';
 		$out .= '<span class="store-summary-amount">' . $line['line'] . '</span>';
 		$out .= '</div>';

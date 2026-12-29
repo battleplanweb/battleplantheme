@@ -122,7 +122,8 @@
 		if ( s.series > 1 && s.dates && s.dates.length ) {
 			html += '<ul class="bp-book-dates">' + s.dates.map( function ( d ) { return '<li>' + esc( d ) + '</li>'; } ).join( '' ) + '</ul>';
 		}
-		if ( s.price ) html += '<p class="bp-book-price">' + esc( s.price ) + ( s.deposit ? ' deposit' : '' ) + ' per person' + ( s.series > 1 ? ' for all ' + s.series + ' classes' : '' ) + '</p>';
+		var options = s.options || [];
+		if ( s.price && ! options.length ) html += '<p class="bp-book-price">' + esc( s.price ) + ( s.deposit ? ' deposit' : '' ) + ' per person' + ( s.series > 1 ? ' for all ' + esc( s.series_text ) : '' ) + '</p>';
 
 		if ( s.open && s.left <= 0 && s.waitlist ) { renderWaitlist( b, html, s ); return; }
 
@@ -132,12 +133,64 @@
 			return;
 		}
 
-		var opts = '';
-		for ( var i = 1; i <= s.max; i++ ) opts += '<option value="' + i + '">' + i + '</option>';
-		html += '<label class="bp-book-field bp-book-seats"><span>How many people?</span><select data-book-seats>' + opts + '</select></label>';
+		var numbers = function ( max ) {
+			var out = '';
+			for ( var i = 1; i <= max; i++ ) out += '<option value="' + i + '">' + i + '</option>';
+			return out;
+		};
+
+		// Price options (a king bed, a bunk): pick one, then how many of it. The choice decides the price,
+		// the quantity on offer, and whether it is paid in the cart or reserved right here.
+		if ( options.length ) { renderOptions( b, html, s, options, numbers ); return; }
+
+		html += '<label class="bp-book-field bp-book-seats"><span>How many people?</span><select data-book-seats>' + numbers( s.max ) + '</select></label>';
 		if ( s.left <= 5 ) html += '<p class="bp-book-left">' + ( s.left === 1 ? 'Only 1 spot left.' : 'Only ' + s.left + ' spots left.' ) + '</p>';
 
-		if ( s.checkout ) {
+		renderBooking( b, html, s, s.checkout );
+	}
+
+	function renderOptions( b, html, s, options, numbers ) {
+		var first = options.filter( function ( o ) { return o.max > 0; } )[ 0 ];
+		html += '<div class="bp-book-options" role="radiogroup" aria-label="Choose an option">' + options.map( function ( o ) {
+			var out = o.max <= 0;
+			return '<label class="bp-book-choice bp-book-option' + ( out ? ' is-full' : '' ) + '">'
+				+ '<input type="radio" name="bp-book-option" value="' + esc( o.key ) + '"' + ( out ? ' disabled' : '' ) + ( o === first ? ' checked' : '' ) + '>'
+				+ '<div class="bp-book-option-text"><strong>' + esc( o.name ) + '</strong>'
+				+ ( o.who ? '<div class="bp-book-option-note">' + esc( o.who ) + '</div>' : '' )
+				+ ( o.note ? '<div class="bp-book-option-note">' + esc( o.note ) + '</div>' : '' ) + '</div>'
+				+ '<div class="bp-book-choice-state">' + esc( out ? 'Sold out' : o.price ) + ( ! out && s.deposit && o.checkout ? ' deposit' : '' ) + '</div></label>';
+		} ).join( '' ) + '</div>'
+			+ '<label class="bp-book-field bp-book-seats" data-book-seats-row><span>How many?</span><select data-book-seats></select></label>'
+			+ '<div data-book-rest></div>';
+		b.innerHTML = html;
+
+		var rest   = b.querySelector( '[data-book-rest]' );
+		var row    = b.querySelector( '[data-book-seats-row]' );
+		var select = b.querySelector( '[data-book-seats]' );
+		var paid   = null;
+		var sync   = function () {
+			var on = b.querySelector( '[name="bp-book-option"]:checked' );
+			var o  = on && options.filter( function ( x ) { return x.key === on.value; } )[ 0 ];
+			if ( ! o ) return;
+			var was = parseInt( select.value, 10 ) || 1;
+			select.innerHTML = numbers( o.max );
+			select.value = String( Math.min( was, o.max ) );
+			row.hidden = o.max < 2;
+			// Only redrawn when it changes between paying and reserving, so a typed name is kept.
+			if ( paid !== o.checkout ) { paid = o.checkout; renderBooking( rest, '', s, paid, b ); }
+		};
+		b.querySelectorAll( '[name="bp-book-option"]' ).forEach( function ( r ) { r.addEventListener( 'change', sync ); } );
+		sync();
+	}
+
+	/* The last step: Add to Cart for a paid date, or the name-and-email form for a free one. `root` is
+	   where the quantity and option controls are, when they sit outside `b`. */
+	function renderBooking( b, html, s, checkout, root ) {
+		root = root || b;
+		var seatsNow  = function () { return parseInt( root.querySelector( '[data-book-seats]' ).value, 10 ) || 1; };
+		var optionNow = function () { var on = root.querySelector( '[name="bp-book-option"]:checked' ); return on ? on.value : ''; };
+
+		if ( checkout ) {
 			var canCart = s.store_ready && document.querySelector( '[data-store-drawer]' );
 			html += canCart
 				? '<button type="button" class="bp-book-go" data-book-cart>Add to Cart</button>'
@@ -145,8 +198,7 @@
 			b.innerHTML = html;
 			var cartBtn = b.querySelector( '[data-book-cart]' );
 			if ( cartBtn ) cartBtn.addEventListener( 'click', function () {
-				var qty = parseInt( b.querySelector( '[data-book-seats]' ).value, 10 ) || 1;
-				document.dispatchEvent( new CustomEvent( 'store:add-booking', { detail: { sessionId: s.id, qty: qty } } ) );
+				document.dispatchEvent( new CustomEvent( 'store:add-booking', { detail: { sessionId: s.id, qty: seatsNow(), option: optionNow() } } ) );
 				closeDialog();
 			} );
 			return;
@@ -182,7 +234,8 @@
 			var field = function ( n ) { return form.querySelector( '[name="' + n + '"]' ).value; };
 			var data = {
 				id: s.id,
-				seats: parseInt( b.querySelector( '[data-book-seats]' ).value, 10 ) || 1,
+				seats: seatsNow(),
+				option: optionNow(),
 				name: field( 'name' ).trim(),
 				email: field( 'email' ).trim(),
 				phone: field( 'phone' ).trim(),

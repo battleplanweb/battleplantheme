@@ -53,7 +53,7 @@ function sp_book_notification_templates(): array {
 			'to'      => 'customer',
 			'default' => true,
 			'subject' => 'Your {service} is booked for {date}',
-			'body'    => "Hi {customer_first},\n\nYou're booked in for {service} on {date} at {time}.\n\n{dates_line}{with_line}{address_line}Reference: {code}\n\nIf you need to change anything, just reply to this message.\n\n{business}",
+			'body'    => "Hi {customer_first},\n\nYou're booked in for {service} on {date} at {time}.\n\n{option_line}{dates_line}{with_line}{address_line}Reference: {code}\n\nIf you need to change anything, just reply to this message.\n\n{business}",
 		],
 		'reminder' => [
 			'label'   => 'Reminder',
@@ -93,7 +93,7 @@ function sp_book_notification_templates(): array {
 			'to'      => 'staff',
 			'default' => true,
 			'subject' => 'New booking: {customer} — {date} {time}',
-			'body'    => "{customer} booked {service} on {date} at {time}.\n\n{dates_line}{with_line}{address_line}{phone_line}{email_line}Reference: {code}",
+			'body'    => "{customer} booked {service} on {date} at {time}.\n\n{option_line}{dates_line}{with_line}{address_line}{phone_line}{email_line}Reference: {code}",
 		],
 	];
 }
@@ -202,6 +202,8 @@ function sp_book_tokens( array $booking ): array {
 		'{email_line}'     => $booking['customer_email'] !== '' ? 'Email: ' . $booking['customer_email'] . "\n" : '',
 		// A series enrollment lists every date; empty for a single booking.
 		'{dates_line}'     => sp_book_dates_line( $booking ),
+		// The price option they booked; empty when the service has one price.
+		'{option_line}'    => (string) ( $booking['option_label'] ?? '' ) !== '' ? 'Option: ' . sp_book_option_qty_label( $booking ) . "\n" : '',
 	];
 }
 

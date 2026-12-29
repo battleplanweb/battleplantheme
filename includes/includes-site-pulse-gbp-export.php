@@ -23,22 +23,22 @@ final class SP_GBP_Export {
 		if ( ! self::allowed() ) return '';
 		$js = '/js/site-pulse-gbp-export.js';
 		$url = get_template_directory_uri() . $js . '?v=' . filemtime( get_template_directory() . $js );
-		return '<details class="sp-stack" id="sp-gbp-export" data-url="' . esc_url( admin_url( 'admin-ajax.php' ) )
+		return '<section class="sp-card" id="sp-gbp-export" data-url="' . esc_url( admin_url( 'admin-ajax.php' ) )
 			. '" data-nonce="' . esc_attr( wp_create_nonce( self::ACTION ) ) . '">
-			<summary class="sp-page-head__title">GBP Performance Export</summary>
+			<h3 class="sp-card__title">Performance export</h3>
 			<div class="sp-stack">
-			<label>Business <select class="sp-select" data-key="business"></select></label>
-			<label>Location <select class="sp-select" data-key="location"></select></label>
-			<label>Study start <input class="sp-input" type="date" value="2025-12-01" data-key="start"></label>
-			<label>Study end <input class="sp-input" type="date" value="2026-11-30" data-key="end"></label>
-			<label>Latest 28 days ending <input class="sp-input" type="date" value="2026-12-13" data-key="compare"></label>
-			<div data-key="preview"></div><details><summary>Skipped mappings</summary><div data-key="skip"></div></details>
-			<div><button type="button" class="unique" data-key="run">Run selected</button>
-			<button type="button" data-key="retry" disabled>Retry / resume</button>
-			<button type="button" data-key="cancel" disabled>Cancel</button>
-			<button type="button" data-key="download" disabled>Download ZIP</button></div>
+			<label class="sp-field">Business <select class="sp-select" data-key="business"></select></label>
+			<label class="sp-field">Location <select class="sp-select" data-key="location"></select></label>
+			<div class="sp-toolbar"><label class="sp-field">Study start <input class="sp-input" type="date" value="2025-12-01" data-key="start"></label>
+			<label class="sp-field">Study end <input class="sp-input" type="date" value="2026-11-30" data-key="end"></label>
+			<label class="sp-field">Latest 28 days ending <input class="sp-input" type="date" value="2026-12-13" data-key="compare"></label>
+			</div><div class="sp-help-text" data-key="preview"></div><div class="sp-help-text">Skipped mappings <span data-key="skip"></span></div>
+			<div class="sp-toolbar"><button type="button" class="unique sp-btn sp-btn--primary" data-key="run">Run selected</button>
+			<button type="button" class="unique sp-btn" data-key="retry" disabled>Retry / resume</button>
+			<button type="button" class="unique sp-btn" data-key="cancel" disabled>Cancel</button>
+			<button type="button" class="unique sp-btn" data-key="download" disabled>Download ZIP</button></div>
 			<progress data-key="progress" max="1" value="0"></progress>
-			<output aria-live="polite" data-key="status"></output></div></details>
+			<output aria-live="polite" data-key="status"></output></div></section>
 			<script defer src="' . esc_url( $url ) . '"></script>';
 	}
 
